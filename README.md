@@ -325,7 +325,7 @@ The installed benchmark scores a controlled corpus. The separate Python repair b
 
 Keep runtime databases, evidence, keys, session links, packets, private studies and exports outside the source tree. Share only explicitly reviewed editions. Use a protected channel for team responses. Never post customer material in an issue.
 
-There is no root license for the original project code in this snapshot. Before redistribution, settle the project license and review the separate [knowledge notices](knowledge/licenses/), [data terms](evaluation/cticonnect/LICENSE-DATA.txt), [report terms](evaluation/cybersoc/LICENSE-REPORTS.md) and [vendor notices](evaluation/vendor/).
+The project is licensed under [Apache-2.0](LICENSE). For redistribution, retain [NOTICE](NOTICE) and the separate [knowledge notices](knowledge/licenses/), [data terms](evaluation/cticonnect/LICENSE-DATA.txt), [report terms](evaluation/cybersoc/LICENSE-REPORTS.md) and [vendor notices](evaluation/vendor/).
 
 [Design background](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Code map](docs/CODEMAP.md) · [Decisions](docs/adr/)
 
