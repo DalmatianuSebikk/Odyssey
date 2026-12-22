@@ -4,7 +4,76 @@
 
 **Odyssey v0.1.0 is an open-source, local-first cybersecurity intelligence and assessment harness.** Investigate security evidence in a local workspace and hand another reviewer the sources, decisions and open questions behind each finding.
 
-[MVP capabilities](docs/MVP.md) · [Operational chat and intelligence](docs/OPERATIONS.md) · [Roadmap](docs/ROADMAP.md#after-v01) · [Quick start](#quick-start) · [Math and benchmarks](#math-and-benchmarks) · [Skills and MCP](#skills-and-mcp) · [Components](#how-odyssey-works) · [Case review](#how-a-case-moves-through-odyssey) · [Chat](#what-reaches-a-model) · [Team review](docs/TEAM.md) · [Readiness review](docs/reviews/publication-readiness.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
+[MVP capabilities](docs/MVP.md) · [Operational chat and intelligence](docs/OPERATIONS.md) · [Roadmap](docs/ROADMAP.md#after-v01) · [Install](#how-to-install) · [Run](#how-to-run) · [Math and benchmarks](#math-and-benchmarks) · [Skills and MCP](#skills-and-mcp) · [Components](#how-odyssey-works) · [Case review](#how-a-case-moves-through-odyssey) · [Chat](#what-reaches-a-model) · [Team review](docs/TEAM.md) · [Readiness review](docs/reviews/publication-readiness.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
+
+## Quick start
+
+### How to install
+
+**Requirements**
+
+- Git, [Bun](https://bun.sh/docs/installation) (tested with 1.4.4), and [Python 3.10+](https://www.python.org/downloads/) with SQLite.
+- A POSIX shell. Odyssey v0.1.0 was verified on macOS (Apple silicon). Other platforms require separate qualification.
+- Optional for real AI reasoning: an installed [Ollama](https://ollama.com/download) model or an account/API key for a supported online model provider.
+
+Check that the prerequisites are available, clone the repository, and install to a new or empty directory:
+
+```sh
+git --version
+bun --version
+python3 --version
+git clone https://github.com/DalmatianuSebikk/Odyssey.git odyssey-src
+cd odyssey-src
+python3 -B scripts/install-odyssey.py --prefix "$HOME/Odyssey"
+"$HOME/Odyssey/odyssey" --version
+```
+
+The installer builds the local application and initializes a private runtime. It fetches no dependencies and makes no changes to your shell configuration. Use a different installation prefix if `$HOME/Odyssey` already contains another build.
+
+### How to run
+
+Start the workstation from any directory:
+
+```sh
+"$HOME/Odyssey/odyssey" serve
+```
+
+Open the **private localhost link** printed in your terminal. Keep the link private. The workstation runs locally until you press **Ctrl+C** in that terminal. You can also launch directly from the source checkout using `bun --no-env-file run odyssey serve`.
+
+### Connect a model and enable skills
+
+Odyssey starts with an offline mock adapter, which is sufficient for the synthetic demo. To use real AI:
+
+- **Offline (Ollama):** Install and start Ollama, download a compatible local model, and check its exact ID with `ollama list`. For example, with the tested Qwen model installed, stop the workstation and run:
+
+  ```sh
+  "$HOME/Odyssey/odyssey" serve --hal-profile local-openai --model qwen2.5:7b-instruct-q4_K_M
+  ```
+
+- **Online (GLM or another supported provider):** Start the normal workstation, open **Configuration → Connections**, add your provider connection and enter your key at the system password prompt. Under **AI models**, select the connection and model for HAL, optionally configure SAL, and apply the models. See [model settings](docs/MODEL-SETTINGS.md).
+
+Enable the reviewed built-in knowledge packs and check available capabilities before starting a mission:
+
+```sh
+"$HOME/Odyssey/odyssey" setup --enable-knowledge
+"$HOME/Odyssey/odyssey" doctor --probe-host
+```
+
+For isolated Python, use a qualified local Docker worker image and launch with `--chat-tools --chat-worker-image` followed by its immutable SHA-256 image ID. To enable public CVE lookups, also pass `--online-advisories`. See the [operational tool setup](docs/OPERATIONS.md#local-python-and-reviewed-tools). In chat, `/capabilities` reports which tools are actually configured.
+
+### Try an offline investigation
+
+Run this synthetic CVE assessment from any directory, using the installed launcher:
+
+```sh
+"$HOME/Odyssey/odyssey" run --mission install-demo \
+  --domain cve-research-applicability \
+  --fixture-dir fixtures/m0-cve/case-01-affected
+```
+
+Look for **completed** in the output. Start or reopen the workstation, select `install-demo`, and enter `/mission` in chat to inspect the available context. The demo needs no API key, model, MCP server or container. Warnings about missing optional provider or knowledge configuration are expected on a fresh install.
+
+[Installation and recovery](docs/INSTALL.md) · [Model settings](docs/MODEL-SETTINGS.md) · [Skills and MCP setup](#skills-and-mcp)
 
 ## The cognitive engine
 
@@ -30,27 +99,6 @@
 | Suspicious websites and messages | Offline phishing capture analysis and local review of supplied message, URL and artifact evidence. Automated mailbox ingestion, reputation checks and attachment processing remain open. |
 
 The [MVP guide](docs/MVP.md) explains the qualified workflows, evidence formats and operating boundaries. The [changelog](CHANGELOG.md) identifies the release baseline.
-
-## Quick start
-
-Check the version with `bun --no-env-file run odyssey --version`.
-
-Use a trusted copy of this source tree, Bun 1.4.4 and Python 3 on a POSIX host. Use Python 3.10+ with SQLite for the full contributor suite and signed distribution. The tested host was macOS on Apple silicon. Run from the repository root with a new or empty installation directory.
-
-```sh
-python3 -B scripts/install-odyssey.py --prefix "$HOME/Odyssey"
-"$HOME/Odyssey/odyssey" doctor
-"$HOME/Odyssey/odyssey" run --mission install-demo \
-  --domain cve-research-applicability \
-  --fixture-dir fixtures/m0-cve/case-01-affected
-"$HOME/Odyssey/odyssey" serve
-```
-
-Look for **completed** in the run output. Open the private loopback link printed by `serve`, select `install-demo` and enter `/mission` in chat to inspect the available context. Keep the link private. Stop the server with Ctrl+C.
-
-The installer fetches no dependencies and leaves your shell settings alone. The default reasoning adapter is a mock. Warnings about missing optional provider settings and disabled knowledge are expected. The demo needs no API key, model, MCP server or container.
-
-[Installation and recovery](docs/INSTALL.md) · [Model settings](docs/MODEL-SETTINGS.md) · [Skills and MCP setup](#skills-and-mcp)
 
 ## Operator-approved workflows
 
