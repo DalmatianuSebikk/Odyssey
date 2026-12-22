@@ -1,0 +1,51 @@
+{
+  "extensionId": "plugin.ae35-knowledge-selection",
+  "type": "plugin",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [
+    "knowledge.reference-selection"
+  ],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey-authored plugin metadata; the project declares no licence yet."
+    }
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "sha256:6be1ffcf09209c4f28aade1d4823b5b5ef4e79cdc6f3e5ecbccae16f055cea40",
+      "bytes": 1361
+    }
+  ],
+  "references": [],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Metadata-only plugin exposing one bounded interface (knowledge-reference-selection@1) that is implemented by Odyssey itself. No third-party code is executed.",
+    "limitations": [
+      "Executable third-party plugins are not supported and are deferred",
+      "capabilities is a declaration; it is not authorization"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [],
+    "technologies": []
+  },
+  "execution": "bounded-interface",
+  "boundedInterface": "knowledge-reference-selection@1"
+}

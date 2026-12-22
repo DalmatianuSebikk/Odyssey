@@ -1,0 +1,5 @@
+# OSINT and source evaluation
+
+Use approved public sources or operator-provided records. Capture source identity, publication and retrieval dates and exact supporting locations. Assess whether evidence is primary, independent or copied; syndication and shared upstream records do not corroborate each other. Count the original source once across all of its copies. Check recency, contradictory records and ambiguous identity matches.
+
+Resolve entities with multiple attributable identifiers when available, preserving alternatives. State precisely which attribution is being assessed. Evidence of an association does not establish a controlling person, ownership or intent. Mark attribution unknown if no source establishes the requested link. Record missing identifiers and source constraints. Cite supporting and contrary evidence and state confidence based on its limitations. Approved source access is determined by the runtime; a linked or mentioned source does not extend an engagement's scope.

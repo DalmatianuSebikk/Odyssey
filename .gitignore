@@ -1,0 +1,74 @@
+# Odyssey local ignore rules. Never commit secrets or runtime state.
+
+# Runtime state: MONOLITH SQLite database and its WAL/SHM sidecars
+.odyssey/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.db
+
+# Secrets, credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+
+# Operating system and editor noise
+.DS_Store
+._*
+.Spotlight-V100
+.idea/
+.vscode/
+*.swp
+
+# Dependencies and build output (the repository is zero-dependency)
+node_modules/
+dist/
+build/
+*.log
+
+# Test and coverage artifacts
+coverage/
+bun-test.xml
+
+# Local keys, SQLite sidecars and private operator files
+*.der
+*.pk8
+*.sqlite-journal
+*.sqlite3-*
+*.db-journal
+*.db-wal
+*.db-shm
+/private/
+/backups/
+/releases/
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.bak
+
+# Python test and build caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Private development-agent instructions, handoffs and prompt commands
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/START-HERE.md
+/docs/AI-HANDOFF.md
+/.opencode/commands/*.md
+/.agents/
+/.codex/
+/docs/adr/0001-file-based-development-memory.md
+/docs/archive/ARCHITECTURE-V0.2.md
+/docs/architecture-v0.2-coverage.md
+/docs/reviews/2026-12-22-operational-execution-review.md

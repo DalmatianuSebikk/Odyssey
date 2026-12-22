@@ -1,0 +1,19 @@
+{
+  "schema": "m2-review-contract-v1",
+  "synthetic": true,
+  "contractId": "rc-upload",
+  "language": "python",
+  "target": {
+    "file": "app.py",
+    "function": "handle_upload",
+    "input": "user_input"
+  },
+  "sinks": [
+    "os.system("
+  ],
+  "guards": [
+    "validate_filename("
+  ],
+  "requiredContext": [],
+  "notes": null
+}

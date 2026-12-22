@@ -1,0 +1,118 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "state": "suspended",
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/"
+    }
+  ],
+  "evidence": [
+    {
+      "evidenceId": "ev_1d30b1aacf86568efbe638a0",
+      "contentHash": "sha256:bcdee36dffffd6f454d47649a2de2b9794f2dc288cd6436203dac31ec0036f10"
+    }
+  ],
+  "skills": [
+    [
+      "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+    ],
+    [
+      "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+      "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md"
+    ]
+  ],
+  "usage": [
+    {
+      "usageId": "usg_04fa9038ac0d4566aaadea5e",
+      "missionId": "owned-loopback-methods",
+      "runId": "engrun_f5b65d31e826cc7d4559659e",
+      "conversationId": null,
+      "operation": "hal.assessment-step",
+      "rawSource": "hal-provider",
+      "adapterId": "hal-provider:openai-compatible:local-openai",
+      "modelIdentity": "qwen2.5:7b-instruct-q4_K_M",
+      "syntheticMock": false,
+      "estimatorId": "utf8-bytes-div4-ceil-v1",
+      "estimatedInputUnits": 1296,
+      "estimatedOutputUnits": 201,
+      "providerTokens": {
+        "input": 2229,
+        "uncachedInput": 2224,
+        "cacheRead": 5,
+        "cacheWrite": null,
+        "output": 229,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 11112,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-60",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2229,
+          "prompt_tokens_details": {
+            "cached_tokens": 5
+          },
+          "completion_tokens": 229,
+          "total_tokens": 2458
+        }
+      },
+      "recordedAt": "2026-12-22T14:14:07.521Z"
+    },
+    {
+      "usageId": "usg_20dad57cbdafb27b608a5a92",
+      "missionId": "owned-loopback-methods",
+      "runId": "engrun_f5b65d31e826cc7d4559659e",
+      "conversationId": null,
+      "operation": "hal.assessment-step",
+      "rawSource": "hal-provider",
+      "adapterId": "hal-provider:openai-compatible:local-openai",
+      "modelIdentity": "qwen2.5:7b-instruct-q4_K_M",
+      "syntheticMock": false,
+      "estimatorId": "utf8-bytes-div4-ceil-v1",
+      "estimatedInputUnits": 2336,
+      "estimatedOutputUnits": 113,
+      "providerTokens": {
+        "input": 3306,
+        "uncachedInput": 3206,
+        "cacheRead": 100,
+        "cacheWrite": null,
+        "output": 92,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 10872,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-249",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 3306,
+          "prompt_tokens_details": {
+            "cached_tokens": 100
+          },
+          "completion_tokens": 92,
+          "total_tokens": 3398
+        }
+      },
+      "recordedAt": "2026-12-22T14:14:18.416Z"
+    }
+  ],
+  "steps": [
+    {
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "status": "awaiting-approval",
+      "intent": "seek-review",
+      "reason": null
+    }
+  ],
+  "passed": true
+}

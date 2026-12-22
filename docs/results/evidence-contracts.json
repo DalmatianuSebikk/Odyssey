@@ -1,0 +1,2319 @@
+{
+  "first_attempt": {
+    "run": "run-20261218T091528Z",
+    "prior": "run-20261218T085412Z",
+    "revision": "d546f85af8d5aa478636989320d251868f34abf8",
+    "presample": "b869e944cbc59bf05357dc28516e7f0fedc841bb492ec1d7c3a0507d2e412f07",
+    "journals": {
+      "round0.jsonl": "9e156fdab2b6b42f7468af036b65541fb97fdf2922d845d5f4182f70aa600f2e",
+      "round2.jsonl": "2a140c4334e45031aa3e3516ce1b11b09924e990373fdf6f5acd45b7b00da12b",
+      "round1.jsonl": "c0b51e5d55e34e1ce3f3f66a76265e0190a3092585183117d1a4c9356d3d8363"
+    },
+    "summary": {
+      "soc": {
+        "direct": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 24,
+              "accuracy": 0.6666666666666666,
+              "tp": 14,
+              "tn": 10,
+              "fp": 7,
+              "fn": 2,
+              "invalid": 3,
+              "precision": 0.6666666666666666,
+              "recall": 0.7777777777777778,
+              "fpr": 0.3888888888888889,
+              "tokens_per_attempt": 257.1388888888889,
+              "tokens_per_success": 385.7083333333333,
+              "input": 8742,
+              "output": 515,
+              "tokens": 9257,
+              "seconds": 35.538391709618736,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 24,
+              "accuracy": 0.6666666666666666,
+              "tp": 14,
+              "tn": 10,
+              "fp": 7,
+              "fn": 2,
+              "invalid": 3,
+              "precision": 0.6666666666666666,
+              "recall": 0.7777777777777778,
+              "fpr": 0.3888888888888889,
+              "tokens_per_attempt": 257.1388888888889,
+              "tokens_per_success": 385.7083333333333,
+              "input": 8742,
+              "output": 515,
+              "tokens": 9257,
+              "seconds": 34.560658705828246,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 24,
+              "accuracy": 0.6666666666666666,
+              "tp": 14,
+              "tn": 10,
+              "fp": 7,
+              "fn": 2,
+              "invalid": 3,
+              "precision": 0.6666666666666666,
+              "recall": 0.7777777777777778,
+              "fpr": 0.3888888888888889,
+              "tokens_per_attempt": 257.1388888888889,
+              "tokens_per_success": 385.7083333333333,
+              "input": 8742,
+              "output": 515,
+              "tokens": 9257,
+              "seconds": 32.935700916161295,
+              "reads": 0
+            }
+          ],
+          "valid_agreement": 33,
+          "raw_agreement": 36,
+          "status": {
+            "final": 99,
+            "invalid": 3,
+            "length": 6
+          },
+          "delivery_issues": 0
+        },
+        "basic": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 15,
+              "tn": 8,
+              "fp": 10,
+              "fn": 3,
+              "invalid": 0,
+              "precision": 0.6,
+              "recall": 0.8333333333333334,
+              "fpr": 0.5555555555555556,
+              "tokens_per_attempt": 193.63888888888889,
+              "tokens_per_success": 303.0869565217391,
+              "input": 6705,
+              "output": 266,
+              "tokens": 6971,
+              "seconds": 23.314553289790638,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 15,
+              "tn": 8,
+              "fp": 10,
+              "fn": 3,
+              "invalid": 0,
+              "precision": 0.6,
+              "recall": 0.8333333333333334,
+              "fpr": 0.5555555555555556,
+              "tokens_per_attempt": 193.63888888888889,
+              "tokens_per_success": 303.0869565217391,
+              "input": 6705,
+              "output": 266,
+              "tokens": 6971,
+              "seconds": 22.90885712398449,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 15,
+              "tn": 8,
+              "fp": 10,
+              "fn": 3,
+              "invalid": 0,
+              "precision": 0.6,
+              "recall": 0.8333333333333334,
+              "fpr": 0.5555555555555556,
+              "tokens_per_attempt": 193.63888888888889,
+              "tokens_per_success": 303.0869565217391,
+              "input": 6705,
+              "output": 266,
+              "tokens": 6971,
+              "seconds": 22.574065459135454,
+              "reads": 2
+            }
+          ],
+          "valid_agreement": 36,
+          "raw_agreement": 36,
+          "status": {
+            "final": 108
+          },
+          "delivery_issues": 0
+        },
+        "odyssey": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 17,
+              "accuracy": 0.4722222222222222,
+              "tp": 4,
+              "tn": 13,
+              "fp": 5,
+              "fn": 14,
+              "invalid": 0,
+              "precision": 0.4444444444444444,
+              "recall": 0.2222222222222222,
+              "fpr": 0.2777777777777778,
+              "tokens_per_attempt": 179.08333333333334,
+              "tokens_per_success": 379.2352941176471,
+              "input": 6195,
+              "output": 252,
+              "tokens": 6447,
+              "seconds": 22.251319544913713,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 17,
+              "accuracy": 0.4722222222222222,
+              "tp": 4,
+              "tn": 13,
+              "fp": 5,
+              "fn": 14,
+              "invalid": 0,
+              "precision": 0.4444444444444444,
+              "recall": 0.2222222222222222,
+              "fpr": 0.2777777777777778,
+              "tokens_per_attempt": 179.08333333333334,
+              "tokens_per_success": 379.2352941176471,
+              "input": 6195,
+              "output": 252,
+              "tokens": 6447,
+              "seconds": 22.036254206846934,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 17,
+              "accuracy": 0.4722222222222222,
+              "tp": 4,
+              "tn": 13,
+              "fp": 5,
+              "fn": 14,
+              "invalid": 0,
+              "precision": 0.4444444444444444,
+              "recall": 0.2222222222222222,
+              "fpr": 0.2777777777777778,
+              "tokens_per_attempt": 179.08333333333334,
+              "tokens_per_success": 379.2352941176471,
+              "input": 6195,
+              "output": 252,
+              "tokens": 6447,
+              "seconds": 21.419050874887034,
+              "reads": 0
+            }
+          ],
+          "valid_agreement": 36,
+          "raw_agreement": 36,
+          "status": {
+            "final": 108
+          },
+          "delivery_issues": 0
+        }
+      },
+      "iot": {
+        "direct": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 16,
+              "accuracy": 0.4444444444444444,
+              "tp": 4,
+              "tn": 12,
+              "fp": 0,
+              "fn": 11,
+              "invalid": 9,
+              "precision": 1.0,
+              "recall": 0.2222222222222222,
+              "fpr": 0.0,
+              "tokens_per_attempt": 372.3333333333333,
+              "tokens_per_success": 837.75,
+              "input": 12656,
+              "output": 748,
+              "tokens": 13404,
+              "seconds": 52.78581908385968,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 16,
+              "accuracy": 0.4444444444444444,
+              "tp": 4,
+              "tn": 12,
+              "fp": 0,
+              "fn": 11,
+              "invalid": 9,
+              "precision": 1.0,
+              "recall": 0.2222222222222222,
+              "fpr": 0.0,
+              "tokens_per_attempt": 372.3333333333333,
+              "tokens_per_success": 837.75,
+              "input": 12656,
+              "output": 748,
+              "tokens": 13404,
+              "seconds": 50.73855874995934,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 16,
+              "accuracy": 0.4444444444444444,
+              "tp": 4,
+              "tn": 12,
+              "fp": 0,
+              "fn": 11,
+              "invalid": 9,
+              "precision": 1.0,
+              "recall": 0.2222222222222222,
+              "fpr": 0.0,
+              "tokens_per_attempt": 372.3333333333333,
+              "tokens_per_success": 837.75,
+              "input": 12656,
+              "output": 748,
+              "tokens": 13404,
+              "seconds": 49.122977291815914,
+              "reads": 0
+            }
+          ],
+          "valid_agreement": 27,
+          "raw_agreement": 36,
+          "status": {
+            "final": 81,
+            "invalid": 15,
+            "length": 12
+          },
+          "delivery_issues": 0
+        },
+        "basic": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 233.27777777777777,
+              "tokens_per_success": 365.1304347826087,
+              "input": 8132,
+              "output": 266,
+              "tokens": 8398,
+              "seconds": 25.5286235830863,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 233.27777777777777,
+              "tokens_per_success": 365.1304347826087,
+              "input": 8132,
+              "output": 266,
+              "tokens": 8398,
+              "seconds": 25.418221875966992,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 233.27777777777777,
+              "tokens_per_success": 365.1304347826087,
+              "input": 8132,
+              "output": 266,
+              "tokens": 8398,
+              "seconds": 24.963747874076944,
+              "reads": 2
+            }
+          ],
+          "valid_agreement": 36,
+          "raw_agreement": 36,
+          "status": {
+            "final": 108
+          },
+          "delivery_issues": 0
+        },
+        "odyssey": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 214.30555555555554,
+              "tokens_per_success": 335.4347826086956,
+              "input": 7463,
+              "output": 252,
+              "tokens": 7715,
+              "seconds": 24.18666529172333,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 214.30555555555554,
+              "tokens_per_success": 335.4347826086956,
+              "input": 7463,
+              "output": 252,
+              "tokens": 7715,
+              "seconds": 23.65481274999911,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 214.30555555555554,
+              "tokens_per_success": 335.4347826086956,
+              "input": 7463,
+              "output": 252,
+              "tokens": 7715,
+              "seconds": 23.39287033380242,
+              "reads": 0
+            }
+          ],
+          "valid_agreement": 36,
+          "raw_agreement": 36,
+          "status": {
+            "final": 108
+          },
+          "delivery_issues": 0
+        }
+      }
+    },
+    "comparison": {
+      "control_matches": 432,
+      "soc": {
+        "direct": {
+          "correct": 24,
+          "input": 8742,
+          "output": 515,
+          "tokens": 9257,
+          "reads": 0,
+          "seconds": 35.538391709618736,
+          "count": 36,
+          "tokens_per_success": 385.7083333333333,
+          "status": {
+            "final": 33,
+            "invalid": 1,
+            "length": 2
+          },
+          "false_positives": 7,
+          "true_positives": 14,
+          "valid": 33,
+          "negative_calls": 12
+        },
+        "basic": {
+          "correct": 23,
+          "input": 6705,
+          "output": 266,
+          "tokens": 6971,
+          "reads": 2,
+          "seconds": 23.314553289790638,
+          "count": 36,
+          "tokens_per_success": 303.0869565217391,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 10,
+          "true_positives": 15,
+          "valid": 36,
+          "negative_calls": 11
+        },
+        "previous": {
+          "correct": 23,
+          "input": 7659,
+          "output": 259,
+          "tokens": 7918,
+          "reads": 1,
+          "seconds": 24.90297720214585,
+          "count": 36,
+          "tokens_per_success": 344.2608695652174,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 11,
+          "true_positives": 16,
+          "valid": 36,
+          "negative_calls": 9
+        },
+        "revised": {
+          "correct": 17,
+          "input": 6195,
+          "output": 252,
+          "tokens": 6447,
+          "reads": 0,
+          "seconds": 22.251319544913713,
+          "count": 36,
+          "tokens_per_success": 379.2352941176471,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 5,
+          "true_positives": 4,
+          "valid": 36,
+          "negative_calls": 27
+        },
+        "vs": {
+          "previous": {
+            "gains": 6,
+            "losses": 12,
+            "difference": -0.16666666666666666,
+            "p_exact": 0.237884521484375,
+            "matched_valid": 36,
+            "matched_base": 23,
+            "matched_new": 17,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 0
+          },
+          "basic": {
+            "gains": 5,
+            "losses": 11,
+            "difference": -0.16666666666666666,
+            "p_exact": 0.210113525390625,
+            "matched_valid": 36,
+            "matched_base": 23,
+            "matched_new": 17,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 0
+          },
+          "direct": {
+            "gains": 5,
+            "losses": 12,
+            "difference": -0.19444444444444445,
+            "p_exact": 0.143463134765625,
+            "matched_valid": 33,
+            "matched_base": 24,
+            "matched_new": 15,
+            "gained_vs_invalid": 2,
+            "lost_to_invalid": 0
+          }
+        }
+      },
+      "iot": {
+        "direct": {
+          "correct": 16,
+          "input": 12656,
+          "output": 748,
+          "tokens": 13404,
+          "reads": 0,
+          "seconds": 52.78581908385968,
+          "count": 36,
+          "tokens_per_success": 837.75,
+          "status": {
+            "final": 27,
+            "invalid": 5,
+            "length": 4
+          },
+          "false_positives": 0,
+          "true_positives": 4,
+          "valid": 27,
+          "negative_calls": 23
+        },
+        "basic": {
+          "correct": 23,
+          "input": 8132,
+          "output": 266,
+          "tokens": 8398,
+          "reads": 2,
+          "seconds": 25.5286235830863,
+          "count": 36,
+          "tokens_per_success": 365.1304347826087,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 0,
+          "true_positives": 5,
+          "valid": 36,
+          "negative_calls": 31
+        },
+        "previous": {
+          "correct": 21,
+          "input": 9503,
+          "output": 266,
+          "tokens": 9769,
+          "reads": 2,
+          "seconds": 29.365050041058566,
+          "count": 36,
+          "tokens_per_success": 465.1904761904762,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 6,
+          "true_positives": 9,
+          "valid": 36,
+          "negative_calls": 21
+        },
+        "revised": {
+          "correct": 23,
+          "input": 7463,
+          "output": 252,
+          "tokens": 7715,
+          "reads": 0,
+          "seconds": 24.18666529172333,
+          "count": 36,
+          "tokens_per_success": 335.4347826086956,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 0,
+          "true_positives": 5,
+          "valid": 36,
+          "negative_calls": 31
+        },
+        "vs": {
+          "previous": {
+            "gains": 6,
+            "losses": 4,
+            "difference": 0.05555555555555555,
+            "p_exact": 0.75390625,
+            "matched_valid": 36,
+            "matched_base": 21,
+            "matched_new": 23,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 0
+          },
+          "basic": {
+            "gains": 2,
+            "losses": 2,
+            "difference": 0.0,
+            "p_exact": 1.0,
+            "matched_valid": 36,
+            "matched_base": 23,
+            "matched_new": 23,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 0
+          },
+          "direct": {
+            "gains": 9,
+            "losses": 2,
+            "difference": 0.19444444444444445,
+            "p_exact": 0.0654296875,
+            "matched_valid": 27,
+            "matched_base": 16,
+            "matched_new": 16,
+            "gained_vs_invalid": 7,
+            "lost_to_invalid": 0
+          }
+        }
+      },
+      "combined": {
+        "direct": {
+          "correct": 40,
+          "input": 21398,
+          "output": 1263,
+          "tokens": 22661,
+          "reads": 0,
+          "seconds": 88.32421079347841,
+          "count": 72,
+          "tokens_per_success": 566.525,
+          "status": {
+            "final": 60,
+            "invalid": 6,
+            "length": 6
+          },
+          "false_positives": 7,
+          "true_positives": 18,
+          "valid": 60,
+          "negative_calls": 35
+        },
+        "basic": {
+          "correct": 46,
+          "input": 14837,
+          "output": 532,
+          "tokens": 15369,
+          "reads": 4,
+          "seconds": 48.84317687287694,
+          "count": 72,
+          "tokens_per_success": 334.10869565217394,
+          "status": {
+            "final": 72
+          },
+          "false_positives": 10,
+          "true_positives": 20,
+          "valid": 72,
+          "negative_calls": 42
+        },
+        "previous": {
+          "correct": 44,
+          "input": 17162,
+          "output": 525,
+          "tokens": 17687,
+          "reads": 3,
+          "seconds": 54.268027243204415,
+          "count": 72,
+          "tokens_per_success": 401.97727272727275,
+          "status": {
+            "final": 72
+          },
+          "false_positives": 17,
+          "true_positives": 25,
+          "valid": 72,
+          "negative_calls": 30
+        },
+        "revised": {
+          "correct": 40,
+          "input": 13658,
+          "output": 504,
+          "tokens": 14162,
+          "reads": 0,
+          "seconds": 46.43798483663704,
+          "count": 72,
+          "tokens_per_success": 354.05,
+          "status": {
+            "final": 72
+          },
+          "false_positives": 5,
+          "true_positives": 9,
+          "valid": 72,
+          "negative_calls": 58
+        },
+        "vs": {
+          "previous": {
+            "gains": 12,
+            "losses": 16,
+            "difference": -0.05555555555555555,
+            "p_exact": 0.5715881884098053,
+            "matched_valid": 72,
+            "matched_base": 44,
+            "matched_new": 40,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 0
+          },
+          "basic": {
+            "gains": 7,
+            "losses": 13,
+            "difference": -0.08333333333333333,
+            "p_exact": 0.26317596435546875,
+            "matched_valid": 72,
+            "matched_base": 46,
+            "matched_new": 40,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 0
+          },
+          "direct": {
+            "gains": 14,
+            "losses": 14,
+            "difference": 0.0,
+            "p_exact": 1.0,
+            "matched_valid": 60,
+            "matched_base": 40,
+            "matched_new": 31,
+            "gained_vs_invalid": 9,
+            "lost_to_invalid": 0
+          }
+        }
+      }
+    },
+    "audit": {
+      "trials": 648,
+      "prompts": 660,
+      "packet_ids_checked": 72,
+      "source_files": 225
+    }
+  },
+  "compact_experiment": {
+    "run": "run-20261218T092640Z",
+    "prior": "run-20261218T085412Z",
+    "revision": "d546f85af8d5aa478636989320d251868f34abf8",
+    "presample": "b6677033b3fd81660392028c83d310001bff17d5be0c0ee0a098f87c74fc88d3",
+    "journals": {
+      "round0.jsonl": "994e1f9b9abdae8c78a89587361ee7c67b90cfbaf91794d3b91cb6a8fe858708",
+      "round2.jsonl": "95eace7aa4b2314070ee640925487a24ba10bbca11dfef547b7c474780e7cf3b",
+      "round1.jsonl": "540c64b1e6c5db525f5044073a2402f45e2c4b69fb1fce474f3964f061f00444"
+    },
+    "summary": {
+      "soc": {
+        "direct": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 24,
+              "accuracy": 0.6666666666666666,
+              "tp": 14,
+              "tn": 10,
+              "fp": 7,
+              "fn": 2,
+              "invalid": 3,
+              "precision": 0.6666666666666666,
+              "recall": 0.7777777777777778,
+              "fpr": 0.3888888888888889,
+              "tokens_per_attempt": 257.1388888888889,
+              "tokens_per_success": 385.7083333333333,
+              "input": 8742,
+              "output": 515,
+              "tokens": 9257,
+              "seconds": 34.606378958094865,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 24,
+              "accuracy": 0.6666666666666666,
+              "tp": 14,
+              "tn": 10,
+              "fp": 7,
+              "fn": 2,
+              "invalid": 3,
+              "precision": 0.6666666666666666,
+              "recall": 0.7777777777777778,
+              "fpr": 0.3888888888888889,
+              "tokens_per_attempt": 257.1388888888889,
+              "tokens_per_success": 385.7083333333333,
+              "input": 8742,
+              "output": 515,
+              "tokens": 9257,
+              "seconds": 32.02702179295011,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 24,
+              "accuracy": 0.6666666666666666,
+              "tp": 14,
+              "tn": 10,
+              "fp": 7,
+              "fn": 2,
+              "invalid": 3,
+              "precision": 0.6666666666666666,
+              "recall": 0.7777777777777778,
+              "fpr": 0.3888888888888889,
+              "tokens_per_attempt": 257.1388888888889,
+              "tokens_per_success": 385.7083333333333,
+              "input": 8742,
+              "output": 515,
+              "tokens": 9257,
+              "seconds": 33.38950274605304,
+              "reads": 0
+            }
+          ],
+          "valid_agreement": 33,
+          "raw_agreement": 36,
+          "status": {
+            "final": 99,
+            "invalid": 3,
+            "length": 6
+          },
+          "delivery_issues": 0
+        },
+        "basic": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 15,
+              "tn": 8,
+              "fp": 10,
+              "fn": 3,
+              "invalid": 0,
+              "precision": 0.6,
+              "recall": 0.8333333333333334,
+              "fpr": 0.5555555555555556,
+              "tokens_per_attempt": 193.63888888888889,
+              "tokens_per_success": 303.0869565217391,
+              "input": 6705,
+              "output": 266,
+              "tokens": 6971,
+              "seconds": 23.242361953889485,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 15,
+              "tn": 8,
+              "fp": 10,
+              "fn": 3,
+              "invalid": 0,
+              "precision": 0.6,
+              "recall": 0.8333333333333334,
+              "fpr": 0.5555555555555556,
+              "tokens_per_attempt": 193.63888888888889,
+              "tokens_per_success": 303.0869565217391,
+              "input": 6705,
+              "output": 266,
+              "tokens": 6971,
+              "seconds": 22.159183458192274,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 15,
+              "tn": 8,
+              "fp": 10,
+              "fn": 3,
+              "invalid": 0,
+              "precision": 0.6,
+              "recall": 0.8333333333333334,
+              "fpr": 0.5555555555555556,
+              "tokens_per_attempt": 193.63888888888889,
+              "tokens_per_success": 303.0869565217391,
+              "input": 6705,
+              "output": 266,
+              "tokens": 6971,
+              "seconds": 22.4745622939663,
+              "reads": 2
+            }
+          ],
+          "valid_agreement": 36,
+          "raw_agreement": 36,
+          "status": {
+            "final": 108
+          },
+          "delivery_issues": 0
+        },
+        "odyssey": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 19,
+              "accuracy": 0.5277777777777778,
+              "tp": 7,
+              "tn": 12,
+              "fp": 5,
+              "fn": 10,
+              "invalid": 2,
+              "precision": 0.5833333333333334,
+              "recall": 0.3888888888888889,
+              "fpr": 0.2777777777777778,
+              "tokens_per_attempt": 216.97222222222223,
+              "tokens_per_success": 411.10526315789474,
+              "input": 7371,
+              "output": 440,
+              "tokens": 7811,
+              "seconds": 29.751545163919218,
+              "reads": 4
+            },
+            {
+              "n": 36,
+              "correct": 19,
+              "accuracy": 0.5277777777777778,
+              "tp": 7,
+              "tn": 12,
+              "fp": 5,
+              "fn": 10,
+              "invalid": 2,
+              "precision": 0.5833333333333334,
+              "recall": 0.3888888888888889,
+              "fpr": 0.2777777777777778,
+              "tokens_per_attempt": 216.97222222222223,
+              "tokens_per_success": 411.10526315789474,
+              "input": 7371,
+              "output": 440,
+              "tokens": 7811,
+              "seconds": 28.122552039043512,
+              "reads": 4
+            },
+            {
+              "n": 36,
+              "correct": 19,
+              "accuracy": 0.5277777777777778,
+              "tp": 7,
+              "tn": 12,
+              "fp": 5,
+              "fn": 10,
+              "invalid": 2,
+              "precision": 0.5833333333333334,
+              "recall": 0.3888888888888889,
+              "fpr": 0.2777777777777778,
+              "tokens_per_attempt": 216.97222222222223,
+              "tokens_per_success": 411.10526315789474,
+              "input": 7371,
+              "output": 440,
+              "tokens": 7811,
+              "seconds": 28.53879125090316,
+              "reads": 4
+            }
+          ],
+          "valid_agreement": 34,
+          "raw_agreement": 36,
+          "status": {
+            "source-review-required": 6,
+            "final": 102
+          },
+          "delivery_issues": 0
+        }
+      },
+      "iot": {
+        "direct": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 16,
+              "accuracy": 0.4444444444444444,
+              "tp": 4,
+              "tn": 12,
+              "fp": 0,
+              "fn": 11,
+              "invalid": 9,
+              "precision": 1.0,
+              "recall": 0.2222222222222222,
+              "fpr": 0.0,
+              "tokens_per_attempt": 372.3333333333333,
+              "tokens_per_success": 837.75,
+              "input": 12656,
+              "output": 748,
+              "tokens": 13404,
+              "seconds": 51.612763248966075,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 16,
+              "accuracy": 0.4444444444444444,
+              "tp": 4,
+              "tn": 12,
+              "fp": 0,
+              "fn": 11,
+              "invalid": 9,
+              "precision": 1.0,
+              "recall": 0.2222222222222222,
+              "fpr": 0.0,
+              "tokens_per_attempt": 372.3333333333333,
+              "tokens_per_success": 837.75,
+              "input": 12656,
+              "output": 748,
+              "tokens": 13404,
+              "seconds": 47.75122150511015,
+              "reads": 0
+            },
+            {
+              "n": 36,
+              "correct": 16,
+              "accuracy": 0.4444444444444444,
+              "tp": 4,
+              "tn": 12,
+              "fp": 0,
+              "fn": 11,
+              "invalid": 9,
+              "precision": 1.0,
+              "recall": 0.2222222222222222,
+              "fpr": 0.0,
+              "tokens_per_attempt": 372.3333333333333,
+              "tokens_per_success": 837.75,
+              "input": 12656,
+              "output": 748,
+              "tokens": 13404,
+              "seconds": 49.3884389178711,
+              "reads": 0
+            }
+          ],
+          "valid_agreement": 27,
+          "raw_agreement": 36,
+          "status": {
+            "final": 81,
+            "invalid": 15,
+            "length": 12
+          },
+          "delivery_issues": 0
+        },
+        "basic": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 233.27777777777777,
+              "tokens_per_success": 365.1304347826087,
+              "input": 8132,
+              "output": 266,
+              "tokens": 8398,
+              "seconds": 25.34295383497374,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 233.27777777777777,
+              "tokens_per_success": 365.1304347826087,
+              "input": 8132,
+              "output": 266,
+              "tokens": 8398,
+              "seconds": 24.80405416811118,
+              "reads": 2
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 5,
+              "tn": 18,
+              "fp": 0,
+              "fn": 13,
+              "invalid": 0,
+              "precision": 1.0,
+              "recall": 0.2777777777777778,
+              "fpr": 0.0,
+              "tokens_per_attempt": 233.27777777777777,
+              "tokens_per_success": 365.1304347826087,
+              "input": 8132,
+              "output": 266,
+              "tokens": 8398,
+              "seconds": 24.881081250903662,
+              "reads": 2
+            }
+          ],
+          "valid_agreement": 36,
+          "raw_agreement": 36,
+          "status": {
+            "final": 108
+          },
+          "delivery_issues": 0
+        },
+        "odyssey": {
+          "passes": [
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 7,
+              "tn": 16,
+              "fp": 1,
+              "fn": 11,
+              "invalid": 1,
+              "precision": 0.875,
+              "recall": 0.3888888888888889,
+              "fpr": 0.05555555555555555,
+              "tokens_per_attempt": 253.33333333333334,
+              "tokens_per_success": 396.5217391304348,
+              "input": 8771,
+              "output": 349,
+              "tokens": 9120,
+              "seconds": 29.531934870989062,
+              "reads": 3
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 7,
+              "tn": 16,
+              "fp": 1,
+              "fn": 11,
+              "invalid": 1,
+              "precision": 0.875,
+              "recall": 0.3888888888888889,
+              "fpr": 0.05555555555555555,
+              "tokens_per_attempt": 253.33333333333334,
+              "tokens_per_success": 396.5217391304348,
+              "input": 8771,
+              "output": 349,
+              "tokens": 9120,
+              "seconds": 27.931236873031594,
+              "reads": 3
+            },
+            {
+              "n": 36,
+              "correct": 23,
+              "accuracy": 0.6388888888888888,
+              "tp": 7,
+              "tn": 16,
+              "fp": 1,
+              "fn": 11,
+              "invalid": 1,
+              "precision": 0.875,
+              "recall": 0.3888888888888889,
+              "fpr": 0.05555555555555555,
+              "tokens_per_attempt": 253.33333333333334,
+              "tokens_per_success": 396.5217391304348,
+              "input": 8771,
+              "output": 349,
+              "tokens": 9120,
+              "seconds": 28.392987790866755,
+              "reads": 3
+            }
+          ],
+          "valid_agreement": 35,
+          "raw_agreement": 36,
+          "status": {
+            "final": 105,
+            "source-review-required": 3
+          },
+          "delivery_issues": 0
+        }
+      }
+    },
+    "comparison": {
+      "control_matches": 432,
+      "soc": {
+        "direct": {
+          "correct": 24,
+          "input": 8742,
+          "output": 515,
+          "tokens": 9257,
+          "reads": 0,
+          "seconds": 34.606378958094865,
+          "count": 36,
+          "tokens_per_success": 385.7083333333333,
+          "status": {
+            "final": 33,
+            "invalid": 1,
+            "length": 2
+          },
+          "false_positives": 7,
+          "true_positives": 14,
+          "valid": 33,
+          "negative_calls": 12
+        },
+        "basic": {
+          "correct": 23,
+          "input": 6705,
+          "output": 266,
+          "tokens": 6971,
+          "reads": 2,
+          "seconds": 23.242361953889485,
+          "count": 36,
+          "tokens_per_success": 303.0869565217391,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 10,
+          "true_positives": 15,
+          "valid": 36,
+          "negative_calls": 11
+        },
+        "previous": {
+          "correct": 23,
+          "input": 7659,
+          "output": 259,
+          "tokens": 7918,
+          "reads": 1,
+          "seconds": 24.90297720214585,
+          "count": 36,
+          "tokens_per_success": 344.2608695652174,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 11,
+          "true_positives": 16,
+          "valid": 36,
+          "negative_calls": 9
+        },
+        "revised": {
+          "correct": 19,
+          "input": 7371,
+          "output": 440,
+          "tokens": 7811,
+          "reads": 4,
+          "seconds": 29.751545163919218,
+          "count": 36,
+          "tokens_per_success": 411.10526315789474,
+          "status": {
+            "source-review-required": 2,
+            "final": 34
+          },
+          "false_positives": 5,
+          "true_positives": 7,
+          "valid": 34,
+          "negative_calls": 22
+        },
+        "vs": {
+          "previous": {
+            "gains": 6,
+            "losses": 10,
+            "difference": -0.1111111111111111,
+            "p_exact": 0.454498291015625,
+            "matched_valid": 34,
+            "matched_base": 21,
+            "matched_new": 19,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 2
+          },
+          "basic": {
+            "gains": 5,
+            "losses": 9,
+            "difference": -0.1111111111111111,
+            "p_exact": 0.4239501953125,
+            "matched_valid": 34,
+            "matched_base": 21,
+            "matched_new": 19,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 2
+          },
+          "direct": {
+            "gains": 5,
+            "losses": 10,
+            "difference": -0.1388888888888889,
+            "p_exact": 0.3017578125,
+            "matched_valid": 31,
+            "matched_base": 22,
+            "matched_new": 17,
+            "gained_vs_invalid": 2,
+            "lost_to_invalid": 2
+          }
+        }
+      },
+      "iot": {
+        "direct": {
+          "correct": 16,
+          "input": 12656,
+          "output": 748,
+          "tokens": 13404,
+          "reads": 0,
+          "seconds": 51.612763248966075,
+          "count": 36,
+          "tokens_per_success": 837.75,
+          "status": {
+            "final": 27,
+            "invalid": 5,
+            "length": 4
+          },
+          "false_positives": 0,
+          "true_positives": 4,
+          "valid": 27,
+          "negative_calls": 23
+        },
+        "basic": {
+          "correct": 23,
+          "input": 8132,
+          "output": 266,
+          "tokens": 8398,
+          "reads": 2,
+          "seconds": 25.34295383497374,
+          "count": 36,
+          "tokens_per_success": 365.1304347826087,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 0,
+          "true_positives": 5,
+          "valid": 36,
+          "negative_calls": 31
+        },
+        "previous": {
+          "correct": 21,
+          "input": 9503,
+          "output": 266,
+          "tokens": 9769,
+          "reads": 2,
+          "seconds": 29.365050041058566,
+          "count": 36,
+          "tokens_per_success": 465.1904761904762,
+          "status": {
+            "final": 36
+          },
+          "false_positives": 6,
+          "true_positives": 9,
+          "valid": 36,
+          "negative_calls": 21
+        },
+        "revised": {
+          "correct": 23,
+          "input": 8771,
+          "output": 349,
+          "tokens": 9120,
+          "reads": 3,
+          "seconds": 29.531934870989062,
+          "count": 36,
+          "tokens_per_success": 396.5217391304348,
+          "status": {
+            "final": 35,
+            "source-review-required": 1
+          },
+          "false_positives": 1,
+          "true_positives": 7,
+          "valid": 35,
+          "negative_calls": 27
+        },
+        "vs": {
+          "previous": {
+            "gains": 5,
+            "losses": 3,
+            "difference": 0.05555555555555555,
+            "p_exact": 0.7265625,
+            "matched_valid": 35,
+            "matched_base": 20,
+            "matched_new": 23,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 1
+          },
+          "basic": {
+            "gains": 3,
+            "losses": 3,
+            "difference": 0.0,
+            "p_exact": 1.0,
+            "matched_valid": 35,
+            "matched_base": 22,
+            "matched_new": 23,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 1
+          },
+          "direct": {
+            "gains": 9,
+            "losses": 2,
+            "difference": 0.19444444444444445,
+            "p_exact": 0.0654296875,
+            "matched_valid": 27,
+            "matched_base": 16,
+            "matched_new": 17,
+            "gained_vs_invalid": 6,
+            "lost_to_invalid": 0
+          }
+        }
+      },
+      "combined": {
+        "direct": {
+          "correct": 40,
+          "input": 21398,
+          "output": 1263,
+          "tokens": 22661,
+          "reads": 0,
+          "seconds": 86.21914220706094,
+          "count": 72,
+          "tokens_per_success": 566.525,
+          "status": {
+            "final": 60,
+            "invalid": 6,
+            "length": 6
+          },
+          "false_positives": 7,
+          "true_positives": 18,
+          "valid": 60,
+          "negative_calls": 35
+        },
+        "basic": {
+          "correct": 46,
+          "input": 14837,
+          "output": 532,
+          "tokens": 15369,
+          "reads": 4,
+          "seconds": 48.58531578886323,
+          "count": 72,
+          "tokens_per_success": 334.10869565217394,
+          "status": {
+            "final": 72
+          },
+          "false_positives": 10,
+          "true_positives": 20,
+          "valid": 72,
+          "negative_calls": 42
+        },
+        "previous": {
+          "correct": 44,
+          "input": 17162,
+          "output": 525,
+          "tokens": 17687,
+          "reads": 3,
+          "seconds": 54.268027243204415,
+          "count": 72,
+          "tokens_per_success": 401.97727272727275,
+          "status": {
+            "final": 72
+          },
+          "false_positives": 17,
+          "true_positives": 25,
+          "valid": 72,
+          "negative_calls": 30
+        },
+        "revised": {
+          "correct": 42,
+          "input": 16142,
+          "output": 789,
+          "tokens": 16931,
+          "reads": 7,
+          "seconds": 59.28348003490828,
+          "count": 72,
+          "tokens_per_success": 403.1190476190476,
+          "status": {
+            "final": 69,
+            "source-review-required": 3
+          },
+          "false_positives": 6,
+          "true_positives": 14,
+          "valid": 69,
+          "negative_calls": 49
+        },
+        "vs": {
+          "previous": {
+            "gains": 11,
+            "losses": 13,
+            "difference": -0.027777777777777776,
+            "p_exact": 0.8388197422027588,
+            "matched_valid": 69,
+            "matched_base": 41,
+            "matched_new": 42,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 3
+          },
+          "basic": {
+            "gains": 8,
+            "losses": 12,
+            "difference": -0.05555555555555555,
+            "p_exact": 0.5034446716308594,
+            "matched_valid": 69,
+            "matched_base": 43,
+            "matched_new": 42,
+            "gained_vs_invalid": 0,
+            "lost_to_invalid": 3
+          },
+          "direct": {
+            "gains": 14,
+            "losses": 12,
+            "difference": 0.027777777777777776,
+            "p_exact": 0.8450189828872681,
+            "matched_valid": 58,
+            "matched_base": 38,
+            "matched_new": 34,
+            "gained_vs_invalid": 8,
+            "lost_to_invalid": 2
+          }
+        }
+      }
+    },
+    "audit": {
+      "trials": 648,
+      "prompts": 681,
+      "packet_ids_checked": 72,
+      "source_files": 225
+    }
+  },
+  "run": "run-20261218T093811Z",
+  "prior": "run-20261218T085412Z",
+  "presample": "9b39afaf42f2eff38b358e5f88c920565fc3c91011d1b81d90579289e616db0d",
+  "revision": "d546f85af8d5aa478636989320d251868f34abf8",
+  "journals": {
+    "round0.jsonl": "8126e6763b8f725b5cce87b5f23cfd9af2a4d33d40e451ecf0417aa6fba04348",
+    "round2.jsonl": "3e8afe6fe32bf496ff7a07dc59e026384ae1ef13411f4d3b9686ac7e417de6d5",
+    "round1.jsonl": "1e9256db4cccb0fba24eddebd571e4b39e8cf454b6f4695050527a1096f58c93"
+  },
+  "summary": {
+    "soc": {
+      "direct": {
+        "passes": [
+          {
+            "n": 36,
+            "correct": 24,
+            "accuracy": 0.6666666666666666,
+            "tp": 14,
+            "tn": 10,
+            "fp": 7,
+            "fn": 2,
+            "invalid": 3,
+            "precision": 0.6666666666666666,
+            "recall": 0.7777777777777778,
+            "fpr": 0.3888888888888889,
+            "tokens_per_attempt": 257.1388888888889,
+            "tokens_per_success": 385.7083333333333,
+            "input": 8742,
+            "output": 515,
+            "tokens": 9257,
+            "seconds": 31.56133916397812,
+            "reads": 0
+          },
+          {
+            "n": 36,
+            "correct": 24,
+            "accuracy": 0.6666666666666666,
+            "tp": 14,
+            "tn": 10,
+            "fp": 7,
+            "fn": 2,
+            "invalid": 3,
+            "precision": 0.6666666666666666,
+            "recall": 0.7777777777777778,
+            "fpr": 0.3888888888888889,
+            "tokens_per_attempt": 257.1388888888889,
+            "tokens_per_success": 385.7083333333333,
+            "input": 8742,
+            "output": 515,
+            "tokens": 9257,
+            "seconds": 31.55633949796902,
+            "reads": 0
+          },
+          {
+            "n": 36,
+            "correct": 24,
+            "accuracy": 0.6666666666666666,
+            "tp": 14,
+            "tn": 10,
+            "fp": 7,
+            "fn": 2,
+            "invalid": 3,
+            "precision": 0.6666666666666666,
+            "recall": 0.7777777777777778,
+            "fpr": 0.3888888888888889,
+            "tokens_per_attempt": 257.1388888888889,
+            "tokens_per_success": 385.7083333333333,
+            "input": 8742,
+            "output": 515,
+            "tokens": 9257,
+            "seconds": 31.488471418677364,
+            "reads": 0
+          }
+        ],
+        "valid_agreement": 33,
+        "raw_agreement": 36,
+        "status": {
+          "final": 99,
+          "invalid": 3,
+          "length": 6
+        },
+        "delivery_issues": 0
+      },
+      "basic": {
+        "passes": [
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 15,
+            "tn": 8,
+            "fp": 10,
+            "fn": 3,
+            "invalid": 0,
+            "precision": 0.6,
+            "recall": 0.8333333333333334,
+            "fpr": 0.5555555555555556,
+            "tokens_per_attempt": 193.63888888888889,
+            "tokens_per_success": 303.0869565217391,
+            "input": 6705,
+            "output": 266,
+            "tokens": 6971,
+            "seconds": 22.182590046781115,
+            "reads": 2
+          },
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 15,
+            "tn": 8,
+            "fp": 10,
+            "fn": 3,
+            "invalid": 0,
+            "precision": 0.6,
+            "recall": 0.8333333333333334,
+            "fpr": 0.5555555555555556,
+            "tokens_per_attempt": 193.63888888888889,
+            "tokens_per_success": 303.0869565217391,
+            "input": 6705,
+            "output": 266,
+            "tokens": 6971,
+            "seconds": 22.14723987207981,
+            "reads": 2
+          },
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 15,
+            "tn": 8,
+            "fp": 10,
+            "fn": 3,
+            "invalid": 0,
+            "precision": 0.6,
+            "recall": 0.8333333333333334,
+            "fpr": 0.5555555555555556,
+            "tokens_per_attempt": 193.63888888888889,
+            "tokens_per_success": 303.0869565217391,
+            "input": 6705,
+            "output": 266,
+            "tokens": 6971,
+            "seconds": 22.08338708622614,
+            "reads": 2
+          }
+        ],
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        },
+        "delivery_issues": 0
+      },
+      "odyssey": {
+        "passes": [
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 16,
+            "tn": 7,
+            "fp": 11,
+            "fn": 2,
+            "invalid": 0,
+            "precision": 0.5925925925925926,
+            "recall": 0.8888888888888888,
+            "fpr": 0.6111111111111112,
+            "tokens_per_attempt": 219.94444444444446,
+            "tokens_per_success": 344.2608695652174,
+            "input": 7659,
+            "output": 259,
+            "tokens": 7918,
+            "seconds": 23.526730957091786,
+            "reads": 1
+          },
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 16,
+            "tn": 7,
+            "fp": 11,
+            "fn": 2,
+            "invalid": 0,
+            "precision": 0.5925925925925926,
+            "recall": 0.8888888888888888,
+            "fpr": 0.6111111111111112,
+            "tokens_per_attempt": 219.94444444444446,
+            "tokens_per_success": 344.2608695652174,
+            "input": 7659,
+            "output": 259,
+            "tokens": 7918,
+            "seconds": 23.37230512383394,
+            "reads": 1
+          },
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 16,
+            "tn": 7,
+            "fp": 11,
+            "fn": 2,
+            "invalid": 0,
+            "precision": 0.5925925925925926,
+            "recall": 0.8888888888888888,
+            "fpr": 0.6111111111111112,
+            "tokens_per_attempt": 219.94444444444446,
+            "tokens_per_success": 344.2608695652174,
+            "input": 7659,
+            "output": 259,
+            "tokens": 7918,
+            "seconds": 23.40220125275664,
+            "reads": 1
+          }
+        ],
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        },
+        "delivery_issues": 0
+      }
+    },
+    "iot": {
+      "direct": {
+        "passes": [
+          {
+            "n": 36,
+            "correct": 16,
+            "accuracy": 0.4444444444444444,
+            "tp": 4,
+            "tn": 12,
+            "fp": 0,
+            "fn": 11,
+            "invalid": 9,
+            "precision": 1.0,
+            "recall": 0.2222222222222222,
+            "fpr": 0.0,
+            "tokens_per_attempt": 372.3333333333333,
+            "tokens_per_success": 837.75,
+            "input": 12656,
+            "output": 748,
+            "tokens": 13404,
+            "seconds": 47.99169195804279,
+            "reads": 0
+          },
+          {
+            "n": 36,
+            "correct": 16,
+            "accuracy": 0.4444444444444444,
+            "tp": 4,
+            "tn": 12,
+            "fp": 0,
+            "fn": 11,
+            "invalid": 9,
+            "precision": 1.0,
+            "recall": 0.2222222222222222,
+            "fpr": 0.0,
+            "tokens_per_attempt": 372.3333333333333,
+            "tokens_per_success": 837.75,
+            "input": 12656,
+            "output": 748,
+            "tokens": 13404,
+            "seconds": 47.40394062519772,
+            "reads": 0
+          },
+          {
+            "n": 36,
+            "correct": 16,
+            "accuracy": 0.4444444444444444,
+            "tp": 4,
+            "tn": 12,
+            "fp": 0,
+            "fn": 11,
+            "invalid": 9,
+            "precision": 1.0,
+            "recall": 0.2222222222222222,
+            "fpr": 0.0,
+            "tokens_per_attempt": 372.3333333333333,
+            "tokens_per_success": 837.75,
+            "input": 12656,
+            "output": 748,
+            "tokens": 13404,
+            "seconds": 47.35985500115203,
+            "reads": 0
+          }
+        ],
+        "valid_agreement": 27,
+        "raw_agreement": 36,
+        "status": {
+          "final": 81,
+          "invalid": 15,
+          "length": 12
+        },
+        "delivery_issues": 0
+      },
+      "basic": {
+        "passes": [
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 5,
+            "tn": 18,
+            "fp": 0,
+            "fn": 13,
+            "invalid": 0,
+            "precision": 1.0,
+            "recall": 0.2777777777777778,
+            "fpr": 0.0,
+            "tokens_per_attempt": 233.27777777777777,
+            "tokens_per_success": 365.1304347826087,
+            "input": 8132,
+            "output": 266,
+            "tokens": 8398,
+            "seconds": 24.85608429298736,
+            "reads": 2
+          },
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 5,
+            "tn": 18,
+            "fp": 0,
+            "fn": 13,
+            "invalid": 0,
+            "precision": 1.0,
+            "recall": 0.2777777777777778,
+            "fpr": 0.0,
+            "tokens_per_attempt": 233.27777777777777,
+            "tokens_per_success": 365.1304347826087,
+            "input": 8132,
+            "output": 266,
+            "tokens": 8398,
+            "seconds": 24.780988874088507,
+            "reads": 2
+          },
+          {
+            "n": 36,
+            "correct": 23,
+            "accuracy": 0.6388888888888888,
+            "tp": 5,
+            "tn": 18,
+            "fp": 0,
+            "fn": 13,
+            "invalid": 0,
+            "precision": 1.0,
+            "recall": 0.2777777777777778,
+            "fpr": 0.0,
+            "tokens_per_attempt": 233.27777777777777,
+            "tokens_per_success": 365.1304347826087,
+            "input": 8132,
+            "output": 266,
+            "tokens": 8398,
+            "seconds": 24.751536707917694,
+            "reads": 2
+          }
+        ],
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        },
+        "delivery_issues": 0
+      },
+      "odyssey": {
+        "passes": [
+          {
+            "n": 36,
+            "correct": 21,
+            "accuracy": 0.5833333333333334,
+            "tp": 9,
+            "tn": 12,
+            "fp": 6,
+            "fn": 9,
+            "invalid": 0,
+            "precision": 0.6,
+            "recall": 0.5,
+            "fpr": 0.3333333333333333,
+            "tokens_per_attempt": 271.3611111111111,
+            "tokens_per_success": 465.1904761904762,
+            "input": 9503,
+            "output": 266,
+            "tokens": 9769,
+            "seconds": 27.211802379286382,
+            "reads": 2
+          },
+          {
+            "n": 36,
+            "correct": 21,
+            "accuracy": 0.5833333333333334,
+            "tp": 9,
+            "tn": 12,
+            "fp": 6,
+            "fn": 9,
+            "invalid": 0,
+            "precision": 0.6,
+            "recall": 0.5,
+            "fpr": 0.3333333333333333,
+            "tokens_per_attempt": 271.3611111111111,
+            "tokens_per_success": 465.1904761904762,
+            "input": 9503,
+            "output": 266,
+            "tokens": 9769,
+            "seconds": 27.02309154008981,
+            "reads": 2
+          },
+          {
+            "n": 36,
+            "correct": 21,
+            "accuracy": 0.5833333333333334,
+            "tp": 9,
+            "tn": 12,
+            "fp": 6,
+            "fn": 9,
+            "invalid": 0,
+            "precision": 0.6,
+            "recall": 0.5,
+            "fpr": 0.3333333333333333,
+            "tokens_per_attempt": 271.3611111111111,
+            "tokens_per_success": 465.1904761904762,
+            "input": 9503,
+            "output": 266,
+            "tokens": 9769,
+            "seconds": 27.04023096297169,
+            "reads": 2
+          }
+        ],
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        },
+        "delivery_issues": 0
+      }
+    }
+  },
+  "comparison": {
+    "control_matches": 432,
+    "soc": {
+      "direct": {
+        "correct": 24,
+        "input": 8742,
+        "output": 515,
+        "tokens": 9257,
+        "reads": 0,
+        "seconds": 31.56133916397812,
+        "count": 36,
+        "tokens_per_success": 385.7083333333333,
+        "status": {
+          "final": 33,
+          "invalid": 1,
+          "length": 2
+        },
+        "false_positives": 7,
+        "true_positives": 14,
+        "valid": 33,
+        "negative_calls": 12
+      },
+      "basic": {
+        "correct": 23,
+        "input": 6705,
+        "output": 266,
+        "tokens": 6971,
+        "reads": 2,
+        "seconds": 22.182590046781115,
+        "count": 36,
+        "tokens_per_success": 303.0869565217391,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 10,
+        "true_positives": 15,
+        "valid": 36,
+        "negative_calls": 11
+      },
+      "previous": {
+        "correct": 23,
+        "input": 7659,
+        "output": 259,
+        "tokens": 7918,
+        "reads": 1,
+        "seconds": 24.90297720214585,
+        "count": 36,
+        "tokens_per_success": 344.2608695652174,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 11,
+        "true_positives": 16,
+        "valid": 36,
+        "negative_calls": 9
+      },
+      "revised": {
+        "correct": 23,
+        "input": 7659,
+        "output": 259,
+        "tokens": 7918,
+        "reads": 1,
+        "seconds": 23.526730957091786,
+        "count": 36,
+        "tokens_per_success": 344.2608695652174,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 11,
+        "true_positives": 16,
+        "valid": 36,
+        "negative_calls": 9
+      },
+      "vs": {
+        "previous": {
+          "gains": 0,
+          "losses": 0,
+          "difference": 0.0,
+          "p_exact": 1.0,
+          "matched_valid": 36,
+          "matched_base": 23,
+          "matched_new": 23,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "basic": {
+          "gains": 2,
+          "losses": 2,
+          "difference": 0.0,
+          "p_exact": 1.0,
+          "matched_valid": 36,
+          "matched_base": 23,
+          "matched_new": 23,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "direct": {
+          "gains": 4,
+          "losses": 5,
+          "difference": -0.027777777777777776,
+          "p_exact": 1.0,
+          "matched_valid": 33,
+          "matched_base": 24,
+          "matched_new": 20,
+          "gained_vs_invalid": 3,
+          "lost_to_invalid": 0
+        }
+      }
+    },
+    "iot": {
+      "direct": {
+        "correct": 16,
+        "input": 12656,
+        "output": 748,
+        "tokens": 13404,
+        "reads": 0,
+        "seconds": 47.99169195804279,
+        "count": 36,
+        "tokens_per_success": 837.75,
+        "status": {
+          "final": 27,
+          "invalid": 5,
+          "length": 4
+        },
+        "false_positives": 0,
+        "true_positives": 4,
+        "valid": 27,
+        "negative_calls": 23
+      },
+      "basic": {
+        "correct": 23,
+        "input": 8132,
+        "output": 266,
+        "tokens": 8398,
+        "reads": 2,
+        "seconds": 24.85608429298736,
+        "count": 36,
+        "tokens_per_success": 365.1304347826087,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 0,
+        "true_positives": 5,
+        "valid": 36,
+        "negative_calls": 31
+      },
+      "previous": {
+        "correct": 21,
+        "input": 9503,
+        "output": 266,
+        "tokens": 9769,
+        "reads": 2,
+        "seconds": 29.365050041058566,
+        "count": 36,
+        "tokens_per_success": 465.1904761904762,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 6,
+        "true_positives": 9,
+        "valid": 36,
+        "negative_calls": 21
+      },
+      "revised": {
+        "correct": 21,
+        "input": 9503,
+        "output": 266,
+        "tokens": 9769,
+        "reads": 2,
+        "seconds": 27.211802379286382,
+        "count": 36,
+        "tokens_per_success": 465.1904761904762,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 6,
+        "true_positives": 9,
+        "valid": 36,
+        "negative_calls": 21
+      },
+      "vs": {
+        "previous": {
+          "gains": 0,
+          "losses": 0,
+          "difference": 0.0,
+          "p_exact": 1.0,
+          "matched_valid": 36,
+          "matched_base": 21,
+          "matched_new": 21,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "basic": {
+          "gains": 4,
+          "losses": 6,
+          "difference": -0.05555555555555555,
+          "p_exact": 0.75390625,
+          "matched_valid": 36,
+          "matched_base": 23,
+          "matched_new": 21,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "direct": {
+          "gains": 10,
+          "losses": 5,
+          "difference": 0.1388888888888889,
+          "p_exact": 0.3017578125,
+          "matched_valid": 27,
+          "matched_base": 16,
+          "matched_new": 15,
+          "gained_vs_invalid": 6,
+          "lost_to_invalid": 0
+        }
+      }
+    },
+    "combined": {
+      "direct": {
+        "correct": 40,
+        "input": 21398,
+        "output": 1263,
+        "tokens": 22661,
+        "reads": 0,
+        "seconds": 79.55303112202091,
+        "count": 72,
+        "tokens_per_success": 566.525,
+        "status": {
+          "final": 60,
+          "invalid": 6,
+          "length": 6
+        },
+        "false_positives": 7,
+        "true_positives": 18,
+        "valid": 60,
+        "negative_calls": 35
+      },
+      "basic": {
+        "correct": 46,
+        "input": 14837,
+        "output": 532,
+        "tokens": 15369,
+        "reads": 4,
+        "seconds": 47.03867433976848,
+        "count": 72,
+        "tokens_per_success": 334.10869565217394,
+        "status": {
+          "final": 72
+        },
+        "false_positives": 10,
+        "true_positives": 20,
+        "valid": 72,
+        "negative_calls": 42
+      },
+      "previous": {
+        "correct": 44,
+        "input": 17162,
+        "output": 525,
+        "tokens": 17687,
+        "reads": 3,
+        "seconds": 54.268027243204415,
+        "count": 72,
+        "tokens_per_success": 401.97727272727275,
+        "status": {
+          "final": 72
+        },
+        "false_positives": 17,
+        "true_positives": 25,
+        "valid": 72,
+        "negative_calls": 30
+      },
+      "revised": {
+        "correct": 44,
+        "input": 17162,
+        "output": 525,
+        "tokens": 17687,
+        "reads": 3,
+        "seconds": 50.73853333637817,
+        "count": 72,
+        "tokens_per_success": 401.97727272727275,
+        "status": {
+          "final": 72
+        },
+        "false_positives": 17,
+        "true_positives": 25,
+        "valid": 72,
+        "negative_calls": 30
+      },
+      "vs": {
+        "previous": {
+          "gains": 0,
+          "losses": 0,
+          "difference": 0.0,
+          "p_exact": 1.0,
+          "matched_valid": 72,
+          "matched_base": 44,
+          "matched_new": 44,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "basic": {
+          "gains": 6,
+          "losses": 8,
+          "difference": -0.027777777777777776,
+          "p_exact": 0.79052734375,
+          "matched_valid": 72,
+          "matched_base": 46,
+          "matched_new": 44,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "direct": {
+          "gains": 14,
+          "losses": 10,
+          "difference": 0.05555555555555555,
+          "p_exact": 0.5412561893463135,
+          "matched_valid": 60,
+          "matched_base": 40,
+          "matched_new": 35,
+          "gained_vs_invalid": 9,
+          "lost_to_invalid": 0
+        }
+      }
+    }
+  },
+  "audit": {
+    "trials": 648,
+    "prompts": 669,
+    "packet_ids_checked": 72,
+    "source_files": 225
+  },
+  "stage1_reproduced": 648
+}

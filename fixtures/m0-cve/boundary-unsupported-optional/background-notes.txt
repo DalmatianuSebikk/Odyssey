@@ -1,0 +1,3 @@
+SYNTHETIC PLAIN-TEXT BACKGROUND NOTES (UNSUPPORTED OPTIONAL REPRESENTATION IN M0)
+These notes are plain text rather than application/json.
+In M0 they must be reported as an explicit unsupported optional artifact limitation, not silently summarized or parsed.

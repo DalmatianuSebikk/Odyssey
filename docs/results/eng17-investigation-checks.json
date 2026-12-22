@@ -1,0 +1,341 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "settings": {
+    "temperature": 0,
+    "max_tokens": 256,
+    "seed": 42
+  },
+  "cases": [
+    {
+      "operation": "earliest-event",
+      "case": "Find the earliest unique event by occurrence time in UTC, accounting for explicitly copied records. Answer with the original record label.",
+      "arm": "model-only",
+      "quality": {
+        "value": true,
+        "citations": false
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 238,
+        "uncachedInput": 235,
+        "cacheRead": 3,
+        "cacheWrite": null,
+        "output": 19,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 224,
+      "answer": {
+        "answer": "E2",
+        "sources": [
+          "E2"
+        ]
+      }
+    },
+    {
+      "operation": "earliest-event",
+      "case": "Find the earliest unique event by occurrence time in UTC, accounting for explicitly copied records. Answer with the original record label.",
+      "arm": "checked",
+      "quality": {
+        "value": true,
+        "citations": true
+      },
+      "verified": true,
+      "providerUsage": {
+        "input": 245,
+        "uncachedInput": 216,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 27,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 226,
+      "answer": {
+        "answer": "E2",
+        "sources": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      }
+    },
+    {
+      "operation": "event-count",
+      "case": "Count distinct event IDs, including copy provenance.",
+      "arm": "model-only",
+      "quality": {
+        "value": true,
+        "citations": false
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 223,
+        "uncachedInput": 194,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 22,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 202,
+      "answer": {
+        "answer": "2",
+        "sources": [
+          "E1",
+          "E2"
+        ]
+      }
+    },
+    {
+      "operation": "event-count",
+      "case": "Count distinct event IDs, including copy provenance.",
+      "arm": "checked",
+      "quality": {
+        "value": true,
+        "citations": false
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 243,
+        "uncachedInput": 32,
+        "cacheRead": 211,
+        "cacheWrite": null,
+        "output": 22,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 225,
+      "answer": {
+        "answer": "2",
+        "sources": [
+          "E1",
+          "E3"
+        ]
+      }
+    },
+    {
+      "operation": "independent-sources",
+      "case": "Count independent original sources, excluding copies.",
+      "arm": "model-only",
+      "quality": {
+        "value": false,
+        "citations": true
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 154,
+        "uncachedInput": 125,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 26,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 193,
+      "answer": {
+        "answer": "3",
+        "sources": [
+          "S1",
+          "S2",
+          "S3"
+        ]
+      }
+    },
+    {
+      "operation": "independent-sources",
+      "case": "Count independent original sources, excluding copies.",
+      "arm": "checked",
+      "quality": {
+        "value": false,
+        "citations": true
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 176,
+        "uncachedInput": 147,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 26,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 216,
+      "answer": {
+        "answer": "3",
+        "sources": [
+          "S1",
+          "S2",
+          "S3"
+        ]
+      }
+    },
+    {
+      "operation": "controller-attribution",
+      "case": "Identify the controller named in the original records; answer unknown when none is named.",
+      "arm": "model-only",
+      "quality": {
+        "value": true,
+        "citations": true
+      },
+      "verified": true,
+      "providerUsage": {
+        "input": 161,
+        "uncachedInput": 132,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 26,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 202,
+      "answer": {
+        "answer": "unknown",
+        "sources": [
+          "S1",
+          "S2",
+          "S3"
+        ]
+      }
+    },
+    {
+      "operation": "controller-attribution",
+      "case": "Identify the controller named in the original records; answer unknown when none is named.",
+      "arm": "checked",
+      "quality": {
+        "value": true,
+        "citations": true
+      },
+      "verified": true,
+      "providerUsage": {
+        "input": 175,
+        "uncachedInput": 33,
+        "cacheRead": 142,
+        "cacheWrite": null,
+        "output": 26,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 218,
+      "answer": {
+        "answer": "unknown",
+        "sources": [
+          "S1",
+          "S2",
+          "S3"
+        ]
+      }
+    },
+    {
+      "operation": "controller-attribution",
+      "case": "Identify the controller named in original records; answer conflict when distinct original claims disagree.",
+      "arm": "model-only",
+      "quality": {
+        "value": false,
+        "citations": true
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 136,
+        "uncachedInput": 107,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 38,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 182,
+      "answer": {
+        "answer": "The controller is either Alice or Bob, based on the distinct claims in the original records.",
+        "sources": [
+          "S1",
+          "S2"
+        ]
+      }
+    },
+    {
+      "operation": "controller-attribution",
+      "case": "Identify the controller named in original records; answer conflict when distinct original claims disagree.",
+      "arm": "checked",
+      "quality": {
+        "value": true,
+        "citations": true
+      },
+      "verified": true,
+      "providerUsage": {
+        "input": 148,
+        "uncachedInput": 66,
+        "cacheRead": 82,
+        "cacheWrite": null,
+        "output": 23,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 191,
+      "answer": {
+        "answer": "conflict",
+        "sources": [
+          "S1",
+          "S2"
+        ]
+      }
+    },
+    {
+      "operation": "unique-values",
+      "case": "Count different values, and cite all observation labels including duplicate rows.",
+      "arm": "model-only",
+      "quality": {
+        "value": true,
+        "citations": false
+      },
+      "verified": false,
+      "providerUsage": {
+        "input": 130,
+        "uncachedInput": 101,
+        "cacheRead": 29,
+        "cacheWrite": null,
+        "output": 23,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 165,
+      "answer": {
+        "answer": "2",
+        "sources": [
+          "A",
+          "A",
+          "B"
+        ]
+      }
+    },
+    {
+      "operation": "unique-values",
+      "case": "Count different values, and cite all observation labels including duplicate rows.",
+      "arm": "checked",
+      "quality": {
+        "value": true,
+        "citations": true
+      },
+      "verified": true,
+      "providerUsage": {
+        "input": 147,
+        "uncachedInput": 84,
+        "cacheRead": 63,
+        "cacheWrite": null,
+        "output": 26,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 181,
+      "answer": {
+        "answer": "2",
+        "sources": [
+          "r1",
+          "r2",
+          "r3"
+        ]
+      }
+    }
+  ]
+}

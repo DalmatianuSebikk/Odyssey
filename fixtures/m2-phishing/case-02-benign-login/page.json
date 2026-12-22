@@ -1,0 +1,22 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-benign",
+  "url": "https://mail.acme.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail",
+  "brandMentions": ["Acme Mail"],
+  "forms": [
+    {
+      "action": "/session",
+      "method": "POST",
+      "fields": [
+        { "name": "email", "type": "email" },
+        { "name": "password", "type": "password" }
+      ]
+    }
+  ],
+  "links": [{ "href": "https://acme.example/help", "text": "Help" }],
+  "textExcerpt": "Welcome back. Sign in to your account.",
+  "screenshotRef": null
+}

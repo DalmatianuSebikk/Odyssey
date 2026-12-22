@@ -1,0 +1,273 @@
+{
+  "status": "stopped",
+  "journalHashes": {
+    "round0.jsonl": "7c92e540fd00de5e80c069b3f35f167176f1fc51061f13a2276ebeeb76e3f1a5",
+    "round1.jsonl": "1748cd982e322c00c814e56da93566e04d32aa100cfe63144f89f99d39f2cef6",
+    "seal.json": "0e4907cac96fea62291b058a5eb5c6890423e594ce452b9c8c416cc855c09566"
+  },
+  "roundOne": [
+    {
+      "correct": 84,
+      "normalized": 84,
+      "pair": 31,
+      "result": 88,
+      "input": 48528,
+      "output": 162076,
+      "control": 182,
+      "reasoning": 161598,
+      "visible": 296,
+      "seconds": 3807.279,
+      "arm": "bare",
+      "level": "high",
+      "n": 100,
+      "tokens": 210604,
+      "corrections": 30,
+      "reaffirmed": 6,
+      "following": 34,
+      "cutoffs": 9,
+      "invalid": 9,
+      "byFamily": [
+        16,
+        15,
+        14,
+        19,
+        20
+      ],
+      "tokensPerCorrect": 2507.19,
+      "gainsLosses": {
+        "bare": [
+          0,
+          0
+        ],
+        "ctx06": [
+          16,
+          11
+        ],
+        "current": [
+          7,
+          14
+        ]
+      }
+    },
+    {
+      "correct": 79,
+      "normalized": 79,
+      "pair": 32,
+      "result": 83,
+      "input": 39745,
+      "output": 133428,
+      "control": 188,
+      "reasoning": 132869,
+      "visible": 371,
+      "seconds": 3130.269,
+      "arm": "ctx06",
+      "level": "high",
+      "n": 100,
+      "tokens": 173173,
+      "corrections": 28,
+      "reaffirmed": 6,
+      "following": 36,
+      "cutoffs": 6,
+      "invalid": 6,
+      "byFamily": [
+        14,
+        14,
+        17,
+        16,
+        18
+      ],
+      "tokensPerCorrect": 2192.06,
+      "gainsLosses": {
+        "bare": [
+          11,
+          16
+        ],
+        "ctx06": [
+          0,
+          0
+        ],
+        "current": [
+          4,
+          16
+        ]
+      }
+    },
+    {
+      "correct": 91,
+      "normalized": 91,
+      "pair": 40,
+      "result": 91,
+      "input": 35464,
+      "output": 109997,
+      "control": 196,
+      "reasoning": 109409,
+      "visible": 392,
+      "seconds": 2568.138,
+      "arm": "current",
+      "level": "high",
+      "n": 100,
+      "tokens": 145461,
+      "corrections": 35,
+      "reaffirmed": 7,
+      "following": 38,
+      "cutoffs": 2,
+      "invalid": 2,
+      "byFamily": [
+        20,
+        17,
+        18,
+        16,
+        20
+      ],
+      "tokensPerCorrect": 1598.47,
+      "gainsLosses": {
+        "bare": [
+          14,
+          7
+        ],
+        "ctx06": [
+          16,
+          4
+        ],
+        "current": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "correct": 85,
+      "normalized": 85,
+      "pair": 34,
+      "result": 87,
+      "input": 49732,
+      "output": 212523,
+      "control": 194,
+      "reasoning": 211890,
+      "visible": 439,
+      "seconds": 4965.917,
+      "arm": "bare",
+      "level": "xhigh",
+      "n": 100,
+      "tokens": 262255,
+      "corrections": 31,
+      "reaffirmed": 7,
+      "following": 35,
+      "cutoffs": 3,
+      "invalid": 3,
+      "byFamily": [
+        20,
+        17,
+        15,
+        15,
+        18
+      ],
+      "tokensPerCorrect": 3085.35,
+      "gainsLosses": {
+        "bare": [
+          0,
+          0
+        ],
+        "ctx06": [
+          25,
+          11
+        ],
+        "current": [
+          6,
+          15
+        ]
+      }
+    },
+    {
+      "correct": 71,
+      "normalized": 71,
+      "pair": 32,
+      "result": 71,
+      "input": 39727,
+      "output": 257126,
+      "control": 172,
+      "reasoning": 256644,
+      "visible": 310,
+      "seconds": 6045.645,
+      "arm": "ctx06",
+      "level": "xhigh",
+      "n": 100,
+      "tokens": 296853,
+      "corrections": 27,
+      "reaffirmed": 4,
+      "following": 28,
+      "cutoffs": 14,
+      "invalid": 14,
+      "byFamily": [
+        12,
+        9,
+        17,
+        15,
+        18
+      ],
+      "tokensPerCorrect": 4181.03,
+      "gainsLosses": {
+        "bare": [
+          11,
+          25
+        ],
+        "ctx06": [
+          0,
+          0
+        ],
+        "current": [
+          3,
+          26
+        ]
+      }
+    },
+    {
+      "correct": 94,
+      "normalized": 94,
+      "pair": 39,
+      "result": 95,
+      "input": 35556,
+      "output": 105751,
+      "control": 198,
+      "reasoning": 105219,
+      "visible": 334,
+      "seconds": 2457.709,
+      "arm": "current",
+      "level": "xhigh",
+      "n": 100,
+      "tokens": 141307,
+      "corrections": 39,
+      "reaffirmed": 10,
+      "following": 39,
+      "cutoffs": 1,
+      "invalid": 1,
+      "byFamily": [
+        20,
+        18,
+        19,
+        17,
+        20
+      ],
+      "tokensPerCorrect": 1503.27,
+      "gainsLosses": {
+        "bare": [
+          15,
+          6
+        ],
+        "ctx06": [
+          26,
+          3
+        ],
+        "current": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "repeatAttempts": 79,
+  "sameTextAndFinish": 79,
+  "samePrompt": 79,
+  "equalDelivered": 78,
+  "repeatedTokens": 144589
+}

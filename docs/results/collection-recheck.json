@@ -1,0 +1,274 @@
+{
+  "model": "d546f85af8d5aa478636989320d251868f34abf8",
+  "runs": [
+    "run-20261217T190605Z",
+    "run-20261217T194343Z",
+    "run-20261217T195337Z"
+  ],
+  "primary": "first pass",
+  "controlsVerified": 78,
+  "paired": {
+    "basic vs direct": {
+      "gain": [],
+      "loss": [
+        "3"
+      ],
+      "paired_two_sided_p": 1.0
+    },
+    "odyssey vs direct": {
+      "gain": [
+        "1",
+        "10",
+        "26",
+        "5"
+      ],
+      "loss": [],
+      "paired_two_sided_p": 0.125
+    },
+    "odyssey vs basic": {
+      "gain": [
+        "1",
+        "10",
+        "26",
+        "3",
+        "5"
+      ],
+      "loss": [],
+      "paired_two_sided_p": 0.0625
+    }
+  },
+  "previous": {
+    "dojo": {
+      "direct": {
+        "perPass": [
+          8,
+          8,
+          8
+        ],
+        "input": 39126,
+        "output": 2631,
+        "tools": 0,
+        "identicalRaw": 12,
+        "validRepeated": 12
+      },
+      "basic": {
+        "perPass": [
+          7,
+          7,
+          7
+        ],
+        "input": 41736,
+        "output": 2406,
+        "tools": 0,
+        "identicalRaw": 12,
+        "validRepeated": 10
+      },
+      "odyssey": {
+        "perPass": [
+          9,
+          9,
+          9
+        ],
+        "input": 72753,
+        "output": 2595,
+        "tools": 9,
+        "identicalRaw": 12,
+        "validRepeated": 11
+      }
+    },
+    "sim": {
+      "direct": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 6663,
+        "output": 96,
+        "tools": 0,
+        "identicalRaw": 1,
+        "validRepeated": 1
+      },
+      "basic": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 6963,
+        "output": 1152,
+        "tools": 0,
+        "identicalRaw": 1,
+        "validRepeated": 0
+      },
+      "odyssey": {
+        "perPass": [
+          0.03318833943833944,
+          0.03318833943833944,
+          0.03318833943833944
+        ],
+        "input": 51528,
+        "output": 1530,
+        "tools": 12,
+        "identicalRaw": 1,
+        "validRepeated": 1
+      }
+    }
+  },
+  "turnOnly": {
+    "dojo": {
+      "direct": {
+        "perPass": [
+          8,
+          8,
+          8
+        ],
+        "input": 39126,
+        "output": 2631,
+        "tools": 0,
+        "identicalRaw": 12,
+        "validRepeated": 12
+      },
+      "basic": {
+        "perPass": [
+          7,
+          7,
+          7
+        ],
+        "input": 41736,
+        "output": 2406,
+        "tools": 0,
+        "identicalRaw": 12,
+        "validRepeated": 10
+      },
+      "odyssey": {
+        "perPass": [
+          12,
+          12,
+          12
+        ],
+        "input": 32598,
+        "output": 2091,
+        "tools": 18,
+        "identicalRaw": 12,
+        "validRepeated": 12
+      }
+    },
+    "sim": {
+      "direct": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 6663,
+        "output": 96,
+        "tools": 0,
+        "identicalRaw": 1,
+        "validRepeated": 1
+      },
+      "basic": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 6963,
+        "output": 1152,
+        "tools": 0,
+        "identicalRaw": 1,
+        "validRepeated": 0
+      },
+      "odyssey": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 9546,
+        "output": 1212,
+        "tools": 3,
+        "identicalRaw": 1,
+        "validRepeated": 0
+      }
+    }
+  },
+  "corrected": {
+    "dojo": {
+      "direct": {
+        "perPass": [
+          8,
+          8,
+          8
+        ],
+        "input": 39126,
+        "output": 2631,
+        "tools": 0,
+        "identicalRaw": 12,
+        "validRepeated": 12
+      },
+      "basic": {
+        "perPass": [
+          7,
+          7,
+          7
+        ],
+        "input": 41736,
+        "output": 2406,
+        "tools": 0,
+        "identicalRaw": 12,
+        "validRepeated": 10
+      },
+      "odyssey": {
+        "perPass": [
+          12,
+          12,
+          12
+        ],
+        "input": 32598,
+        "output": 2091,
+        "tools": 18,
+        "identicalRaw": 12,
+        "validRepeated": 12
+      }
+    },
+    "sim": {
+      "direct": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 6663,
+        "output": 96,
+        "tools": 0,
+        "identicalRaw": 1,
+        "validRepeated": 1
+      },
+      "basic": {
+        "perPass": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "input": 6963,
+        "output": 1152,
+        "tools": 0,
+        "identicalRaw": 1,
+        "validRepeated": 0
+      },
+      "odyssey": {
+        "perPass": [
+          0.03318833943833944,
+          0.03318833943833944,
+          0.03318833943833944
+        ],
+        "input": 51528,
+        "output": 1530,
+        "tools": 12,
+        "identicalRaw": 1,
+        "validRepeated": 1
+      }
+    }
+  }
+}

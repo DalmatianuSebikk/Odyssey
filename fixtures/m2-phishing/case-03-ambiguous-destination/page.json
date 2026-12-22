@@ -1,0 +1,22 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-sso",
+  "url": "https://mail.acme.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail - Sign in",
+  "brandMentions": ["Acme Mail"],
+  "forms": [
+    {
+      "action": "/session",
+      "method": "POST",
+      "fields": [
+        { "name": "email", "type": "email" },
+        { "name": "password", "type": "password" }
+      ]
+    }
+  ],
+  "links": [],
+  "textExcerpt": "Signing in through the single sign-on partner.",
+  "screenshotRef": null
+}

@@ -1,0 +1,25 @@
+Odyssey
+Copyright 2026 Odyssey contributors
+
+Original Odyssey source, documentation and native reference content are licensed
+under Apache-2.0, see LICENSE. Bundled third-party items retain their own licences,
+notices and source attribution. No project licence overrides those terms.
+
+Knowledge and extensions
+- Sentry (getsentry/skills), Apache-2.0: knowledge/reviewed/getsentry-security-review/
+- Meta Platforms, Inc. (facebookresearch/secpriv-skill), MIT: knowledge/reviewed/meta-secpriv-detector-validator/
+- OWASP Foundation (OWASP/CheatSheetSeries), CC BY-SA 4.0: knowledge/reviewed/owasp-secure-code-review/ and knowledge/reviewed/owasp-security-terminology/
+- Red Hat Product Security (RedHatProductSecurity/prodsec-skills), Apache-2.0: knowledge/reviewed/redhat-*/ (includes upstream NOTICE)
+- Trail of Bits, Inc. (trailofbits/skills), CC BY-SA 4.0: knowledge/reviewed/trailofbits-*/
+- The MITRE Corporation, CWE List 5.0 (MITRE CWE Terms of Use): knowledge/reviewed/cwe-weakness-reference/ contains a bounded rendered extract with its copyright, terms and attribution.
+
+Each reviewed directory contains its upstream licence or notice, source revision
+and ATTRIBUTION.md. CC BY-SA reference files are unmodified and remain CC BY-SA 4.0.
+
+Evaluation sources (in the source repository and source archive only)
+- HotpotQA v1 scorer, Zhilin Yang, Peng Qi, Saizheng Zhang, Apache-2.0: evaluation/vendor/hotpotqa/; local test questions are fictional.
+- CTIConnect scorer, CTIConnect authors, MIT: evaluation/vendor/cticonnect/; dataset attribution and CC BY 4.0 terms in evaluation/cticonnect/LICENSE-DATA.txt. The original external corpus is not bundled.
+- MITRE Enterprise ATT&CK, MITRE terms: evaluation/cticonnect/knowledge/enterprise-labels/NOTICE.txt applies to the derived title directory and retrieval term index. Copyright 2026 The MITRE Corporation.
+- Meta PurpleLlama CyberSOCEval scorers, MIT: evaluation/vendor/cybersoc/; CrowdStrike report terms CC BY-ND 4.0 in evaluation/cybersoc/LICENSE-REPORTS.md. Only hashes, sizes and selection metadata are bundled; original reports, extracted report text and original question banks are fetched separately by the operator.
+
+Upstream products, trademarks and model names belong to their respective owners.

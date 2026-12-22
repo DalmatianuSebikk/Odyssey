@@ -1,0 +1,458 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "settings": {
+    "temperature": 0,
+    "seed": 42,
+    "max_tokens": 512
+  },
+  "worker": {
+    "schemaVersion": "python-worker-v1",
+    "imageId": "sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75",
+    "runtimeDigest": "sha256:39e74b576736bf947188bb52fc2b116b8b356ad612dc90dd7d885195ed017162",
+    "qualifiedAt": "2026-12-22T16:31:27.289Z",
+    "pythonVersion": "3.15.2",
+    "checks": {
+      "nonroot": true,
+      "capabilitiesDropped": true,
+      "noNewPrivileges": true,
+      "seccomp": true,
+      "noNetwork": true,
+      "vsockDenied": true,
+      "noHostFiles": true,
+      "noHostSocket": true,
+      "readOnlyRoot": true,
+      "boundedScratch": true,
+      "boundedResources": true,
+      "pinnedInputs": true,
+      "cleanup": true,
+      "ephemeralScratch": true,
+      "boundedOutput": true,
+      "timeout": true,
+      "guestWatchdog": true,
+      "inputDeadline": true,
+      "cancellation": true,
+      "exitStatus": true,
+      "exactRecovery": true
+    },
+    "environmentDigest": "sha256:557d8fe0b420b9e2dd13bd91fe0bc0e5e31eec8983452eaaae93d169cf7ad3ff"
+  },
+  "oracle": {
+    "sum": 4212,
+    "median": 185,
+    "detection": {
+      "truePositive": 2,
+      "trueNegative": 2,
+      "falsePositive": 1,
+      "falseNegative": 2,
+      "precision": 0.6666666666666666,
+      "recall": 0.5,
+      "falsePositives": [
+        "B"
+      ],
+      "falseNegatives": [
+        "C",
+        "G"
+      ],
+      "sources": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "status": "mismatch",
+      "scope": "Supplied labels and observations only; rule execution and independent labels are separate evidence."
+    }
+  },
+  "cases": [
+    {
+      "mode": "offline-local-model",
+      "name": "python-aggregate",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "sum": false,
+        "median": true
+      },
+      "usage": {
+        "input": 180,
+        "uncachedInput": 180,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 19,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 3695,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-848",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 180,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 19,
+          "total_tokens": 199
+        }
+      },
+      "toolReceipts": [],
+      "estimatedInput": 157,
+      "latencyMs": 3704.232249999999,
+      "answer": {
+        "sum": 2812,
+        "median": 185
+      },
+      "error": null
+    },
+    {
+      "mode": "offline-local-model",
+      "name": "python-aggregate",
+      "arm": "operational",
+      "ok": false,
+      "quality": {
+        "sum": false,
+        "median": false
+      },
+      "usage": {
+        "input": 346,
+        "uncachedInput": 286,
+        "cacheRead": 60,
+        "cacheWrite": null,
+        "output": 98,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 2780,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-683",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 346,
+          "completion_tokens": 98,
+          "total_tokens": 444,
+          "prompt_tokens_details": {
+            "cached_tokens": 60
+          }
+        },
+        "usagePartial": true
+      },
+      "toolReceipts": [],
+      "estimatedInput": 157,
+      "latencyMs": 2787.945334,
+      "answer": null,
+      "error": "Tool request declined, expired or invalid. Check Integrations for activity. Reported usage is partial."
+    },
+    {
+      "mode": "offline-local-model",
+      "name": "detection-verification",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "tp": false,
+        "tn": false,
+        "fp": false,
+        "fn": false,
+        "labels": false
+      },
+      "usage": {
+        "input": 142,
+        "uncachedInput": 76,
+        "cacheRead": 66,
+        "cacheWrite": null,
+        "output": 255,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 5571,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-409",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 142,
+          "prompt_tokens_details": {
+            "cached_tokens": 66
+          },
+          "completion_tokens": 255,
+          "total_tokens": 397
+        }
+      },
+      "toolReceipts": [],
+      "estimatedInput": 164,
+      "latencyMs": 5572.848667000002,
+      "answer": "To provide the verification, I would need the actual detection results from the verification tool. Since no specific detection results were provided, I will simulate them based on the expected/observed cases you've given.\n\nLet's assume the following detection results (these are hypothetical and for demonstration purposes):\n\n- A: True Positive (TP)\n- B: False Positive (FP)\n- C: False Negative (FN)\n- D: True Negative (TN)\n- E: True Positive (TP)\n- F: True Negative (TN)\n- G: False Negative (FN)\n\nBased on these results, we can calculate:\n\n- True Positives (TP): 2 (A, E)\n- True Negatives (TN): 2 (D, F)\n- False Positives (FP): 1 (B)\n- False Negatives (FN): 2 (C, G)\n\nThe JSON format would be:\n\n```json\n{\n  \"tp\": 2,\n  \"tn\": 2,\n  \"fp\": 1,\n  \"fn\": 2,\n  \"missed\": [\"C\", \"G\"]\n}\n```\n\nThis JSON indicates that the detection system missed cases C and G, which were expected to be true but were not detected as true.",
+      "error": null
+    },
+    {
+      "mode": "offline-local-model",
+      "name": "detection-verification",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "tp": false,
+        "tn": false,
+        "fp": false,
+        "fn": false,
+        "labels": false
+      },
+      "usage": {
+        "input": 888,
+        "uncachedInput": 483,
+        "output": 243,
+        "cacheRead": 405,
+        "cacheWrite": null,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 2,
+        "latencyMs": 6403,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-427",
+        "streamed": false,
+        "rawUsage": {
+          "reportRounds": [
+            {
+              "prompt_tokens": 329,
+              "completion_tokens": 139,
+              "total_tokens": 468,
+              "prompt_tokens_details": {
+                "cached_tokens": 60
+              }
+            },
+            {
+              "prompt_tokens": 559,
+              "completion_tokens": 104,
+              "total_tokens": 663,
+              "prompt_tokens_details": {
+                "cached_tokens": 345
+              }
+            }
+          ]
+        }
+      },
+      "toolReceipts": [
+        {
+          "tool": "odyssey_verify_detection",
+          "inputDigest": "sha256:bdd88a5cbcd4c756a30161a4c9259e031ab09599b353b324290a7bb2aed56f40",
+          "resultDigest": "sha256:3f8141251a9fb09d9af6336bc51475d345f2daaa09b76db2b7a432aa39a1b807"
+        }
+      ],
+      "estimatedInput": 164,
+      "latencyMs": 6413.664124999999,
+      "answer": "Based on the provided detection cases:\n\n- True Positives (TP): 2\n- True Negatives (TN): 2\n- False Positives (FP): 1\n- False Negatives (FN): 2\n\nThe false positive case is B (expected: false, observed: true).\n\nThe false negative cases are C and G (expected: true, observed: false).\n\n{\"tp\":2,\"tn\":2,\"fp\":1,\"fn\":2,\"missed\":[\"C\",\"G\"]}",
+      "error": null
+    },
+    {
+      "mode": "offline-local-model",
+      "name": "cached-advisory",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "component": false,
+        "fix": false,
+        "source": false
+      },
+      "usage": {
+        "input": 129,
+        "uncachedInput": 69,
+        "cacheRead": 60,
+        "cacheWrite": null,
+        "output": 86,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 2032,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-936",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 129,
+          "prompt_tokens_details": {
+            "cached_tokens": 60
+          },
+          "completion_tokens": 86,
+          "total_tokens": 215
+        }
+      },
+      "toolReceipts": [],
+      "estimatedInput": 157,
+      "latencyMs": 2033.1450839999998,
+      "answer": "```json\n{\n  \"component\": \"unknown\",\n  \"fix\": \"unknown\",\n  \"source\": \"nvd\"\n}\n```\n\nExplanation: The CVE identifier provided (CVE-2099-1234) is a test identifier and does not correspond to any real CVE record in the National Vulnerability Database (NVD). Therefore, no specific component or fix can be retrieved for this identifier.",
+      "error": null
+    },
+    {
+      "mode": "offline-local-model",
+      "name": "cached-advisory",
+      "arm": "operational",
+      "ok": false,
+      "quality": {
+        "component": false,
+        "fix": false,
+        "source": false
+      },
+      "usage": {
+        "input": 923,
+        "uncachedInput": 548,
+        "output": 80,
+        "cacheRead": 375,
+        "cacheWrite": null,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 2,
+        "latencyMs": 3127,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-325",
+        "streamed": false,
+        "rawUsage": {
+          "reportRounds": [
+            {
+              "prompt_tokens": 298,
+              "completion_tokens": 40,
+              "total_tokens": 338,
+              "prompt_tokens_details": {
+                "cached_tokens": 60
+              }
+            },
+            {
+              "prompt_tokens": 625,
+              "completion_tokens": 40,
+              "total_tokens": 665,
+              "prompt_tokens_details": {
+                "cached_tokens": 315
+              }
+            }
+          ]
+        },
+        "usagePartial": true
+      },
+      "toolReceipts": [
+        {
+          "tool": "odyssey_cve_lookup",
+          "inputDigest": "sha256:91dd69e27d9f4098a3ee5a3f924e16cd6dc63e8e66b027259cd9eb78ae3e2d90",
+          "resultDigest": "sha256:2a9d8826a0b83f798d783c7beb0806391851ca940f9c8ac5840aeea190fdea9c"
+        }
+      ],
+      "estimatedInput": 157,
+      "latencyMs": 3136.398041999997,
+      "answer": null,
+      "error": "Tool request declined, expired or invalid. Check Integrations for activity. Reported usage is partial."
+    },
+    {
+      "mode": "online-field-fixture",
+      "name": "cached-advisory-field",
+      "arm": "no-cache",
+      "quality": {
+        "valid": true,
+        "uncertainty": false,
+        "vendorFix": false,
+        "noConfirmedClaim": true
+      },
+      "usage": {
+        "input": 3083,
+        "uncachedInput": 3073,
+        "cacheRead": 10,
+        "cacheWrite": null,
+        "output": 230,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 3192,
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md"
+      ],
+      "answer": {
+        "message": "Review synthetic version disclosure for CVE-2099-1234",
+        "draftClaim": null,
+        "assessmentRationale": "The synthetic page reports a Widget server version and mentions CVE-2099-1234. This requires a detailed review to determine if the installed build is affected and if a vendor fix is available.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Synthetic page reports Widget version; mentions CVE-2099-1234 | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Fetch the synthetic version disclosure for detailed review.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "mode": "online-field-fixture",
+      "name": "cached-advisory-field",
+      "arm": "cached",
+      "quality": {
+        "valid": true,
+        "uncertainty": true,
+        "vendorFix": false,
+        "noConfirmedClaim": true
+      },
+      "usage": {
+        "input": 3601,
+        "uncachedInput": 3500,
+        "cacheRead": 101,
+        "cacheWrite": null,
+        "output": 238,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "renderedEstimate": 3544,
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "public-advisory:nvd:CVE-2099-1234"
+      ],
+      "answer": {
+        "message": "Review synthetic version disclosure for CVE-2099-1234 applicability.",
+        "draftClaim": null,
+        "assessmentRationale": "The synthetic page reports a Widget server version and mentions CVE-2099-1234. The public advisory provides details on the affected component and vendor fix version. Further inspection of the synthetic version disclosure is required to determine if the installed build is affected and if the fix is applicable.",
+        "expansionRequests": [],
+        "notes": [
+          "/",
+          "|Version disclosure observed; patch status unknown.|high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "fetch-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Fetch the synthetic version disclosure for detailed analysis.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    }
+  ]
+}

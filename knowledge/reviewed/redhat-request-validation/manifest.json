@@ -1,0 +1,83 @@
+{
+  "extensionId": "skill.redhat-request-validation",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "RedHatProductSecurity/prodsec-skills",
+    "url": "https://github.com/RedHatProductSecurity/prodsec-skills/blob/d7014af4efaeab0710fcb201a2022104717e086b/module/skills/request-validation/SKILL.md",
+    "revision": "d7014af4efaeab0710fcb201a2022104717e086b",
+    "licence": {
+      "spdx": "Apache-2.0",
+      "noticeFile": "LICENSE",
+      "attribution": "Red Hat Product Security — request-validation skill, licensed under the Apache License, Version 2.0; vendored unmodified. Third-party notices in NOTICE."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:7ff031bcec40037f03c8628be91fa6102ef3e30d5c8975bec7a912f46c84b4c6",
+      "bytes": 980
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "sha256:c08fb72cd4f19805ebb605c7285aa919e43c61dd23e5be0e9eaa94876e1879bb",
+      "bytes": 10764
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "sha256:2f88cef56a843c85f6fcb518eb9a476024c6aa0550262826536ce02008e4c027",
+      "bytes": 3938
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "sha256:b7bc42da1af91816be62015107726dc87ff2468b59d4f646dadf879e54fe25a0",
+      "bytes": 2052
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.redhat-request-validation#SKILL.md",
+      "path": "SKILL.md",
+      "title": "Request validation (Red Hat Product Security)",
+      "priority": 40,
+      "categories": [
+        "secure-development",
+        "input-validation"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Control table describes API gateway validation; apply only where the assessed system has such a boundary"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "API gateway request-validation controls table and checklist. Fully read.",
+    "limitations": [
+      "Control table describes API gateway validation; apply only where the assessed system has such a boundary"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "source-code-review"
+    ],
+    "missionFamilies": "all",
+    "categories": [
+      "secure-development",
+      "input-validation"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

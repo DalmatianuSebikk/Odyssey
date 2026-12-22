@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odyssey · Top 10 vs Top 24</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142f3b;background:#f3f5f2;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1020px;margin:auto;padding:36px 5%}header{border-top:5px solid #163842;padding-top:20px}
+h1{font-size:clamp(32px,5vw,47px);letter-spacing:-.046em;line-height:1.04;margin:16px 0}
+h2{font-size:22px;letter-spacing:-.025em;margin:24px 0 8px}h3{font-size:16px;margin:0 0 8px}
+p{max-width:85ch;margin:8px 0}.note,footer,small{font-size:14px;color:#425962}
+.kicker{letter-spacing:1.8px;font-size:12px;font-weight:720}nav,.controls{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 15px}
+button,select{background:white;border:1px solid #849391;color:#163842;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{background:#153946;color:white;border-color:#153946}
+article{background:white;border:1px solid #d5deda;border-radius:13px;padding:18px 20px;margin-top:12px;break-inside:avoid}
+.bar{display:grid;grid-template-columns:58px 1fr 70px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.track{height:13px;border-radius:3px;background:#edf1ef}.bar b{text-align:right}
+i.fill{display:block;border-radius:3px;height:100%}.ten{background:#087565}.full{background:#4b6c92}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px}td,th{text-align:right;padding:10px 7px;border-bottom:1px solid #d7dfdc}
+th{color:#405760}th:first-child,td:first-child{text-align:left}tbody tr:hover{background:#e8eeed}
+a{color:#04604f}footer{border-top:1px solid #c5d0ce;margin-top:30px;padding:14px 0}
+.range{position:relative;margin:18px 0 4px;height:22px;background:#edf1f0}
+.range:before{content:"";position:absolute;left:50%;border-left:2px dashed #5e7779;height:100%}
+.segment,.marker{position:absolute;background:#22588b;top:8px;height:6px;border-radius:4px}
+.marker{background:#133740;border-radius:50%;width:14px;height:14px;top:4px;transform:translateX(-50%)}
+.axis,.compare{display:flex;justify-content:space-between;font-size:13px;gap:8px}.compare{font-size:16px;flex-wrap:wrap}
+.mini{display:inline-block;width:clamp(30px,8vw,95px);margin-right:7px;vertical-align:middle;height:9px;background:#e1e7e5}
+.value{display:inline-block;min-width:60px}.better{color:#046552}.worse{color:#9e371f}.numeric{font-size:20px}
+@media(max-width:680px){main{padding:18px 4%}.grid{grid-template-columns:1fr}article{padding:13px}
+button{padding:9px;font-size:14px}.mini{display:none}.value{min-width:0}td,th{padding:8px 5px}table{font-size:13px}}
+@media print{body{background:white;font-size:13px;-webkit-print-color-adjust:exact}main{padding:0}main section[hidden]{display:block!important}nav,.controls{display:none}section{break-before:page}#performance{break-before:auto}tr{break-inside:avoid}}
+</style></head>
+<body><main><header><div class="kicker">ODYSSEY &nbsp; / &nbsp; M3.2B-14 &nbsp; / &nbsp; 16 DEC 2026</div>
+<h1>Top 10 vs Top 24</h1>
+<p>30 new CTIConnect report sources · 60 local HAL calls · Qwen 27B · SAL and GLM off</p>
+<p class="note">Each report was classified twice. Only the number of supplied reference titles changed.</p></header>
+<nav aria-label="Results views"><button aria-pressed="true" aria-controls="performance">Performance</button><button aria-pressed="false" aria-controls="distribution">Distribution</button><button aria-pressed="false" aria-controls="confidence">Statistical confidence</button></nav>
+<section id="performance"><h2>Scores and speed</h2>
+<p class="note">Each percentage is the average across all 30 reports. Each time bar shows the median across 30 attempts.</p>
+<div id="bars" class="grid"></div>
+<h2>How often did HAL get the right ID?</h2><div id="counts"></div>
+<p class="note">Each report has one keyed ID. A hit includes that ID. An exact answer contains only that ID. One hit plus an extra guess earns 50% precision. Failed submissions receive zero.</p>
+<h2>Response time and usage</h2><div id="costs"></div><p id="reliability" class="note"></p>
+</section>
+<section id="distribution" hidden><h2>All 30 report pairs</h2>
+<div class="controls"><label>Metric <select id="measure"><option value="precision">Precision</option><option value="f1">F1</option><option value="recall">Recall</option><option value="exact_match">Exact match</option><option value="time">Response time</option><option value="count">IDs returned</option></select></label>
+<label>Order <select id="order"><option value="original">Report number</option><option value="delta">Largest change first</option></select></label></div>
+<div aria-live="polite" id="paired"></div><div id="detail"></div>
+<p class="note">Report numbers follow the frozen evaluation order. A dash in the status column means both submissions were valid. Times include failed attempts.</p></section>
+<section id="confidence" hidden><h2>How consistent was the difference?</h2>
+<p>Each dot is the measured change from Top 24 to Top 10. The line shows the 95% paired bootstrap interval. The dashed center marks zero change.</p>
+<p class="note">Positive values favor Top 10. Scores use differences of means in percentage points. Time uses the median seconds saved on the same report.</p>
+<div id="ranges"></div>
+<p class="note">100,000 resamples of 30 report pairs with replacement, seed 3214. Each interval covers one metric separately. An interval crossing zero leaves the direction uncertain. Only one attempt per condition and report was measured. Resampling captures variation across these reports, not variation between runs or other populations.</p>
+</section>
+<footer>Modified 27.3B IQ2_M model · <a href="https://github.com/peng-gao-lab/CTIConnect/tree/554797d69a51147f1f98fad7198cb2d2b183d0e9">CTIConnect ATA</a> · Cheng et al., KDD 2026 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · MITRE ATT&amp;CK® Enterprise. Odyssey-adapted classification of public report excerpts. Model training exposure is unknown.</footer>
+</main>
+<script>
+const data=__RESULTS__;
+const by=id=>document.getElementById(id);
+const buttons=Array.from(document.querySelectorAll('nav button'));
+function view(id){
+  for(const button of buttons){
+    const target=button.getAttribute('aria-controls'), active=target===id;
+    by(target).hidden=!active;
+    button.setAttribute('aria-pressed',String(active));
+  }
+}
+for(const button of buttons)button.onclick=()=>view(button.getAttribute('aria-controls'));
+const names={precision:'Mean precision',recall:'Recall',f1:'Mean F1',exact_match:'Exact match',secondsSaved:'Time saved',medianMs:'Median time'};
+const arms=[data.summary.arms.q27_top10,data.summary.arms.q27_top24];
+const titles=['Top 10','Top 24'];
+const sec=v=>(v/1000).toFixed(2)+' s', pct=v=>(100*v).toFixed(2)+'%';
+const elapsed=v=>Math.floor(Math.round(v/1000)/60)+'m '+String(Math.round(v/1000)%60).padStart(2,'0')+'s';
+const sign=v=>(v>0?'+':'')+v.toFixed(2);
+const tr=(a,t='td')=>'<tr>'+a.map(x=>'<'+t+'>'+x+'</'+t+'>').join('')+'</tr>';
+const table=(head,body)=>'<div class="scroll"><table><thead>'+tr(head,'th')+'</thead><tbody>'+body.map(r=>tr(r)).join('')+'</tbody></table></div>';
+const fill=(i,p)=>'<i class="fill '+(i?'full':'ten')+'" style="width:'+p+'%"></i>';
+function panel(metric){
+  const time=metric==='medianMs', max=time?Math.ceil(Math.max(...arms.map(r=>r.medianMs))/1000)*1000:1;
+  return '<article><h3>'+names[metric]+(time?' ↓':' ↑')+'</h3>'+arms.map((r,i)=>'<div class="bar"><span>'+titles[i]+'</span><div class="track">'+fill(i,100*r[metric]/max)+'</div><b>'+(time?sec:pct)(r[metric])+'</b></div>').join('')+
+    '<small>'+(time?'0 to '+max/1000+' seconds · lower is faster':'0 to 100% · higher is better')+'</small></article>';
+}
+by('bars').innerHTML=['precision','medianMs','recall','f1'].map(panel).join('');
+by('counts').innerHTML=table(['List','Key supplied','Any hit','Exact','IDs returned','Pooled precision'],arms.map((r,i)=>[titles[i],r.coverage+'/30',r.hits+'/30',r.exact+'/30',r.labels,r.labels?pct(r.hits/r.labels):'—']));
+by('costs').innerHTML=table(['List','Valid','Median','90th percentile','Total','Input tokens','Output tokens'],arms.map((r,i)=>[titles[i],r.valid+'/30',sec(r.medianMs),sec(r.p90Ms),elapsed(r.ms),r.tokens.inputTokens.toLocaleString('en-US'),r.tokens.outputTokens.toLocaleString('en-US')]));
+by('reliability').textContent='Total run time '+elapsed(data.ms)+'. Server-reported token totals. No provider fees. Pooled precision weights each returned ID equally. Mean precision gives each report equal weight.';
+function distribution(){
+  const m=by('measure').value,t=m==='time',count=m==='count';
+  const delta=r=>t?r.top24.time-r.top10.time:r.top10[m]-r.top24[m];
+  const sorted=data.rows.slice();
+  if(by('order').value==='delta')sorted.sort((a,b)=>Math.abs(delta(b))-Math.abs(delta(a)));
+  const max=t||count?Math.max(1,...sorted.flatMap(r=>[r.top10[m],r.top24[m]])):1;
+  const wins=sorted.filter(r=>delta(r)>0).length,losses=sorted.filter(r=>delta(r)<0).length;
+  const key=count?'Top 10 returned more / equal / fewer IDs':t?'Top 10 faster / tied / slower':'Top 10 higher / tied / lower';
+  by('paired').innerHTML='<p><b>'+key+'</b> &nbsp; '+wins+' / '+(30-wins-losses)+' / '+losses+'</p>';
+  const cell=(i,n)=>'<span class="mini">'+fill(i,100*n/max)+'</span><span class="value">'+(count?n:t?n.toFixed(2)+' s':pct(n))+'</span>';
+  by('detail').innerHTML=table(['Report','Top 10','Top 24',t?'Saved':'Change','Status'],sorted.map(r=>{
+    const d=delta(r),label=count?(d>0?'+':'')+d:t?sign(d)+' s':sign(100*d)+' pp';
+    const cls=count?'':d>0?'better':d<0?'worse':'';
+    return [r.i,cell(0,r.top10[m]),cell(1,r.top24[m]),'<span class="'+cls+'">'+label+'</span>',
+      [r.top10.valid?'':'Top 10 failed',r.top24.valid?'':'Top 24 failed'].filter(Boolean).join(', ')||'—'];
+  }));
+}
+by('measure').onchange=distribution;
+by('order').onchange=distribution;
+distribution();
+const intervals=data.summary.bootstrap.intervals;
+const qualityLimit=5*Math.ceil(Math.max(5,...Object.entries(intervals).filter(([k])=>k!=='secondsSaved').flatMap(([,v])=>[Math.abs(v.low),Math.abs(v.high)]))/5);
+function interval(m){
+  const v=intervals[m],time=m==='secondsSaved',unit=time?' s':' pp';
+  const extent=time?Math.ceil(Math.max(1,Math.abs(v.low),Math.abs(v.high))):qualityLimit;
+  const pos=x=>50+x*50/extent;
+  const center=v.low<=0&&v.high>=0?'Includes zero':v.low>0?'Favors Top 10':'Favors Top 24';
+  return '<article><div class="compare"><b>'+names[m]+'</b><strong class="numeric">'+sign(v.estimate)+unit+'</strong></div>'+
+    '<div class="range" aria-hidden="true"><div class="segment" style="left:'+pos(v.low)+'%;width:'+(pos(v.high)-pos(v.low))+'%"></div><div class="marker" style="left:'+pos(v.estimate)+'%"></div></div>'+
+    '<div class="axis"><span>−'+extent+unit+'</span><span>0</span><span>+'+extent+unit+'</span></div>'+
+    '<p><b>95% interval</b> &nbsp; '+sign(v.low)+' to '+sign(v.high)+unit+' · '+center+'</p>'+
+    '<small>Top 10 better on '+v.wins+' reports · tied on '+v.ties+' · worse on '+v.losses+'</small></article>';
+}
+by('ranges').innerHTML=['precision','secondsSaved','recall','f1','exact_match'].map(interval).join('');
+</script>
+</body></html>

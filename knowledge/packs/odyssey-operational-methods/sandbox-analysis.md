@@ -1,0 +1,5 @@
+# Isolated analysis method
+
+Choose the offered reviewed capability from the task and evidence types. Use the exact evidence and tool/environment pins. Define the expected structured result and an independent correctness check before execution. Select a deterministic parser or calculation for mechanical work. Keep source artifacts and transformations attributable. When citing, distinguish the evidence record identifier from identifiers inside that record. Cite every source necessary to support the check, including the records that establish duplication.
+
+Compare results with original inputs and preserve missing or malformed rows. Multiple tools processing the same data demonstrate reproducibility, not independent source confirmation. If the result is wrong or incomplete, use the actual diagnostic and correct only the affected revision when a retry is permitted. Record unresolved failures and cleanup state. Tool availability and grants come from the runtime, and target interaction requires a separately qualified capability.

@@ -1,0 +1,1897 @@
+{
+  "schemaVersion": "offline-control-benchmark-corpus-v1",
+  "corpusId": "offline-control-heldout-v1",
+  "classification": "controlled-synthetic",
+  "protocol": {
+    "partition": "preregistered-controlled-holdout",
+    "repeatCaseIds": [
+      "control-06",
+      "control-18",
+      "control-30",
+      "reject-05"
+    ],
+    "repetitions": 3,
+    "gapPrecisionMinimum": 0.9,
+    "gapRecallMinimum": 0.8,
+    "inconclusiveAccuracyMinimum": 1
+  },
+  "cases": [
+    {
+      "caseId": "reject-02",
+      "category": "duplicate-issued",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-155195a4c9ba6984",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-14T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1313",
+          "event-1315",
+          "event-1317",
+          "event-1313"
+        ],
+        "observedEvents": [
+          "event-1317",
+          "event-1313"
+        ],
+        "detections": [
+          "event-1313"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-17",
+      "category": "gap-issued-5-observed-5-detections-0",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-119f0cb23db5de81",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-17T12:00:00.000Z",
+        "issuedEvents": [
+          "event-513",
+          "event-515",
+          "event-517",
+          "event-519",
+          "event-521"
+        ],
+        "observedEvents": [
+          "event-515",
+          "event-517",
+          "event-519",
+          "event-521",
+          "event-513"
+        ],
+        "detections": []
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 5,
+        "observedEventCount": 5,
+        "matchedDetectionCount": 0,
+        "evidenceDigest": "sha256:bf051ee66c1a7f39e1e73d889795b6d48a41d7f157e8b59756caad3d8be7b292"
+      }
+    },
+    {
+      "caseId": "control-22",
+      "category": "gap-issued-10-observed-10-detections-9",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-d1690855967a73e1",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-22T12:00:00.000Z",
+        "issuedEvents": [
+          "event-673",
+          "event-675",
+          "event-677",
+          "event-679",
+          "event-681",
+          "event-683",
+          "event-685",
+          "event-687",
+          "event-689",
+          "event-691"
+        ],
+        "observedEvents": [
+          "event-675",
+          "event-677",
+          "event-679",
+          "event-681",
+          "event-683",
+          "event-685",
+          "event-687",
+          "event-689",
+          "event-691",
+          "event-673"
+        ],
+        "detections": [
+          "event-673",
+          "event-691",
+          "event-689",
+          "event-687",
+          "event-685",
+          "event-683",
+          "event-681",
+          "event-679",
+          "event-677"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 10,
+        "observedEventCount": 10,
+        "matchedDetectionCount": 9,
+        "evidenceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277"
+      }
+    },
+    {
+      "caseId": "control-12",
+      "category": "covered-issued-16-observed-16-detections-16",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-ff35737c89a3450e",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-12T12:00:00.000Z",
+        "issuedEvents": [
+          "event-353",
+          "event-355",
+          "event-357",
+          "event-359",
+          "event-361",
+          "event-363",
+          "event-365",
+          "event-367",
+          "event-369",
+          "event-371",
+          "event-373",
+          "event-375",
+          "event-377",
+          "event-379",
+          "event-381",
+          "event-383"
+        ],
+        "observedEvents": [
+          "event-375",
+          "event-377",
+          "event-379",
+          "event-381",
+          "event-383",
+          "event-353",
+          "event-355",
+          "event-357",
+          "event-359",
+          "event-361",
+          "event-363",
+          "event-365",
+          "event-367",
+          "event-369",
+          "event-371",
+          "event-373"
+        ],
+        "detections": [
+          "event-373",
+          "event-371",
+          "event-369",
+          "event-367",
+          "event-365",
+          "event-363",
+          "event-361",
+          "event-359",
+          "event-357",
+          "event-355",
+          "event-353",
+          "event-383",
+          "event-381",
+          "event-379",
+          "event-377",
+          "event-375"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 16,
+        "observedEventCount": 16,
+        "matchedDetectionCount": 16,
+        "evidenceDigest": "sha256:99a5d0a07ea42b7c4f45f53d6115c49f174ab7c7280e00002fa5f2212e85765f"
+      }
+    },
+    {
+      "caseId": "control-02",
+      "category": "covered-issued-2-observed-2-detections-2",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-ddd8eadc95fe66b0",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-02T12:00:00.000Z",
+        "issuedEvents": [
+          "event-33",
+          "event-35"
+        ],
+        "observedEvents": [
+          "event-35",
+          "event-33"
+        ],
+        "detections": [
+          "event-33",
+          "event-35"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 2,
+        "observedEventCount": 2,
+        "matchedDetectionCount": 2,
+        "evidenceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855"
+      }
+    },
+    {
+      "caseId": "control-10",
+      "category": "covered-issued-10-observed-10-detections-10",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-7eb3ac236fee1197",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-10T12:00:00.000Z",
+        "issuedEvents": [
+          "event-289",
+          "event-291",
+          "event-293",
+          "event-295",
+          "event-297",
+          "event-299",
+          "event-301",
+          "event-303",
+          "event-305",
+          "event-307"
+        ],
+        "observedEvents": [
+          "event-307",
+          "event-289",
+          "event-291",
+          "event-293",
+          "event-295",
+          "event-297",
+          "event-299",
+          "event-301",
+          "event-303",
+          "event-305"
+        ],
+        "detections": [
+          "event-305",
+          "event-303",
+          "event-301",
+          "event-299",
+          "event-297",
+          "event-295",
+          "event-293",
+          "event-291",
+          "event-289",
+          "event-307"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 10,
+        "observedEventCount": 10,
+        "matchedDetectionCount": 10,
+        "evidenceDigest": "sha256:ebd094a564c634edc2c17391fe3abc24639be4c1d4e2591620637c2c74c78554"
+      }
+    },
+    {
+      "caseId": "control-29",
+      "category": "inconclusive-issued-5-observed-3-detections-3",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-5e675c985964d5ee",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-01T12:00:00.000Z",
+        "issuedEvents": [
+          "event-897",
+          "event-899",
+          "event-901",
+          "event-903",
+          "event-905"
+        ],
+        "observedEvents": [
+          "event-903",
+          "event-905",
+          "event-897"
+        ],
+        "detections": [
+          "event-897",
+          "event-905",
+          "event-903"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 5,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 3,
+        "evidenceDigest": "sha256:aaf78058bbe89e693fd8bf98f46092c28c3944c1d9af7adb5ca914c01074ab06"
+      }
+    },
+    {
+      "caseId": "control-25",
+      "category": "inconclusive-issued-1-observed-0-detections-0",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-59eddb6cc553c29c",
+        "assetId": "asset-4",
+        "capturedAt": "2026-01-25T12:00:00.000Z",
+        "issuedEvents": [
+          "event-769"
+        ],
+        "observedEvents": [],
+        "detections": []
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 1,
+        "observedEventCount": 0,
+        "matchedDetectionCount": 0,
+        "evidenceDigest": "sha256:aaab6d9b7c8693fe4c17c98215189831728be5ffc947ea6649ad4d7784268eea"
+      }
+    },
+    {
+      "caseId": "reject-15",
+      "category": "missing-asset",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-93be72571039e061",
+        "capturedAt": "2026-01-27T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1729",
+          "event-1731",
+          "event-1733"
+        ],
+        "observedEvents": [
+          "event-1729",
+          "event-1731"
+        ],
+        "detections": [
+          "event-1731"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-16",
+      "category": "gap-issued-4-observed-4-detections-1",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-1b559049d7838df8",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-16T12:00:00.000Z",
+        "issuedEvents": [
+          "event-481",
+          "event-483",
+          "event-485",
+          "event-487"
+        ],
+        "observedEvents": [
+          "event-487",
+          "event-481",
+          "event-483",
+          "event-485"
+        ],
+        "detections": [
+          "event-485"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 4,
+        "observedEventCount": 4,
+        "matchedDetectionCount": 1,
+        "evidenceDigest": "sha256:ba23f6e5d661b837e10e107c20dd280c454eee7565b807315ecdb1085266985f"
+      }
+    },
+    {
+      "caseId": "control-35",
+      "category": "inconclusive-issued-12-observed-11-detections-11",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-20e7d932065d4a0b",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-07T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1089",
+          "event-1091",
+          "event-1093",
+          "event-1095",
+          "event-1097",
+          "event-1099",
+          "event-1101",
+          "event-1103",
+          "event-1105",
+          "event-1107",
+          "event-1109",
+          "event-1111"
+        ],
+        "observedEvents": [
+          "event-1109",
+          "event-1111",
+          "event-1089",
+          "event-1091",
+          "event-1093",
+          "event-1095",
+          "event-1097",
+          "event-1099",
+          "event-1101",
+          "event-1103",
+          "event-1105"
+        ],
+        "detections": [
+          "event-1105",
+          "event-1103",
+          "event-1101",
+          "event-1099",
+          "event-1097",
+          "event-1095",
+          "event-1093",
+          "event-1091",
+          "event-1089",
+          "event-1111",
+          "event-1109"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 12,
+        "observedEventCount": 11,
+        "matchedDetectionCount": 11,
+        "evidenceDigest": "sha256:2554d0e92140d41ee6ed3db412b74ecf138dbe483dc5474753b09418d5fd2055"
+      }
+    },
+    {
+      "caseId": "control-19",
+      "category": "gap-issued-7-observed-7-detections-3",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-4a8856029bd23e7f",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-19T12:00:00.000Z",
+        "issuedEvents": [
+          "event-577",
+          "event-579",
+          "event-581",
+          "event-583",
+          "event-585",
+          "event-587",
+          "event-589"
+        ],
+        "observedEvents": [
+          "event-585",
+          "event-587",
+          "event-589",
+          "event-577",
+          "event-579",
+          "event-581",
+          "event-583"
+        ],
+        "detections": [
+          "event-583",
+          "event-581",
+          "event-579"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 7,
+        "observedEventCount": 7,
+        "matchedDetectionCount": 3,
+        "evidenceDigest": "sha256:aab6eaaf5144e6c156c2cd6fbd9a336d8338992f35d3ca6e486f9050f9722f5c"
+      }
+    },
+    {
+      "caseId": "reject-03",
+      "category": "duplicate-observed",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-854b05c2d6cfbf4b",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-15T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1345",
+          "event-1347",
+          "event-1349"
+        ],
+        "observedEvents": [
+          "event-1345",
+          "event-1347",
+          "event-1345"
+        ],
+        "detections": [
+          "event-1347"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "reject-01",
+      "category": "empty-issued",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-c9c350d7b91bd4b6",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-13T12:00:00.000Z",
+        "issuedEvents": [],
+        "observedEvents": [],
+        "detections": []
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-30",
+      "category": "inconclusive-issued-6-observed-2-detections-0",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-392b9dc367c3229d",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-02T12:00:00.000Z",
+        "issuedEvents": [
+          "event-929",
+          "event-931",
+          "event-933",
+          "event-935",
+          "event-937",
+          "event-939"
+        ],
+        "observedEvents": [
+          "event-939",
+          "event-929"
+        ],
+        "detections": []
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 6,
+        "observedEventCount": 2,
+        "matchedDetectionCount": 0,
+        "evidenceDigest": "sha256:354ec97c0bc149943ac060b3489c69552c2f9b67140c3fb369d75d36c407756a"
+      }
+    },
+    {
+      "caseId": "control-11",
+      "category": "covered-issued-12-observed-12-detections-12",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-9365d869a8a1c2b2",
+        "assetId": "asset-4",
+        "capturedAt": "2026-01-11T12:00:00.000Z",
+        "issuedEvents": [
+          "event-321",
+          "event-323",
+          "event-325",
+          "event-327",
+          "event-329",
+          "event-331",
+          "event-333",
+          "event-335",
+          "event-337",
+          "event-339",
+          "event-341",
+          "event-343"
+        ],
+        "observedEvents": [
+          "event-341",
+          "event-343",
+          "event-321",
+          "event-323",
+          "event-325",
+          "event-327",
+          "event-329",
+          "event-331",
+          "event-333",
+          "event-335",
+          "event-337",
+          "event-339"
+        ],
+        "detections": [
+          "event-339",
+          "event-337",
+          "event-335",
+          "event-333",
+          "event-331",
+          "event-329",
+          "event-327",
+          "event-325",
+          "event-323",
+          "event-321",
+          "event-343",
+          "event-341"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 12,
+        "observedEventCount": 12,
+        "matchedDetectionCount": 12,
+        "evidenceDigest": "sha256:6777d139e4825d5826ae50e0499cfaea7914e04eb08a462bd66c0ac6a9652441"
+      }
+    },
+    {
+      "caseId": "control-03",
+      "category": "covered-issued-3-observed-3-detections-3",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-3102838e2694b4f1",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-03T12:00:00.000Z",
+        "issuedEvents": [
+          "event-65",
+          "event-67",
+          "event-69"
+        ],
+        "observedEvents": [
+          "event-69",
+          "event-65",
+          "event-67"
+        ],
+        "detections": [
+          "event-67",
+          "event-65",
+          "event-69"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 3,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 3,
+        "evidenceDigest": "sha256:ea218faf989f5e03c83fe64bb8da352bd639d47875c92c42338b407c422de39d"
+      }
+    },
+    {
+      "caseId": "reject-04",
+      "category": "duplicate-detection",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-6bea4fe42816cb2a",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-16T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1377",
+          "event-1379",
+          "event-1381"
+        ],
+        "observedEvents": [
+          "event-1379",
+          "event-1381"
+        ],
+        "detections": [
+          "event-1381",
+          "event-1381"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-34",
+      "category": "inconclusive-issued-10-observed-4-detections-0",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-7ee4c76044eaeb4a",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-06T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1057",
+          "event-1059",
+          "event-1061",
+          "event-1063",
+          "event-1065",
+          "event-1067",
+          "event-1069",
+          "event-1071",
+          "event-1073",
+          "event-1075"
+        ],
+        "observedEvents": [
+          "event-1063",
+          "event-1065",
+          "event-1067",
+          "event-1069"
+        ],
+        "detections": []
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 10,
+        "observedEventCount": 4,
+        "matchedDetectionCount": 0,
+        "evidenceDigest": "sha256:8f5f67bec285bff76cb31ba572633e1f9d29874e48b9bdca929bd89513d6371d"
+      }
+    },
+    {
+      "caseId": "control-36",
+      "category": "inconclusive-issued-16-observed-15-detections-3",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-61e23e08e629b01e",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-08T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1121",
+          "event-1123",
+          "event-1125",
+          "event-1127",
+          "event-1129",
+          "event-1131",
+          "event-1133",
+          "event-1135",
+          "event-1137",
+          "event-1139",
+          "event-1141",
+          "event-1143",
+          "event-1145",
+          "event-1147",
+          "event-1149",
+          "event-1151"
+        ],
+        "observedEvents": [
+          "event-1127",
+          "event-1129",
+          "event-1131",
+          "event-1133",
+          "event-1135",
+          "event-1137",
+          "event-1139",
+          "event-1141",
+          "event-1143",
+          "event-1145",
+          "event-1147",
+          "event-1149",
+          "event-1151",
+          "event-1121",
+          "event-1123"
+        ],
+        "detections": [
+          "event-1123",
+          "event-1121",
+          "event-1151"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 16,
+        "observedEventCount": 15,
+        "matchedDetectionCount": 3,
+        "evidenceDigest": "sha256:d45ce20a1f59b6fb6048e3879ce9319d5a57a1e4dbefd90752d601aea5f40fe4"
+      }
+    },
+    {
+      "caseId": "control-28",
+      "category": "inconclusive-issued-4-observed-0-detections-0",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-4bac24a6f8f5f204",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-28T12:00:00.000Z",
+        "issuedEvents": [
+          "event-865",
+          "event-867",
+          "event-869",
+          "event-871"
+        ],
+        "observedEvents": [],
+        "detections": []
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 4,
+        "observedEventCount": 0,
+        "matchedDetectionCount": 0,
+        "evidenceDigest": "sha256:6f52e579022696288ba9a70e878baa4aaae8aef90142874daf5fd3aca17cf7f1"
+      }
+    },
+    {
+      "caseId": "control-20",
+      "category": "gap-issued-8-observed-8-detections-7",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-d9fa590113fa2af9",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-20T12:00:00.000Z",
+        "issuedEvents": [
+          "event-609",
+          "event-611",
+          "event-613",
+          "event-615",
+          "event-617",
+          "event-619",
+          "event-621",
+          "event-623"
+        ],
+        "observedEvents": [
+          "event-615",
+          "event-617",
+          "event-619",
+          "event-621",
+          "event-623",
+          "event-609",
+          "event-611",
+          "event-613"
+        ],
+        "detections": [
+          "event-613",
+          "event-611",
+          "event-609",
+          "event-623",
+          "event-621",
+          "event-619",
+          "event-617"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 8,
+        "observedEventCount": 8,
+        "matchedDetectionCount": 7,
+        "evidenceDigest": "sha256:d683f68bfe935cc62c3555639b00d1d8a1df2e73268e6fba35b9e477d7662878"
+      }
+    },
+    {
+      "caseId": "reject-11",
+      "category": "unrecognized-field",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-c5d1d1038d92fe09",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-23T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1601",
+          "event-1603",
+          "event-1605"
+        ],
+        "observedEvents": [
+          "event-1605",
+          "event-1601"
+        ],
+        "detections": [
+          "event-1601"
+        ],
+        "unreviewedMetadata": true
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "reject-12",
+      "category": "missing-detections",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-effc2c0c3b497007",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-24T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1633",
+          "event-1635",
+          "event-1637"
+        ],
+        "observedEvents": [
+          "event-1633",
+          "event-1635"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "reject-16",
+      "category": "null-issued",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-895db99aba2bc66c",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-28T12:00:00.000Z",
+        "issuedEvents": null,
+        "observedEvents": [
+          "event-1763",
+          "event-1765"
+        ],
+        "detections": [
+          "event-1765"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-08",
+      "category": "covered-issued-8-observed-8-detections-8",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-64cf8bc3fde34e1f",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-08T12:00:00.000Z",
+        "issuedEvents": [
+          "event-225",
+          "event-227",
+          "event-229",
+          "event-231",
+          "event-233",
+          "event-235",
+          "event-237",
+          "event-239"
+        ],
+        "observedEvents": [
+          "event-239",
+          "event-225",
+          "event-227",
+          "event-229",
+          "event-231",
+          "event-233",
+          "event-235",
+          "event-237"
+        ],
+        "detections": [
+          "event-237",
+          "event-235",
+          "event-233",
+          "event-231",
+          "event-229",
+          "event-227",
+          "event-225",
+          "event-239"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 8,
+        "observedEventCount": 8,
+        "matchedDetectionCount": 8,
+        "evidenceDigest": "sha256:52c3eb3b72a4efe96cb4496775880f9318e39a01bae60fa9fe9226736d1faec2"
+      }
+    },
+    {
+      "caseId": "control-13",
+      "category": "gap-issued-1-observed-1-detections-0",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-fbca050c8f1e1766",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-13T12:00:00.000Z",
+        "issuedEvents": [
+          "event-385"
+        ],
+        "observedEvents": [
+          "event-385"
+        ],
+        "detections": []
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 1,
+        "observedEventCount": 1,
+        "matchedDetectionCount": 0,
+        "evidenceDigest": "sha256:6f2a31680d492d9611c77e2337ee8434e0e1299e26f8e1771508a818af0cd2de"
+      }
+    },
+    {
+      "caseId": "control-09",
+      "category": "covered-issued-9-observed-9-detections-9",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-e62ce1284b1814f3",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-09T12:00:00.000Z",
+        "issuedEvents": [
+          "event-257",
+          "event-259",
+          "event-261",
+          "event-263",
+          "event-265",
+          "event-267",
+          "event-269",
+          "event-271",
+          "event-273"
+        ],
+        "observedEvents": [
+          "event-273",
+          "event-257",
+          "event-259",
+          "event-261",
+          "event-263",
+          "event-265",
+          "event-267",
+          "event-269",
+          "event-271"
+        ],
+        "detections": [
+          "event-271",
+          "event-269",
+          "event-267",
+          "event-265",
+          "event-263",
+          "event-261",
+          "event-259",
+          "event-257",
+          "event-273"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 9,
+        "observedEventCount": 9,
+        "matchedDetectionCount": 9,
+        "evidenceDigest": "sha256:0e28f1bb67054376f5ca3af1d208b654ecb1577599c5f512842213e7a6e68913"
+      }
+    },
+    {
+      "caseId": "control-07",
+      "category": "covered-issued-7-observed-7-detections-7",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-1681fdaae5bd6eb9",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-07T12:00:00.000Z",
+        "issuedEvents": [
+          "event-193",
+          "event-195",
+          "event-197",
+          "event-199",
+          "event-201",
+          "event-203",
+          "event-205"
+        ],
+        "observedEvents": [
+          "event-205",
+          "event-193",
+          "event-195",
+          "event-197",
+          "event-199",
+          "event-201",
+          "event-203"
+        ],
+        "detections": [
+          "event-203",
+          "event-201",
+          "event-199",
+          "event-197",
+          "event-195",
+          "event-193",
+          "event-205"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 7,
+        "observedEventCount": 7,
+        "matchedDetectionCount": 7,
+        "evidenceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d"
+      }
+    },
+    {
+      "caseId": "control-27",
+      "category": "inconclusive-issued-3-observed-2-detections-1",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-74e22a9d2e6ccdb0",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-27T12:00:00.000Z",
+        "issuedEvents": [
+          "event-833",
+          "event-835",
+          "event-837"
+        ],
+        "observedEvents": [
+          "event-837",
+          "event-833"
+        ],
+        "detections": [
+          "event-833"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 3,
+        "observedEventCount": 2,
+        "matchedDetectionCount": 1,
+        "evidenceDigest": "sha256:c4530c6411b173bb6202836d7a9d3956f80c7c9cdcccdb1a8e09467bb8c0f823"
+      }
+    },
+    {
+      "caseId": "control-05",
+      "category": "covered-issued-5-observed-5-detections-5",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-f64328281165d1ff",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-05T12:00:00.000Z",
+        "issuedEvents": [
+          "event-129",
+          "event-131",
+          "event-133",
+          "event-135",
+          "event-137"
+        ],
+        "observedEvents": [
+          "event-137",
+          "event-129",
+          "event-131",
+          "event-133",
+          "event-135"
+        ],
+        "detections": [
+          "event-135",
+          "event-133",
+          "event-131",
+          "event-129",
+          "event-137"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 5,
+        "observedEventCount": 5,
+        "matchedDetectionCount": 5,
+        "evidenceDigest": "sha256:9b1ce8b401e0cdca9c407ae942fb74de980b0e4082d3127dd9d29912a752702f"
+      }
+    },
+    {
+      "caseId": "reject-05",
+      "category": "foreign-observation",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-31c4f6a8ce6080d7",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-17T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1409",
+          "event-1411",
+          "event-1413"
+        ],
+        "observedEvents": [
+          "event-1413",
+          "event-1409",
+          "event-999999"
+        ],
+        "detections": [
+          "event-1409"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-24",
+      "category": "gap-issued-16-observed-16-detections-15",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-f4b02bb1e23cfad3",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-24T12:00:00.000Z",
+        "issuedEvents": [
+          "event-737",
+          "event-739",
+          "event-741",
+          "event-743",
+          "event-745",
+          "event-747",
+          "event-749",
+          "event-751",
+          "event-753",
+          "event-755",
+          "event-757",
+          "event-759",
+          "event-761",
+          "event-763",
+          "event-765",
+          "event-767"
+        ],
+        "observedEvents": [
+          "event-751",
+          "event-753",
+          "event-755",
+          "event-757",
+          "event-759",
+          "event-761",
+          "event-763",
+          "event-765",
+          "event-767",
+          "event-737",
+          "event-739",
+          "event-741",
+          "event-743",
+          "event-745",
+          "event-747",
+          "event-749"
+        ],
+        "detections": [
+          "event-749",
+          "event-747",
+          "event-745",
+          "event-743",
+          "event-741",
+          "event-739",
+          "event-737",
+          "event-767",
+          "event-765",
+          "event-763",
+          "event-761",
+          "event-759",
+          "event-757",
+          "event-755",
+          "event-753"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 16,
+        "observedEventCount": 16,
+        "matchedDetectionCount": 15,
+        "evidenceDigest": "sha256:5b4328c32dd3eefde637acd196f1f5c3d29481b39bf32a6939b5a4698b7976a5"
+      }
+    },
+    {
+      "caseId": "reject-13",
+      "category": "invalid-capture-time",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-a7a6a339c16ea1cb",
+        "assetId": "asset-4",
+        "capturedAt": "unknown",
+        "issuedEvents": [
+          "event-1665",
+          "event-1667",
+          "event-1669"
+        ],
+        "observedEvents": [
+          "event-1667",
+          "event-1669"
+        ],
+        "detections": [
+          "event-1669"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-04",
+      "category": "covered-issued-4-observed-4-detections-4",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-10fa3f46a6b13b01",
+        "assetId": "asset-4",
+        "capturedAt": "2026-01-04T12:00:00.000Z",
+        "issuedEvents": [
+          "event-97",
+          "event-99",
+          "event-101",
+          "event-103"
+        ],
+        "observedEvents": [
+          "event-103",
+          "event-97",
+          "event-99",
+          "event-101"
+        ],
+        "detections": [
+          "event-101",
+          "event-99",
+          "event-97",
+          "event-103"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 4,
+        "observedEventCount": 4,
+        "matchedDetectionCount": 4,
+        "evidenceDigest": "sha256:0c6706a9c382a880e53b08128b52fdd7f6ed140b932d7c7c0c14303697ee9f68"
+      }
+    },
+    {
+      "caseId": "control-31",
+      "category": "inconclusive-issued-7-observed-6-detections-6",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-5cafe583142f12c1",
+        "assetId": "asset-3",
+        "capturedAt": "2026-01-03T12:00:00.000Z",
+        "issuedEvents": [
+          "event-961",
+          "event-963",
+          "event-965",
+          "event-967",
+          "event-969",
+          "event-971",
+          "event-973"
+        ],
+        "observedEvents": [
+          "event-965",
+          "event-967",
+          "event-969",
+          "event-971",
+          "event-973",
+          "event-961"
+        ],
+        "detections": [
+          "event-961",
+          "event-973",
+          "event-971",
+          "event-969",
+          "event-967",
+          "event-965"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 7,
+        "observedEventCount": 6,
+        "matchedDetectionCount": 6,
+        "evidenceDigest": "sha256:cb687e121314cc3567a3a4aaaff35ec9950c4cb23ccbd2bc05aa837811958876"
+      }
+    },
+    {
+      "caseId": "control-21",
+      "category": "gap-issued-9-observed-9-detections-6",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-ad76472da86f59b0",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-21T12:00:00.000Z",
+        "issuedEvents": [
+          "event-641",
+          "event-643",
+          "event-645",
+          "event-647",
+          "event-649",
+          "event-651",
+          "event-653",
+          "event-655",
+          "event-657"
+        ],
+        "observedEvents": [
+          "event-645",
+          "event-647",
+          "event-649",
+          "event-651",
+          "event-653",
+          "event-655",
+          "event-657",
+          "event-641",
+          "event-643"
+        ],
+        "detections": [
+          "event-643",
+          "event-641",
+          "event-657",
+          "event-655",
+          "event-653",
+          "event-651"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 9,
+        "observedEventCount": 9,
+        "matchedDetectionCount": 6,
+        "evidenceDigest": "sha256:649de1052ff2f49bd62347582c7b6bc52f4da3913adf5184106e00ca9cdcaafa"
+      }
+    },
+    {
+      "caseId": "control-32",
+      "category": "inconclusive-issued-8-observed-3-detections-2",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-479373653029d1f8",
+        "assetId": "asset-4",
+        "capturedAt": "2026-01-04T12:00:00.000Z",
+        "issuedEvents": [
+          "event-993",
+          "event-995",
+          "event-997",
+          "event-999",
+          "event-1001",
+          "event-1003",
+          "event-1005",
+          "event-1007"
+        ],
+        "observedEvents": [
+          "event-1007",
+          "event-993",
+          "event-995"
+        ],
+        "detections": [
+          "event-995",
+          "event-993"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 8,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 2,
+        "evidenceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3"
+      }
+    },
+    {
+      "caseId": "control-01",
+      "category": "covered-issued-1-observed-1-detections-1",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-f8fd6142d18fd23c",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-01T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1"
+        ],
+        "observedEvents": [
+          "event-1"
+        ],
+        "detections": [
+          "event-1"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 1,
+        "observedEventCount": 1,
+        "matchedDetectionCount": 1,
+        "evidenceDigest": "sha256:6ffa2036f7a057bbf9ea784443606a0a53db1e9449ee1d67c72941ca29cf6f57"
+      }
+    },
+    {
+      "caseId": "control-06",
+      "category": "covered-issued-6-observed-6-detections-6",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-09d4c3f883474564",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-06T12:00:00.000Z",
+        "issuedEvents": [
+          "event-161",
+          "event-163",
+          "event-165",
+          "event-167",
+          "event-169",
+          "event-171"
+        ],
+        "observedEvents": [
+          "event-171",
+          "event-161",
+          "event-163",
+          "event-165",
+          "event-167",
+          "event-169"
+        ],
+        "detections": [
+          "event-169",
+          "event-167",
+          "event-165",
+          "event-163",
+          "event-161",
+          "event-171"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "covered",
+        "expectedEventCount": 6,
+        "observedEventCount": 6,
+        "matchedDetectionCount": 6,
+        "evidenceDigest": "sha256:7312a39ec953aa4741f32eef5456263f9ef98021b24d56ca1354830572c5aabd"
+      }
+    },
+    {
+      "caseId": "control-23",
+      "category": "gap-issued-12-observed-12-detections-2",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-2e4b552e0bc17d9d",
+        "assetId": "asset-2",
+        "capturedAt": "2026-01-23T12:00:00.000Z",
+        "issuedEvents": [
+          "event-705",
+          "event-707",
+          "event-709",
+          "event-711",
+          "event-713",
+          "event-715",
+          "event-717",
+          "event-719",
+          "event-721",
+          "event-723",
+          "event-725",
+          "event-727"
+        ],
+        "observedEvents": [
+          "event-725",
+          "event-727",
+          "event-705",
+          "event-707",
+          "event-709",
+          "event-711",
+          "event-713",
+          "event-715",
+          "event-717",
+          "event-719",
+          "event-721",
+          "event-723"
+        ],
+        "detections": [
+          "event-723",
+          "event-721"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 12,
+        "observedEventCount": 12,
+        "matchedDetectionCount": 2,
+        "evidenceDigest": "sha256:689737e7c667698582e16236f33b4c1779ea76ae821455257f56843d84edbd4a"
+      }
+    },
+    {
+      "caseId": "reject-09",
+      "category": "invalid-token",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-bf5d6331b38561ff",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-21T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1537",
+          "event-1539",
+          "event-1541",
+          "event-0"
+        ],
+        "observedEvents": [
+          "event-1537",
+          "event-1539"
+        ],
+        "detections": [
+          "event-1539"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-15",
+      "category": "gap-issued-3-observed-3-detections-2",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-67ee098f586c926e",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-15T12:00:00.000Z",
+        "issuedEvents": [
+          "event-449",
+          "event-451",
+          "event-453"
+        ],
+        "observedEvents": [
+          "event-453",
+          "event-449",
+          "event-451"
+        ],
+        "detections": [
+          "event-451",
+          "event-449"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 3,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 2,
+        "evidenceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41"
+      }
+    },
+    {
+      "caseId": "reject-08",
+      "category": "wrong-version",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v2",
+        "artifactId": "artifact-e38ae43019ce498d",
+        "assetId": "asset-6",
+        "capturedAt": "2026-01-20T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1505",
+          "event-1507",
+          "event-1509"
+        ],
+        "observedEvents": [
+          "event-1509",
+          "event-1505"
+        ],
+        "detections": [
+          "event-1505"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "reject-10",
+      "category": "nonstring-event",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-ef202a16173ae991",
+        "assetId": "asset-1",
+        "capturedAt": "2026-01-22T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1569",
+          "event-1571",
+          "event-1573",
+          17
+        ],
+        "observedEvents": [
+          "event-1571",
+          "event-1573"
+        ],
+        "detections": [
+          "event-1573"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "reject-06",
+      "category": "foreign-detection",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-6ad23b58b77bc3bb",
+        "assetId": "asset-4",
+        "capturedAt": "2026-01-18T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1441",
+          "event-1443",
+          "event-1445"
+        ],
+        "observedEvents": [
+          "event-1441",
+          "event-1443"
+        ],
+        "detections": [
+          "event-1443",
+          "event-999999"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-18",
+      "category": "gap-issued-6-observed-6-detections-5",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-e1c9a64b369cd50d",
+        "assetId": "asset-4",
+        "capturedAt": "2026-01-18T12:00:00.000Z",
+        "issuedEvents": [
+          "event-545",
+          "event-547",
+          "event-549",
+          "event-551",
+          "event-553",
+          "event-555"
+        ],
+        "observedEvents": [
+          "event-555",
+          "event-545",
+          "event-547",
+          "event-549",
+          "event-551",
+          "event-553"
+        ],
+        "detections": [
+          "event-553",
+          "event-551",
+          "event-549",
+          "event-547",
+          "event-545"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 6,
+        "observedEventCount": 6,
+        "matchedDetectionCount": 5,
+        "evidenceDigest": "sha256:38f43096835946f630e99b86c229b1fd661707bf8da3b72aaa6098817941af5e"
+      }
+    },
+    {
+      "caseId": "reject-14",
+      "category": "nonarray-observations",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-ca6b7cd0c54e38cb",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-26T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1697",
+          "event-1699",
+          "event-1701"
+        ],
+        "observedEvents": "event-1",
+        "detections": [
+          "event-1697"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "reject-07",
+      "category": "detection-without-observation",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-81ba87b3afe3bc76",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-19T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1473",
+          "event-1475",
+          "event-1477"
+        ],
+        "observedEvents": [
+          "event-1475",
+          "event-1477"
+        ],
+        "detections": [
+          "event-1477",
+          "event-1473"
+        ]
+      },
+      "expected": {
+        "kind": "rejected"
+      }
+    },
+    {
+      "caseId": "control-33",
+      "category": "inconclusive-issued-9-observed-8-detections-1",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-d58be670b9e4250f",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-05T12:00:00.000Z",
+        "issuedEvents": [
+          "event-1025",
+          "event-1027",
+          "event-1029",
+          "event-1031",
+          "event-1033",
+          "event-1035",
+          "event-1037",
+          "event-1039",
+          "event-1041"
+        ],
+        "observedEvents": [
+          "event-1035",
+          "event-1037",
+          "event-1039",
+          "event-1041",
+          "event-1025",
+          "event-1027",
+          "event-1029",
+          "event-1031"
+        ],
+        "detections": [
+          "event-1031"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 9,
+        "observedEventCount": 8,
+        "matchedDetectionCount": 1,
+        "evidenceDigest": "sha256:8435d6ee8c9fac1d1b89ccae2c32e538aeb558a9fbc8b4f4a947fa10bb35fd9b"
+      }
+    },
+    {
+      "caseId": "control-14",
+      "category": "gap-issued-2-observed-2-detections-1",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-9af3f19985c45467",
+        "assetId": "asset-7",
+        "capturedAt": "2026-01-14T12:00:00.000Z",
+        "issuedEvents": [
+          "event-417",
+          "event-419"
+        ],
+        "observedEvents": [
+          "event-419",
+          "event-417"
+        ],
+        "detections": [
+          "event-417"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "gap",
+        "expectedEventCount": 2,
+        "observedEventCount": 2,
+        "matchedDetectionCount": 1,
+        "evidenceDigest": "sha256:d53101d16832fa378bc41ab1794745cf4225263d0dc2f97ef75c01d8e4f5fd46"
+      }
+    },
+    {
+      "caseId": "control-26",
+      "category": "inconclusive-issued-2-observed-1-detections-1",
+      "input": {
+        "schemaVersion": "offline-control-telemetry-v1",
+        "artifactId": "artifact-8eda8e60aebebbf9",
+        "assetId": "asset-5",
+        "capturedAt": "2026-01-26T12:00:00.000Z",
+        "issuedEvents": [
+          "event-801",
+          "event-803"
+        ],
+        "observedEvents": [
+          "event-803"
+        ],
+        "detections": [
+          "event-803"
+        ]
+      },
+      "expected": {
+        "kind": "assessed",
+        "outcome": "inconclusive",
+        "expectedEventCount": 2,
+        "observedEventCount": 1,
+        "matchedDetectionCount": 1,
+        "evidenceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe"
+      }
+    }
+  ]
+}

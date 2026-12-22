@@ -1,0 +1,116 @@
+{
+  "model": "glm-5.4",
+  "protocol": "openai-compatible",
+  "effort": "low",
+  "settings": {
+    "thinking": {
+      "type": "enabled"
+    },
+    "reasoning_effort": "low",
+    "temperature": 0.1,
+    "max_tokens": 2048
+  },
+  "worker": {
+    "schemaVersion": "python-worker-v1",
+    "imageId": "sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75",
+    "runtimeDigest": "sha256:39e74b576736bf947188bb52fc2b116b8b356ad612dc90dd7d885195ed017162",
+    "qualifiedAt": "2026-12-22T17:21:53.726Z",
+    "pythonVersion": "3.15.2",
+    "checks": {
+      "nonroot": true,
+      "capabilitiesDropped": true,
+      "noNewPrivileges": true,
+      "seccomp": true,
+      "noNetwork": true,
+      "vsockDenied": true,
+      "noHostFiles": true,
+      "noHostSocket": true,
+      "readOnlyRoot": true,
+      "boundedScratch": true,
+      "boundedResources": true,
+      "pinnedInputs": true,
+      "cleanup": true,
+      "ephemeralScratch": true,
+      "boundedOutput": true,
+      "timeout": true,
+      "guestWatchdog": true,
+      "inputDeadline": true,
+      "cancellation": true,
+      "exitStatus": true,
+      "exactRecovery": true
+    },
+    "environmentDigest": "sha256:557d8fe0b420b9e2dd13bd91fe0bc0e5e31eec8983452eaaae93d169cf7ad3ff"
+  },
+  "cases": [
+    {
+      "name": "multi-tool-exploration",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "sum": true,
+        "median": true,
+        "missed": true,
+        "fix": false
+      },
+      "usage": {
+        "input": 2325,
+        "uncachedInput": 2325,
+        "output": 534,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "reasoning": 225,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 2,
+      "toolReceipts": [
+        {
+          "tool": "odyssey_python",
+          "inputDigest": "sha256:718fd774c8d8bf4f7d1f693066fa5e7b12891e535adc69d2edf97d5e3a137af5",
+          "resultDigest": "sha256:05bf93e22004aef459e8ea2c49f8a283afa741634c86e36197e8137c27345625"
+        },
+        {
+          "tool": "odyssey_verify_detection",
+          "inputDigest": "sha256:bdd88a5cbcd4c756a30161a4c9259e031ab09599b353b324290a7bb2aed56f40",
+          "resultDigest": "sha256:3f8141251a9fb09d9af6336bc51475d345f2daaa09b76db2b7a432aa39a1b807"
+        },
+        {
+          "tool": "odyssey_cve_lookup",
+          "inputDigest": "sha256:91dd69e27d9f4098a3ee5a3f924e16cd6dc63e8e66b027259cd9eb78ae3e2d90",
+          "resultDigest": "sha256:12e0ca53f4ab14a4fa9d1e4f6b8e32a7171cd52fc5efe840385136d8a007d8d8"
+        }
+      ],
+      "answer": "{\"sum\":4212,\"median\":185,\"falseNegatives\":[\"C\",\"G\"],\"fix\":\"Confirm the affected product is installed, then upgrade Widget (component blue-widget) to vendor fix version 9.7.3; verify configuration and vendor build before applying.\"}",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [
+            "odyssey_python",
+            "odyssey_cve_lookup",
+            "odyssey_verify_detection"
+          ],
+          "estimatedEnvelope": 797,
+          "estimatedToolResult": 1
+        },
+        {
+          "schemaNames": [
+            "odyssey_python",
+            "odyssey_cve_lookup",
+            "odyssey_verify_detection"
+          ],
+          "estimatedEnvelope": 1449,
+          "estimatedToolResult": 351
+        }
+      ],
+      "executions": [
+        {
+          "scriptEntry": true,
+          "timeoutMs": 10000,
+          "maxOutputBytes": 2048,
+          "status": "succeeded",
+          "cleanupVerified": true,
+          "stdout": "{\"sum\": 4212, \"median\": 185}\n"
+        }
+      ]
+    }
+  ]
+}

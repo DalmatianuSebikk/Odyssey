@@ -1,0 +1,142 @@
+{
+  "extensionId": "knowledge-pack.odyssey-operational-methods",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party operational and investigation methods, authored in this repository."
+    }
+  },
+  "files": [
+    {
+      "path": "assessment-method.md",
+      "sha256": "sha256:df3f6949b3c68c5b98f9e135960d7d88bd01d4948818cee0432ced9551101262",
+      "bytes": 740
+    },
+    {
+      "path": "investigation-correlation.md",
+      "sha256": "sha256:63d0c40a414b2333f3395f0ed744599de8d15c1c62e5cd6e4a545cf9307c90de",
+      "bytes": 866
+    },
+    {
+      "path": "osint-source-evaluation.md",
+      "sha256": "sha256:591bc1075a3cd6fcaf9bbc5961de2c83c26938c09009c3a1a3839ba2d192c766",
+      "bytes": 1001
+    },
+    {
+      "path": "sandbox-analysis.md",
+      "sha256": "sha256:6deea944f4732794197ae8bf481f35dd5b7bcb5b3c5d3fdbfdcc71c99bd52d1a",
+      "bytes": 1038
+    },
+    {
+      "path": "vulnerability-validation.md",
+      "sha256": "sha256:dbb1f1dfecdbb38cc2b2910ae398f80bb503dbd9d1dae770b0cc50ac2593380c",
+      "bytes": 822
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-operational-methods#assessment-method.md",
+      "path": "assessment-method.md",
+      "title": "Security assessment method",
+      "priority": 10,
+      "categories": [
+        "method-assessment"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party method; permissions and conclusions require the applicable runtime and evidence."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-operational-methods#sandbox-analysis.md",
+      "path": "sandbox-analysis.md",
+      "title": "Isolated sandbox analysis",
+      "priority": 10,
+      "categories": [
+        "method-sandbox-analysis"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party method; permissions and conclusions require the applicable runtime and evidence."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-operational-methods#investigation-correlation.md",
+      "path": "investigation-correlation.md",
+      "title": "Investigation and evidence correlation",
+      "priority": 10,
+      "categories": [
+        "method-investigation-correlation"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party method; permissions and conclusions require the applicable runtime and evidence."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-operational-methods#osint-source-evaluation.md",
+      "path": "osint-source-evaluation.md",
+      "title": "OSINT and source evaluation",
+      "priority": 10,
+      "categories": [
+        "method-osint-source-evaluation"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party method; permissions and conclusions require the applicable runtime and evidence."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-operational-methods#vulnerability-validation.md",
+      "path": "vulnerability-validation.md",
+      "title": "Vulnerability validation and refutation",
+      "priority": 10,
+      "categories": [
+        "method-vulnerability-validation"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party method; permissions and conclusions require the applicable runtime and evidence."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-22",
+    "reviewer": "odyssey-maintainer",
+    "summary": "First-party reference methods for assessed evidence, isolated capability use, investigations and source evaluation; no executable capability or new authorization.",
+    "limitations": [
+      "Project licence not declared (NOASSERTION)",
+      "Odyssey-authored heuristic reference; not derived from an external authority",
+      "Single-session authoring and scope review; no second reviewer"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "method-assessment",
+      "method-sandbox-analysis",
+      "method-investigation-correlation",
+      "method-osint-source-evaluation",
+      "method-vulnerability-validation"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

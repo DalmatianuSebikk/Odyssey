@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "m0-inventory-v1",
+  "synthetic": true,
+  "component": {
+    "vendor": "acme",
+    "product": "gateway-parser",
+    "ecosystem": "npm",
+    "version": "1.4.2",
+    "versionSemantics": "semver-m0-v1",
+    "identityStatus": "exact",
+    "backportStatus": "ambiguous",
+    "backportId": null,
+    "notes": "Synthetic inventory for Case 3c (distribution package may contain a partial backport; unverified)."
+  },
+  "capturedAt": "2026-12-01T10:00:00Z"
+}

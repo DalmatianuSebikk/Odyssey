@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "m0-advisory-v1",
+  "synthetic": true,
+  "advisoryId": "SYN-CVE-2026-0003F",
+  "advisoryRevision": "1.0",
+  "summary": "Synthetic advisory naming the component without any version range.",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "affected": [
+    {
+      "vendor": "acme",
+      "product": "gateway-parser",
+      "ecosystem": "npm",
+      "ranges": [],
+      "prerequisites": []
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+import { hashCanonicalValue } from "../contracts/canonical.ts";
+import type { AssessmentPlanRevision, EngagementRevision } from "../contracts/engagement.ts";
+import { FIELD_WEB_MAX_ATTEMPTS, fieldWebAttemptKey, isFieldWebParameters, parseFieldWebAcquisition, type FieldWebParameters } from "../contracts/field-web.ts";
+import type { KnowledgeReferenceSource } from "../contracts/context-integration.ts";
+import type { EvidenceRecord, Sha256Digest } from "../contracts/types.ts";
+import { isWebOperation } from "../contracts/web-scope.ts";
+import { fieldWebCheckSeverity, type FieldWebSeverity } from "../discovery/web-engagement/field.ts";
+import type { AssessmentActionReceipt, AssessmentConcern, AssessmentStepRecord } from "../monolith/engagement.ts";
+
+/** Human titles for deterministic checks. A failed check is an observation for the operator, never a confirmed vulnerability. */
+export const FIELD_WEB_CHECK_TITLES: Readonly<Record<string, string>> = {
+  "https-redirect": "HTTP origin does not redirect to HTTPS",
+  hsts: "Strict-Transport-Security is missing or short",
+  "x-content-type-options": "X-Content-Type-Options is missing",
+  "frame-protection": "Clickjacking protection is missing",
+  "referrer-policy": "Referrer-Policy is missing or unsafe",
+  "cookie-secure": "Cookie set without the Secure flag",
+  "cookie-httponly": "Cookie set without the HttpOnly flag",
+  "cookie-samesite": "Cookie set without a SameSite attribute",
+  "tls-trust": "TLS certificate is not trusted",
+  "tls-expiry": "TLS certificate expires soon or has expired",
+  "version-disclosure": "Software version disclosed in headers",
+  "directory-listing": "Directory listing served",
+  "sensitive-exposure": "Sensitive file exposed",
+  robots: "robots.txt observation",
+  "server-error": "Server error response",
+  "authentication-challenge": "Authentication challenge observed",
+  cors: "Cross-origin policy observation",
+  unreachable: "Target did not answer",
+};
+
+export const FIELD_WEB_REPORT_LIMITATIONS: readonly string[] = [
+  "Every item is an observation for the operator. Nothing in this report is a confirmed vulnerability.",
+  "Only read-only GET and HEAD requests inside the approved origins were made.",
+  "Original responses stay on this machine; the local model saw derived, redacted text only.",
+  "Checks are deterministic header, cookie and certificate rules; they do not replace manual testing.",
+  "Links were extracted with a textual parser; script-only navigation and authenticated areas were not assessed.",
+];
+
+export type FieldWebFindingSeverity = FieldWebSeverity | "unassessed";
+export interface FieldWebFinding {
+  readonly id: string;
+  readonly source: "deterministic-check" | "model-review-request" | "availability";
+  readonly severity: FieldWebFindingSeverity;
+  readonly title: string;
+  /** Observed by a rule, raised by the model and awaiting a person, or reviewed by the operator. */
+  readonly status: "observed" | "raised" | "reviewed";
+  readonly origin: string | null;
+  readonly path: string | null;
+  readonly evidenceId: string | null;
+  readonly detail: string;
+}
+export interface FieldWebObservation {
+  readonly origin: string;
+  readonly path: string;
+  readonly method: string;
+  readonly operation: string;
+  readonly outcome: string;
+  readonly status: number | null;
+  readonly title: string | null;
+  readonly failedChecks: readonly string[];
+  readonly evidenceId: string;
+}
+export interface FieldWebReport {
+  readonly schemaVersion: "field-web-report-v1";
+  readonly engagementDigest: Sha256Digest;
+  readonly revision: number;
+  readonly operator: string;
+  readonly planDigest: Sha256Digest;
+  readonly runId: string;
+  readonly runState: string;
+  readonly scope: { readonly origins: readonly string[]; readonly excludePaths: readonly string[]; readonly respectRobots: boolean };
+  readonly requests: { readonly attempted: number; readonly observed: number; readonly failed: number; readonly outcomeUnknown: number;
+    readonly responseBytes: number; readonly sensitiveExposures: number };
+  readonly observations: readonly FieldWebObservation[];
+  /** Ranked: high, unassessed, medium, low, info. */
+  readonly findings: readonly FieldWebFinding[];
+  /** Review concerns of the run. `model` means the model asked for a review; `host` means Odyssey stopped on something it observed itself. */
+  readonly reviewRequests: readonly { readonly concernId: string; readonly step: number; readonly state: AssessmentConcern["state"]; readonly message: string;
+    readonly origin: "model" | "host" }[];
+  readonly publicAdvisories?: readonly {referenceId:string;source:string;sourceDigest:string|null;content:string;applicability:"unknown"}[];
+  readonly limitations: readonly string[];
+  readonly digest: Sha256Digest;
+}
+
+// An unassessed review request follows high findings: nothing has ruled it out yet.
+const RANK: Readonly<Record<FieldWebFindingSeverity, number>> = { high: 0, unassessed: 1, medium: 2, low: 3, info: 4 };
+const GROUPS: readonly FieldWebFindingSeverity[] = ["high", "unassessed", "medium", "low", "info"];
+
+function fieldEvidenceOf(evidence: readonly EvidenceRecord[], runId: string) {
+  return evidence.filter(item => item.runId === runId && item.artifactKind === "response" && item.synthetic === false).flatMap(item => {
+    let parsed: unknown;
+    try { parsed = JSON.parse(item.rawContent); } catch { return []; }
+    if (!parsed || typeof parsed !== "object" || (parsed as { schemaVersion?: unknown }).schemaVersion !== "field-web-acquisition-v1") return [];
+    try { return [{ evidenceId: item.evidenceId, ingestedAt: item.provenance.ingestedAt, acquisition: parseFieldWebAcquisition(parsed) }]; } catch { return []; }
+  }).sort((a, b) => a.ingestedAt.localeCompare(b.ingestedAt) || a.evidenceId.localeCompare(b.evidenceId));
+}
+
+/** Project the field web evidence of one run into an operator report. Pure: no store, no model, no network. */
+export function projectFieldWebReport(input: {
+  readonly engagement: EngagementRevision;
+  readonly plan: AssessmentPlanRevision;
+  readonly run: { readonly runId: string; readonly state: string };
+  readonly actions: readonly AssessmentActionReceipt[];
+  readonly evidence: readonly EvidenceRecord[];
+  readonly concerns: readonly AssessmentConcern[];
+  readonly steps: readonly AssessmentStepRecord[];
+  readonly publicAdvisories?:readonly KnowledgeReferenceSource[];
+}): FieldWebReport {
+  const { engagement, plan, run } = input;
+  const scope = engagement.fieldScope ?? { origins: [], excludePaths: [], respectRobots: false };
+  const receipts = input.actions.filter(receipt => receipt.action.runId === run.runId && isWebOperation(receipt.action.capabilityId) &&
+    isFieldWebParameters(receipt.action.parameters));
+  const acquired = fieldEvidenceOf(input.evidence, run.runId);
+  const originOf = (scopeId: string) => scope.origins[Number(scopeId.slice("scope-".length))] ?? scopeId;
+
+  const observations: FieldWebObservation[] = acquired.map(({ evidenceId, acquisition }) => ({
+    origin: acquisition.origin, path: acquisition.path, method: acquisition.method, operation: acquisition.operation, outcome: acquisition.outcome,
+    status: acquisition.status, title: acquisition.title,
+    failedChecks: acquisition.checks.filter(check => check.status === "fail")
+      .map(check => ({ id: check.id, rank: RANK[fieldWebCheckSeverity(check.id)] }))
+      .sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id)).map(check => check.id),
+    evidenceId,
+  }));
+
+  const findings: FieldWebFinding[] = [];
+  for (const { evidenceId, acquisition } of acquired) {
+    for (const check of acquisition.checks) {
+      if (check.status !== "fail") continue;
+      findings.push({ id: `check:${acquisition.scopeId}:${check.id}:${acquisition.method} ${acquisition.path}`,
+        source: "deterministic-check", severity: fieldWebCheckSeverity(check.id), title: FIELD_WEB_CHECK_TITLES[check.id] ?? check.id,
+        status: "observed", origin: acquisition.origin, path: acquisition.path, evidenceId, detail: check.detail });
+    }
+  }
+  const attempts = new Map<string, { parameters: FieldWebParameters; receipts: AssessmentActionReceipt[]; succeeded: boolean }>();
+  for (const receipt of receipts) {
+    if (receipt.status === "reserved") continue;
+    const parameters = receipt.action.parameters;
+    if (!isFieldWebParameters(parameters)) continue;
+    const key = fieldWebAttemptKey(parameters);
+    const entry = attempts.get(key) ?? { parameters, receipts: [], succeeded: false };
+    if (receipt.status === "succeeded") entry.succeeded = true;
+    if (receipt.status !== "succeeded") entry.receipts.push(receipt);
+    attempts.set(key, entry);
+  }
+  for (const [key, entry] of attempts) {
+    if (entry.succeeded || entry.receipts.length < FIELD_WEB_MAX_ATTEMPTS) continue;
+    const outcomes = [...new Set(entry.receipts.map(receipt => receipt.reason ?? receipt.status))];
+    findings.push({ id: `availability:${key.replace("\u0000", ":")}`, source: "availability", severity: "info", title: FIELD_WEB_CHECK_TITLES["unreachable"]!,
+      status: "observed", origin: originOf(entry.parameters.fixtureId), path: entry.parameters.path, evidenceId: null,
+      detail: `No response after ${entry.receipts.length} attempt(s): ${outcomes.join("; ")}.` });
+  }
+  // A review concern raised by the model is unassessed; one Odyssey raised itself
+  // (a sensitive exposure) already has its own deterministic finding.
+  const modelRaised = new Set(input.steps.filter(step => step.runId === run.runId && step.intent === "seek-review").map(step => step.sequence));
+  const reviewRequests = input.concerns.filter(concern => concern.runId === run.runId && concern.kind === "review")
+    .map(concern => ({ concernId: concern.concernId, step: concern.step, state: concern.state, message: concern.message,
+      origin: modelRaised.has(concern.step) ? "model" as const : "host" as const }));
+  for (const request of reviewRequests.filter(item => item.origin === "model")) {
+    findings.push({ id: `review:${request.concernId}`, source: "model-review-request", severity: "unassessed", title: "Model review request",
+      status: request.state === "resolved" ? "reviewed" : "raised", origin: null, path: null, evidenceId: null, detail: request.message });
+  }
+  findings.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.origin ?? "").localeCompare(b.origin ?? "") || (a.path ?? "").localeCompare(b.path ?? "") ||
+    a.title.localeCompare(b.title));
+
+  const body = {
+    schemaVersion: "field-web-report-v1" as const, engagementDigest: engagement.digest, revision: engagement.revision, operator: engagement.operatorIdentity,
+    planDigest: plan.digest, runId: run.runId, runState: run.state,
+    scope: { origins: scope.origins, excludePaths: scope.excludePaths, respectRobots: scope.respectRobots },
+    requests: {
+      attempted: receipts.filter(receipt => receipt.status !== "reserved").length,
+      observed: acquired.filter(item => item.acquisition.outcome === "observed").length,
+      failed: receipts.filter(receipt => receipt.status === "failed").length,
+      outcomeUnknown: receipts.filter(receipt => receipt.status === "outcome-unknown").length,
+      responseBytes: acquired.reduce((sum, item) => sum + item.acquisition.bodyBytes, 0),
+      sensitiveExposures: acquired.filter(item => item.acquisition.sensitive).length,
+    },
+    observations, findings, reviewRequests, ...(input.publicAdvisories?.length?{publicAdvisories:input.publicAdvisories.map(ref=>({referenceId:ref.referenceId,source:ref.sourceId,sourceDigest:ref.sourceRevision,content:ref.content,applicability:"unknown" as const}))}:{}), limitations: FIELD_WEB_REPORT_LIMITATIONS,
+  };
+  return { ...body, digest: hashCanonicalValue(body) };
+}
+
+export function renderFieldWebReport(report: FieldWebReport): string {
+  const lines: string[] = ["# Field web assessment report", ""];
+  lines.push(`- Engagement: \`${report.engagementDigest}\` (revision ${report.revision}, operator ${report.operator})`);
+  lines.push(`- Plan: \`${report.planDigest}\` · Run: \`${report.runId}\` (${report.runState})`);
+  lines.push(`- Scope: ${report.scope.origins.join(", ") || "none"}${report.scope.excludePaths.length ? ` · excluded: ${report.scope.excludePaths.join(", ")}` : ""} · robots.txt ${report.scope.respectRobots ? "respected" : "not used"}`);
+  const r = report.requests;
+  lines.push(`- Requests: ${r.attempted} attempted · ${r.observed} observed · ${r.failed} failed · ${r.outcomeUnknown} outcome unknown · ${r.responseBytes} response bytes · ${r.sensitiveExposures} sensitive exposure(s)`, "");
+  lines.push("## Open review requests");
+  const open = report.reviewRequests.filter(request => request.state !== "resolved");
+  lines.push(...(open.length ? open.map(request => `- Step ${request.step} (${request.origin === "model" ? "raised by the model" : "raised by Odyssey"}): ${request.message}`) : ["- None"]), "");
+  lines.push("## Findings");
+  if (!report.findings.length) lines.push("- None observed by the deterministic checks or raised by the model.");
+  for (const group of GROUPS) {
+    const items = report.findings.filter(finding => finding.severity === group);
+    if (!items.length) continue;
+    lines.push(`### ${group[0]!.toUpperCase()}${group.slice(1)}`);
+    for (const finding of items) {
+      const where = [finding.origin, finding.path].filter(part => part !== null).join("");
+      lines.push(`- **${finding.title}**${where ? ` — ${where}` : ""}${finding.evidenceId ? ` (evidence \`${finding.evidenceId}\`)` : ""} [${finding.status}]: ${finding.detail}`);
+    }
+  }
+  lines.push("", "## Observations", "| Path | Method | Outcome | Status | Failed checks |", "|---|---|---|---|---|");
+  if (!report.observations.length) lines.push("| — | — | — | — | — |");
+  for (const item of report.observations) {
+    lines.push(`| \`${item.path}\` | ${item.method} | ${item.outcome} | ${item.status ?? "—"} | ${item.failedChecks.join(", ") || "—"} |`);
+  }
+  if(report.publicAdvisories?.length){
+    lines.push("", "## Cached public advisory references", "Applicability to the assessed target is unknown without matched inventory and patch evidence.");
+    for(const advisory of report.publicAdvisories)lines.push(`- ${advisory.referenceId} · ${advisory.source} · ${advisory.sourceDigest??"unknown"}`,"```json",advisory.content.replace(/\r?\n/g," "),"```");
+  }
+  lines.push("", "## Limitations");
+  for (const limitation of report.limitations) lines.push(`- ${limitation}`);
+  lines.push("", `Report digest: \`${report.digest}\``);
+  return lines.join("\n") + "\n";
+}

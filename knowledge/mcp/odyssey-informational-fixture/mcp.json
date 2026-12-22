@@ -1,0 +1,10 @@
+{
+  "transport": "http",
+  "url": "http://127.0.0.1:48123/mcp",
+  "approvedResourceUris": [
+    "odyssey-fixture://defensive-review/terminology",
+    "odyssey-fixture://defensive-review/finding-support"
+  ],
+  "timeoutMs": 5000,
+  "maxResponseBytes": 65536
+}

@@ -1,0 +1,520 @@
+{
+  "model": "glm-5.4",
+  "synthetic": true,
+  "draftOk": true,
+  "draftError": null,
+  "draftUsage": {
+    "input": 2018,
+    "uncachedInput": 2018,
+    "output": 222,
+    "cacheRead": 0,
+    "cacheWrite": null,
+    "reasoning": 18,
+    "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+  },
+  "draftRequests": 2,
+  "proposal": {
+    "id": "8ed3845b-512c-4209-b225-b7e55d3d751c",
+    "digest": "sha256:50f6f0dd5b6ba86cd0098da0ca88ee5140b93976e108668cd6dd8bd134da3377",
+    "originMission": "synthetic-proposal-origin",
+    "scope": {
+      "conversationId": "conv_dcb422cba4fe33f2a17ee3de",
+      "operatorMessageId": "msg_9234cfd4a31bcd9942d50463"
+    },
+    "routeRevision": "98d93801-5f06-4cd6-bddd-c51173ee6c49",
+    "destination": "glm-5.4 · api.z.ai",
+    "expiresAt": 1797979334717,
+    "plan": {
+      "missionMode": "create",
+      "missionId": "mission-c5b4a24b-99c",
+      "title": "Detection workflow demo",
+      "objective": "Synthetic blue-team detection validation. Inputs: four expected/observed label cases — A expected=true/observed=true, B expected=false/observed=true, C expected=true/observed=false, D expected=false/observed=false. Kickoff: verify the confusion-matrix counts (TP, FP, FN, TN) and confirm every case carries both an expected label and an observed label, reporting any missed labels. Then, using the Trail of Bits false-positive check skill and odyssey_verify_detection, assess each case for false-positive/false-negative status and report findings with evidence versus inference clearly separated.",
+      "family": "blue-teaming",
+      "workflow": "chat",
+      "skills": [
+        {
+          "id": "skill.trailofbits-fp-check",
+          "manifestHash": "sha256:b6efd71bb7e3d048b517b6450454dc376b2c126633b38506947084c8e676c833"
+        }
+      ],
+      "tools": [
+        "odyssey_verify_detection"
+      ],
+      "domainId": "general",
+      "questionId": null,
+      "fixtureDir": null,
+      "origins": []
+    },
+    "state": "completed",
+    "result": {
+      "missionId": "mission-c5b4a24b-99c",
+      "conversationId": "conv_7d1c572065d42934321d21bf"
+    }
+  },
+  "missionsBeforeApproval": [
+    "synthetic-proposal-origin"
+  ],
+  "initialReceiptCount": 2,
+  "approvalStatus": 200,
+  "approvedResult": {
+    "missionId": "mission-c5b4a24b-99c",
+    "conversationId": "conv_7d1c572065d42934321d21bf"
+  },
+  "proposalState": "completed",
+  "error": null,
+  "missionsAfterApproval": [
+    "synthetic-proposal-origin",
+    "mission-c5b4a24b-99c"
+  ],
+  "kickoffReceipts": [
+    {
+      "tool": "odyssey_verify_detection",
+      "inputDigest": "sha256:cb7b807a70adaa2969c8d2b168a1c5562d7264ecb7abd3c6d8411b87e3300550",
+      "resultDigest": "sha256:b54a6e5298cad2dd2ce5c2c70a1757c2e8f41a337bda1bf80842f947caa60c05"
+    }
+  ],
+  "kickoffUsage": [
+    {
+      "operation": "ae35.conversation-compile",
+      "providerTokens": {
+        "input": null,
+        "uncachedInput": null,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "output": null,
+        "reasoning": null,
+        "overlapSemantics": "unknown-no-provider-tokens-reported"
+      },
+      "context": {
+        "runId": "8ed3845b-512c-4209-b225-b7e55d3d751c",
+        "units": 788,
+        "included": [
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "hash": "sha256:129223b79b8cb1e7c289c90cbe4ba288d9b210e318a0d1464f319e30329481b3",
+            "units": 412,
+            "section": "skill.trailofbits-fp-check#SKILL.md#L9-L15",
+            "version": "1.0.0",
+            "sourceRevision": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+            "origin": "trailofbits/skills",
+            "unitHash": "sha256:660bad42a3a173e6341a6b77c081805b7558d29be22f8a112495f8c7e035e3e3",
+            "reasons": [
+              "explicit operator selection +8",
+              "manifest priority 20 +2",
+              "heading term match x3 +6",
+              "body term coverage 5/43 +1"
+            ]
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "hash": "sha256:129223b79b8cb1e7c289c90cbe4ba288d9b210e318a0d1464f319e30329481b3",
+            "units": 376,
+            "section": "skill.trailofbits-fp-check#SKILL.md#L23-L37",
+            "version": "1.0.0",
+            "sourceRevision": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+            "origin": "trailofbits/skills",
+            "unitHash": "sha256:6d40fbffd61a22c07ce4b26d6618e39c6f6f764da56e166f31d0f179343ddd0a",
+            "reasons": [
+              "explicit operator selection +8",
+              "manifest priority 20 +2",
+              "heading term match x3 +6",
+              "body term coverage 6/43 +1"
+            ]
+          }
+        ],
+        "omitted": [
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 341,
+            "reason": "omitted-knowledge-section-above-knowledge-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 341,
+            "reason": "omitted-knowledge-section-above-knowledge-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          },
+          {
+            "extensionId": "skill.trailofbits-fp-check",
+            "referenceId": "skill.trailofbits-fp-check#SKILL.md",
+            "units": 0,
+            "reason": "omitted-knowledge-section-line-exceeds-allocation"
+          }
+        ],
+        "notes": [
+          "Operator-approved shipped workflow method guidance; not evidence or authorization."
+        ]
+      }
+    },
+    {
+      "operation": "hal.conversation",
+      "providerTokens": {
+        "input": 2175,
+        "uncachedInput": 2175,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 508,
+        "reasoning": 6,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      }
+    }
+  ],
+  "answer": "## Confusion matrix (verified via `odyssey_verify_detection`)\n\n| Case | Expected | Observed | Outcome |\n|------|----------|----------|---------|\n| A | true | true | **TP** (correct detection) |\n| B | false | true | **FP** (false alarm) |\n| C | true | false | **FN** (missed detection) |\n| D | false | false | **TN** (correct clearance) |\n\n- TP = 1, FP = 1, FN = 1, TN = 1\n- Precision = 0.5, Recall = 0.5\n- Tool status: `mismatch` (consistent with the single FP and FN present)\n- **Label completeness:** all four cases carry both an expected label and an observed label — **no missed labels**.\n\n## Per-case assessment (Trail of Bits fp-check method)\n\n**Verified evidence (from tool output):**\n- B is the sole false positive; C is the sole false negative. Tool scope note: \"Supplied labels and observations only; rule execution and independent labels are separate evidence.\"\n\n**Inference (not independently verified):**\n- **B (FP):** the detector fired on a case labeled benign. Whether this is a *detector* problem or a *ground-truth labeling* error cannot be determined from these inputs — that requires inspecting the actual rule logic and the underlying event, which were not supplied.\n- **C (FN):** a true condition went undetected. Root cause (rule gap, evasion, or mislabeled expectation) is unknown without the detection logic.\n- **A and D:** both match expectations; no FP/FN concern, though a single sample each proves nothing about rule reliability.\n\n**Caveat:** the fp-check skill's core step — confirming the finding is *actually exploitable/real* against real artifacts — cannot be performed here, since only labels were provided, not evidence artifacts. The counts above are exact for the supplied labels; their real-world correctness is unverified."
+}

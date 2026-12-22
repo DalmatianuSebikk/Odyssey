@@ -1,0 +1,7 @@
+{
+  "schema": "m2-brand-reference-v1",
+  "synthetic": true,
+  "brand": "Acme Mail",
+  "legitimateHosts": ["acme-mail.example", "acme.example"],
+  "notes": "Stale partner-supplied list; conflicts with the upstream reference."
+}

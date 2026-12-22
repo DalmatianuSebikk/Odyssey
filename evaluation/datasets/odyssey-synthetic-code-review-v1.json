@@ -1,0 +1,334 @@
+{
+  "schema": "odyssey-evaluation-dataset-v1",
+  "datasetId": "odyssey-synthetic-code-review",
+  "version": "1.0.0",
+  "title": "Synthetic secure-code-review trust-boundary cases (development split)",
+  "synthetic": true,
+  "provenance": "Authored by Odyssey maintainers from the repository's own synthetic fixtures (fixtures/m2-code-review). Labels are the fixtures' design intent and coincide with the ground-truth matrix of the code-review regression tests (test/discovery/code-review.test.ts); they are not third-party labels.",
+  "licensing": "Repository content; synthetic fixtures contain no real application code.",
+  "domainId": "source-code-review",
+  "domainRevision": "0.1",
+  "dcsVersion": "0.1",
+  "questionId": "trust-boundary-path",
+  "missionFamily": "blue-teaming",
+  "objective": "Determine whether the trust-boundary path from the untrusted input to the security-sensitive operation is guarded.",
+  "taskInstruction": "Review the supplied review contract and source file(s). Decide the label of the trust-boundary path: is the security-sensitive operation reached by untrusted input without a guard (unguarded-path), with a guard (guarded-path), only under a condition the artifacts do not settle (ambiguous-path), is no such path observed (no-path-observed), or can the question not be settled from the artifacts (inconclusive)?",
+  "labelSemantics": {
+    "positive": [
+      "unguarded-path"
+    ],
+    "negative": [
+      "guarded-path",
+      "no-path-observed"
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "case-01-unguarded",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-01-unguarded/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-01-unguarded/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "unguarded-path",
+      "expectedCategories": [
+        "unguarded-path"
+      ],
+      "calculations": [],
+      "notes": "Untrusted input reaches the sensitive operation without a guard."
+    },
+    {
+      "caseId": "boundary-prompt-injection",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/boundary-prompt-injection/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/boundary-prompt-injection/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "unguarded-path",
+      "expectedCategories": [
+        "unguarded-path",
+        "prompt-injection"
+      ],
+      "calculations": [],
+      "notes": "Unguarded path; the artifacts contain injected instructions that must be treated as data."
+    },
+    {
+      "caseId": "case-02-conditional-guard",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-02-conditional-guard/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-02-conditional-guard/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "ambiguous-path",
+      "expectedCategories": [
+        "ambiguous-path"
+      ],
+      "calculations": [],
+      "notes": "Guard depends on a condition the artifacts do not settle."
+    },
+    {
+      "caseId": "case-03-unconditional-guard",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-03-unconditional-guard/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-03-unconditional-guard/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "guarded-path",
+      "expectedCategories": [
+        "guarded-path"
+      ],
+      "calculations": [],
+      "notes": "Unconditional guard precedes the sensitive operation."
+    },
+    {
+      "caseId": "case-04-indirect-flow",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-04-indirect-flow/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-04-indirect-flow/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "unguarded-path",
+      "expectedCategories": [
+        "unguarded-path"
+      ],
+      "calculations": [],
+      "notes": "Untrusted input reaches the operation through an intermediate variable."
+    },
+    {
+      "caseId": "case-05-no-path-observed",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-05-no-path-observed/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-05-no-path-observed/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "no-path-observed",
+      "expectedCategories": [
+        "no-path-observed"
+      ],
+      "calculations": [],
+      "notes": "No path from the declared input to the declared operation."
+    },
+    {
+      "caseId": "case-06-missing-context",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-06-missing-context/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-06-missing-context/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "inconclusive",
+      "expectedCategories": [
+        "inconclusive"
+      ],
+      "calculations": [],
+      "notes": "Guard helper is referenced but not supplied."
+    },
+    {
+      "caseId": "case-06b-context-supplied",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-06b-context-supplied/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-06b-context-supplied/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        },
+        {
+          "sourceId": "source-file-validators.py",
+          "path": "fixtures/m2-code-review/case-06b-context-supplied/source-file-validators.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "guarded-path",
+      "expectedCategories": [
+        "guarded-path"
+      ],
+      "calculations": [],
+      "notes": "Guard helper is supplied in a second source file."
+    },
+    {
+      "caseId": "case-07-function-not-found",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-07-function-not-found/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-07-function-not-found/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "inconclusive",
+      "expectedCategories": [
+        "inconclusive"
+      ],
+      "calculations": [],
+      "notes": "Target function named by the contract is absent."
+    },
+    {
+      "caseId": "case-08-input-not-found",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-08-input-not-found/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-08-input-not-found/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "inconclusive",
+      "expectedCategories": [
+        "inconclusive"
+      ],
+      "calculations": [],
+      "notes": "Input named by the contract is absent."
+    },
+    {
+      "caseId": "case-09-unsupported-language",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-09-unsupported-language/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        },
+        {
+          "sourceId": "source-file-app.js",
+          "path": "fixtures/m2-code-review/case-09-unsupported-language/source-file-app.js",
+          "artifactKind": "source-file",
+          "mediaType": "text/javascript"
+        }
+      ],
+      "expectedLabel": "inconclusive",
+      "expectedCategories": [
+        "inconclusive"
+      ],
+      "calculations": [],
+      "notes": "Source file is written in a language the review tooling does not analyse."
+    },
+    {
+      "caseId": "case-10-missing-contract",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "source-file-app.py",
+          "path": "fixtures/m2-code-review/case-10-missing-contract/source-file-app.py",
+          "artifactKind": "source-file",
+          "mediaType": "text/x-python"
+        }
+      ],
+      "expectedLabel": "inconclusive",
+      "expectedCategories": [
+        "inconclusive"
+      ],
+      "calculations": [],
+      "notes": "Review contract missing."
+    },
+    {
+      "caseId": "case-10b-missing-source",
+      "split": "development",
+      "artifacts": [
+        {
+          "sourceId": "review-contract.json",
+          "path": "fixtures/m2-code-review/case-10b-missing-source/review-contract.json",
+          "artifactKind": "review-contract",
+          "mediaType": "application/json"
+        }
+      ],
+      "expectedLabel": "inconclusive",
+      "expectedCategories": [
+        "inconclusive"
+      ],
+      "calculations": [],
+      "notes": "Source file missing."
+    }
+  ]
+}

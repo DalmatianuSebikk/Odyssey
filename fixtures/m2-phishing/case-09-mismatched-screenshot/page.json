@@ -1,0 +1,13 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-with-screenshot",
+  "url": "https://acme-login.example/session",
+  "capturedAt": null,
+  "title": "Acme Mail - Sign in",
+  "brandMentions": ["Acme Mail"],
+  "forms": [],
+  "links": [],
+  "textExcerpt": "The capture was saved together with a screenshot.",
+  "screenshotRef": "screenshot-page"
+}

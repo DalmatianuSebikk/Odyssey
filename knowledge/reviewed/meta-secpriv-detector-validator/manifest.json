@@ -1,0 +1,84 @@
+{
+  "extensionId": "skill.meta-secpriv-detector-validator",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "facebookresearch/secpriv-skill",
+    "url": "https://github.com/facebookresearch/secpriv-skill/blob/cbda04eb140ee8c2071898b6b53b27efc64f180a/SKILL.md",
+    "revision": "cbda04eb140ee8c2071898b6b53b27efc64f180a",
+    "licence": {
+      "spdx": "MIT",
+      "noticeFile": "LICENSE",
+      "attribution": "Meta Platforms, Inc. — SecPriv detector-validator skill, MIT License; vendored unmodified."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:424a5a7a25fbddf44dfe3ec8d89a684410872ae9d9cede99c3f0d8b55f31a10c",
+      "bytes": 1016
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "sha256:da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "bytes": 1088
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "sha256:44f10030555a8069d542cd869b4f15349de174c0ddf73bfc3ede29774ad47d3b",
+      "bytes": 17917
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.meta-secpriv-detector-validator#SKILL.md",
+      "path": "SKILL.md",
+      "title": "SecPriv detector-validator methodology (Meta)",
+      "priority": 30,
+      "categories": [
+        "false-positive-reduction",
+        "finding-validation",
+        "detector-validation"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Its numeric confidence threshold is the source's methodology and is not a calibrated probability in Odyssey",
+        "Its JSON output schema differs from Odyssey's; never emit it",
+        "Partly privacy (GDPR) oriented; only security categories apply to code review"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Detector-validator methodology: 30 canonical categories (20 security CWE-mapped, 10 privacy), seven suppression rules R1–R7, a confidence threshold and a JSON schema. Fully read; defensive review methodology.",
+    "limitations": [
+      "Its numeric confidence threshold is the source's methodology and is not a calibrated probability in Odyssey",
+      "Its JSON output schema differs from Odyssey's; never emit it",
+      "Partly privacy (GDPR) oriented; only security categories apply to code review"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "source-code-review"
+    ],
+    "missionFamilies": "all",
+    "categories": [
+      "false-positive-reduction",
+      "finding-validation",
+      "detector-validation"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

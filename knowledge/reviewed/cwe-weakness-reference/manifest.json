@@ -1,0 +1,78 @@
+{
+  "extensionId": "skill.cwe-weakness-reference",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "cwe.mitre.org",
+    "url": "https://cwe.mitre.org/data/csv/1000.csv.zip",
+    "revision": "b3b8fc1bb6e2398ce4f1a7b0f5f74949f6cd568a26190d203e1103c3aafa6ff5",
+    "licence": {
+      "spdx": "LicenseRef-MITRE-CWE-Terms-Of-Use",
+      "noticeFile": "NOTICE.md",
+      "attribution": "Common Weakness Enumeration (CWE™), The MITRE Corporation; used under the MITRE CWE Terms of Use reproduced in NOTICE.md. Bounded extract of CWE List version 5.0 rendered by scripts/import-cwe-reference.ts."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:b85679dfb303a665a1918f0a16ee263d3bbb474e98b0dbb2c34e69e44bf61ea5",
+      "bytes": 1938
+    },
+    {
+      "path": "CWE_Weakness_Reference.md",
+      "sha256": "sha256:1cd5d290583d074dda4c7a85c2c955cf52cb877490ef3119d76fb1b3caa394f0",
+      "bytes": 163821
+    },
+    {
+      "path": "NOTICE.md",
+      "sha256": "sha256:2b239fd3e1b5e8f72875a512f6b52a8a0b0a5ec412d8e1e94ffdc909b7c4193c",
+      "bytes": 1820
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.cwe-weakness-reference#CWE_Weakness_Reference.md",
+      "path": "CWE_Weakness_Reference.md",
+      "title": "CWE weakness definitions cited by the reviewed knowledge (bounded extract, 42 entries)",
+      "priority": 30,
+      "categories": [
+        "weakness-definitions"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Bounded extract: 42 of 956 Research Concepts weaknesses (cited weaknesses and their direct parents); not a comprehensive catalogue",
+        "A weakness definition is reference material; it never establishes that a weakness exists in an assessed system",
+        "Observed examples carry CVE references without descriptions; notes, taxonomy mappings, attack patterns, platforms and exploitation factors are omitted",
+        "Pinned by the archive SHA-256 recorded in ATTRIBUTION.md; the source URL serves the current list"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Bounded extract of 42 CWE entries rendered deterministically from the pinned CWE List version 5.0 Research Concepts view. Reviewed for content (weakness definitions and defensive guidance only), licence reproduction and determinism.",
+    "limitations": [
+      "Installs disabled; enable explicitly",
+      "Selection is section-aware: single weakness definitions are retrieved as sections when the document exceeds the knowledge allocation"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "weakness-definitions"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

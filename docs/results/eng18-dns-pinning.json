@@ -1,0 +1,149 @@
+{
+  "bun": "1.4.4",
+  "passed": true,
+  "resolutions": 2,
+  "calls": [
+    {
+      "scheme": "http",
+      "authority": "pin.fixture.invalid:59701",
+      "path": "/"
+    },
+    {
+      "scheme": "https",
+      "authority": "pin.fixture.invalid:59702",
+      "path": "/"
+    }
+  ],
+  "audits": [
+    {
+      "allowed": true,
+      "pinnedAddress": "127.0.0.1",
+      "endpoint": "http://pin.fixture.invalid:59701/"
+    },
+    {
+      "allowed": true,
+      "pinnedAddress": "127.0.0.1",
+      "endpoint": "https://pin.fixture.invalid:59702/"
+    },
+    {
+      "allowed": true,
+      "pinnedAddress": "127.0.0.1",
+      "endpoint": "https://pin.fixture.invalid:59702/"
+    },
+    {
+      "allowed": true,
+      "pinnedAddress": "127.0.0.1",
+      "endpoint": "https://mismatch.fixture.invalid:59702/"
+    },
+    {
+      "allowed": true,
+      "pinnedAddress": "127.0.0.1",
+      "endpoint": "https://mismatch.fixture.invalid:59702/"
+    }
+  ],
+  "outcomes": [
+    {
+      "outcome": "observed",
+      "origin": "http://pin.fixture.invalid:59701",
+      "detail": null,
+      "transport": {
+        "kind": "http-client",
+        "requestCount": 1,
+        "redirectFollowed": false,
+        "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)",
+        "pinnedAddress": "127.0.0.1"
+      },
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "tls": null
+    },
+    {
+      "outcome": "dns-denied",
+      "origin": "http://pin.fixture.invalid:59701",
+      "detail": "pin.fixture.invalid resolves to a link-local address, which this scope does not allow",
+      "transport": {
+        "kind": "none",
+        "requestCount": 0,
+        "redirectFollowed": false,
+        "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)"
+      },
+      "addresses": [
+        "169.254.169.254"
+      ],
+      "tls": null
+    },
+    {
+      "outcome": "dns-denied",
+      "origin": "http://pin.fixture.invalid:59701",
+      "detail": "pin.fixture.invalid resolves to a link-local address, which this scope does not allow",
+      "transport": {
+        "kind": "none",
+        "requestCount": 0,
+        "redirectFollowed": false,
+        "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)"
+      },
+      "addresses": [
+        "127.0.0.1",
+        "::ffff:a9fe:a9fe"
+      ],
+      "tls": null
+    },
+    {
+      "outcome": "observed",
+      "origin": "https://pin.fixture.invalid:59702",
+      "detail": null,
+      "transport": {
+        "kind": "http-client",
+        "requestCount": 1,
+        "redirectFollowed": false,
+        "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)",
+        "pinnedAddress": "127.0.0.1"
+      },
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "tls": {
+        "version": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "authorized": true,
+        "authorizationError": null,
+        "subject": "pin.fixture.invalid",
+        "issuer": "Odyssey temporary fixture CA",
+        "validFrom": "Dec 22 15:09:58 2026 GMT",
+        "validTo": "Dec 23 15:09:58 2026 GMT",
+        "daysRemaining": 0,
+        "subjectAltNames": [
+          "DNS:pin.fixture.invalid"
+        ]
+      }
+    },
+    {
+      "outcome": "unavailable",
+      "origin": "https://mismatch.fixture.invalid:59702",
+      "detail": "request failed after 3 ms (ERR_TLS_CERT_ALTNAME_INVALID fetching \"https://127.0.0.1:59702/\". For more information, pass `verbose: true` in the second argument to fetch())",
+      "transport": {
+        "kind": "http-client",
+        "requestCount": 1,
+        "redirectFollowed": false,
+        "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)",
+        "pinnedAddress": "127.0.0.1"
+      },
+      "addresses": [],
+      "tls": {
+        "version": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "authorized": false,
+        "authorizationError": "Hostname/IP does not match certificate's altnames: Host: mismatch.fixture.invalid. is not in the cert's altnames: DNS:pin.fixtur",
+        "subject": "pin.fixture.invalid",
+        "issuer": "Odyssey temporary fixture CA",
+        "validFrom": "Dec 22 15:09:58 2026 GMT",
+        "validTo": "Dec 23 15:09:58 2026 GMT",
+        "daysRemaining": 0,
+        "subjectAltNames": [
+          "DNS:pin.fixture.invalid"
+        ]
+      }
+    }
+  ]
+}

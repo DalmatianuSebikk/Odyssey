@@ -1,0 +1,183 @@
+import { describe, expect, test } from "bun:test";
+import {
+  FIELD_WEB_CAPABILITIES, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, classifyAddress, fieldScopeEntries,
+  isFieldWebEvidenceItem, isFieldWebParameters, isSensitiveFieldPath, normalizeFieldWebOrigin, parseFieldWebAcquisition,
+  parseFieldWebParameters, parseFieldWebScope, resolveFieldWebTarget,
+} from "../../src/contracts/field-web.ts";
+import { hashCanonicalValue, sha256Digest } from "../../src/contracts/canonical.ts";
+
+const scope = parseFieldWebScope({ origins: ["HTTPS://Example.COM:443", "http://10.0.0.5:8080"], excludePaths: ["/logout", "/admin/"], respectRobots: true, allowPrivateAddresses: true });
+
+describe("field web scope", () => {
+  test("normalizes origins and rejects anything that is not a bare http(s) origin", () => {
+    expect(scope.origins).toEqual(["https://example.com", "http://10.0.0.5:8080"]);
+    expect(normalizeFieldWebOrigin("https://example.com/")).toBe("https://example.com");
+    for (const bad of ["ftp://example.com", "https://user:pw@example.com", "https://example.com/path", "https://example.com?x=1", "https://example.com/#f", "example.com", "https://", "file:///etc/passwd", "https://exa mple.com"]) {
+      expect(() => normalizeFieldWebOrigin(bad)).toThrow();
+    }
+  });
+
+  test("derives stable pinned scope entries", () => {
+    const entries = fieldScopeEntries(scope);
+    expect(entries.map(entry => entry.fixtureId)).toEqual(["scope-0", "scope-1"]);
+    expect(entries[0]!.contentHash).toBe(hashCanonicalValue({ serviceId: FIELD_WEB_SERVICE, origin: "https://example.com", scopeId: "scope-0" }));
+    expect(fieldScopeEntries(parseFieldWebScope({ ...scope, origins: ["https://other.example"] }))[0]!.contentHash).not.toBe(entries[0]!.contentHash);
+  });
+
+  test("validates exclusions and flags", () => {
+    expect(() => parseFieldWebScope({ ...scope, excludePaths: ["/ok", "no-slash"] })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, excludePaths: ["/dup", "/dup"] })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, excludePaths: new Array(17).fill(0).map((_, i) => `/p${i}`) })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, origins: [] })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, origins: ["https://a.example", "https://a.example"] })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, origins: ["https://a.example", "https://b.example", "https://c.example", "https://d.example", "https://e.example"] })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, respectRobots: "yes" as unknown as boolean })).toThrow();
+    expect(() => parseFieldWebScope({ ...scope, extra: true } as unknown as Record<string, unknown>)).toThrow();
+    expect(parseFieldWebScope({ ...scope, excludePaths: [] }).excludePaths).toEqual([]);
+  });
+});
+
+describe("field web parameters and targets", () => {
+  const pin = fieldScopeEntries(scope)[0]!;
+
+  test("parses read-only parameters", () => {
+    expect(parseFieldWebParameters({ ...pin, path: "/a/b?c=d", method: "GET" })).toEqual({ ...pin, path: "/a/b?c=d", method: "GET" });
+    expect(isFieldWebParameters({ ...pin, path: "/", method: "GET" })).toBe(true);
+    expect(isFieldWebParameters(pin)).toBe(false);
+    expect(isFieldWebParameters(null)).toBe(false);
+    for (const bad of [{ ...pin, path: "/", method: "POST" }, { ...pin, path: "relative", method: "GET" }, { ...pin, path: "//evil.example/x", method: "GET" },
+      { ...pin, path: "/a#frag", method: "GET" }, { ...pin, path: "/a b", method: "GET" }, { ...pin, path: "/" + "x".repeat(2048), method: "GET" }, { ...pin, path: "/", method: "GET", extra: 1 }]) {
+      expect(() => parseFieldWebParameters(bad)).toThrow();
+    }
+  });
+
+  test("resolves only pinned, in-scope targets", () => {
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/pages/1", method: "GET" }, "web.fetch")).toEqual({
+      scopeId: "scope-0", origin: "https://example.com", scheme: "https", host: "example.com", port: 443, path: "/pages/1", method: "GET", url: "https://example.com/pages/1",
+    });
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/", method: "HEAD" }, "web.fetch")?.url).toBe("https://example.com/");
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/", method: "GET" }, "web.inspect")?.url).toBe("https://example.com/");
+    const second = fieldScopeEntries(scope)[1]!;
+    expect(resolveFieldWebTarget(scope, { ...second, path: "/", method: "GET" }, "web.inspect")).toMatchObject({ origin: "http://10.0.0.5:8080", host: "10.0.0.5", port: 8080, scheme: "http" });
+    // Out of scope: wrong pin, foreign scope id, excluded path, wrong inspect shape, non-field operation.
+    expect(resolveFieldWebTarget(scope, { ...pin, contentHash: hashCanonicalValue("not-the-scope-pin"), path: "/", method: "GET" }, "web.fetch")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, fixtureId: "scope-7", path: "/", method: "GET" }, "web.fetch")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, fixtureId: "web-root", path: "/", method: "GET" }, "web.fetch")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/logout", method: "GET" }, "web.fetch")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/admin/users", method: "GET" }, "web.fetch")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/admin", method: "GET" }, "web.fetch")).not.toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/deep", method: "GET" }, "web.inspect")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/", method: "HEAD" }, "web.inspect")).toBeNull();
+    expect(resolveFieldWebTarget(scope, { ...pin, path: "/", method: "GET" }, "web.crawl" as never)).toBeNull();
+  });
+});
+
+describe("address classification", () => {
+  test("classifies literal addresses", () => {
+    expect(classifyAddress("127.0.0.1")).toBe("loopback");
+    expect(classifyAddress("::1")).toBe("loopback");
+    expect(classifyAddress("10.1.2.3")).toBe("private");
+    expect(classifyAddress("192.168.1.1")).toBe("private");
+    expect(classifyAddress("172.20.0.1")).toBe("private");
+    expect(classifyAddress("100.64.0.1")).toBe("private");
+    expect(classifyAddress("fd00::1")).toBe("private");
+    expect(classifyAddress("::ffff:10.0.0.1")).toBe("private");
+    expect(classifyAddress("169.254.169.254")).toBe("link-local");
+    expect(classifyAddress("fe80::1")).toBe("link-local");
+    expect(classifyAddress("172.16.0.1")).toBe("private");
+    expect(classifyAddress("172.32.0.1")).toBe("public");
+    expect(classifyAddress("93.184.216.34")).toBe("public");
+    expect(classifyAddress("2606:2800:220:1:248:1893:25c8:1946")).toBe("public");
+    expect(classifyAddress("0.0.0.0")).toBe("unspecified");
+    expect(classifyAddress("224.0.0.1")).toBe("multicast");
+    expect(classifyAddress("not-an-ip")).toBe("unknown");
+    expect(classifyAddress("::ffff:7f00:1")).toBe("loopback");
+    expect(classifyAddress("::ffff:a9fe:a9fe")).toBe("link-local");
+    expect(classifyAddress("0:0:0:0:0:0:0:1")).toBe("loopback");
+    expect(classifyAddress("0:0:0:0:0:0:0:0")).toBe("unspecified");
+    expect(classifyAddress("999.10.2.3")).toBe("unknown");
+    expect(classifyAddress("dead:beef:bad")).toBe("unknown");
+
+  });
+});
+
+const observed = {
+  schemaVersion: "field-web-acquisition-v1", serviceId: FIELD_WEB_SERVICE, scopeId: "scope-0", origin: "https://example.com", path: "/", method: "GET", operation: "web.fetch",
+  outcome: "observed", detail: null, status: 200, contentType: "text/html; charset=utf-8", headers: [{ name: "server", value: "nginx" }], cookies: [],
+  redirectTarget: null, redirectInScope: null, tls: null, addresses: ["93.184.216.34"], addressClass: "public", title: "Example", text: "hello", redactions: 0, sensitive: false,
+  links: [{ target: "https://example.com/about", inScope: true, excluded: false }], forms: [], scripts: [], technologies: ["nginx"],
+  checks: [{ id: "x-content-type-options", status: "fail", detail: "missing" }], bodyBytes: 5, bodyTruncated: false, originalDigest: hashCanonicalValue({ body: "hello" }),
+  originalBytes: 5, timingMs: 42, transport: { kind: "http-client", requestCount: 1, redirectFollowed: false, userAgent: FIELD_WEB_USER_AGENT },
+};
+
+describe("field web acquisition", () => {
+  test("accepts a well-formed observed acquisition unchanged", () => {
+    expect(parseFieldWebAcquisition(observed)).toEqual(observed);
+  });
+
+  test("accepts historical receipts and binds new observed pins to their recorded numeric addresses", () => {
+    expect(parseFieldWebAcquisition(observed).transport.pinnedAddress).toBeUndefined();
+    const pinned = { ...observed, transport: { ...observed.transport, pinnedAddress: "93.184.216.34" } };
+    expect(parseFieldWebAcquisition(pinned).transport.pinnedAddress).toBe("93.184.216.34");
+    expect(() => parseFieldWebAcquisition({ ...pinned, transport: { ...pinned.transport, pinnedAddress: "127.0.0.1" } })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...pinned, transport: { ...pinned.transport, pinnedAddress: "target.example" } })).toThrow();
+  });
+
+  test("rejects inconsistent or oversized records", () => {
+    expect(() => parseFieldWebAcquisition({ ...observed, extra: 1 })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, outcome: "observed", status: 99 })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, status: null })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, transport: { ...observed.transport, requestCount: 0 } })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, transport: { ...observed.transport, redirectFollowed: true } })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, headers: [{ name: "set-cookie", value: "a=1" }] })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, cookies: [{ name: "sid", domain: null, path: "/", secure: true, httpOnly: false, sameSite: "lax", value: "x" }] } as unknown as Record<string, unknown>)).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, text: "x".repeat(16001) })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, links: new Array(65).fill(0).map(() => ({ target: "https://example.com/", inScope: true, excluded: false })) })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, operation: "web.crawl" })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, operation: "web.inspect", path: "/x" })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, method: "POST" })).toThrow();
+  });
+
+  test("non-observed outcomes must carry no response content", () => {
+    const denied = { ...observed, outcome: "scope-denied", status: null, contentType: null, headers: [], cookies: [], tls: null, addresses: [], addressClass: null, title: null, text: "", links: [], forms: [],
+      scripts: [], technologies: [], checks: [], bodyBytes: 0, originalDigest: null, originalBytes: null, timingMs: null, redirectTarget: null, redirectInScope: null,
+      transport: { kind: "none", requestCount: 0, redirectFollowed: false, userAgent: FIELD_WEB_USER_AGENT } };
+    expect(parseFieldWebAcquisition(denied)).toEqual(denied);
+    expect(parseFieldWebAcquisition({ ...denied, outcome: "dns-denied", addresses: ["10.0.0.9"], addressClass: "private", detail: "address class private is outside the approved scope" })).toMatchObject({ outcome: "dns-denied", addressClass: "private" });
+    expect(() => parseFieldWebAcquisition({ ...denied, outcome: "dns-failed", addresses: ["10.0.0.9"] })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...denied, detail: "x".repeat(257) })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, detail: "explains a response" })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...denied, text: "leak" })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...denied, transport: { ...denied.transport, requestCount: 1 } })).toThrow();
+    const timeout = { ...denied, outcome: "timeout", transport: { ...denied.transport, kind: "http-client", requestCount: 1 } };
+    expect(parseFieldWebAcquisition(timeout)).toEqual(timeout);
+  });
+
+  test("recognizes field evidence items at trust boundaries", () => {
+    const rawContent = JSON.stringify(observed);
+    const item = { evidenceId: "e1", artifactKind: "response", mediaType: "application/json", sourceId: "scope-0", sourceRevision: "1", contentHash: sha256Digest(rawContent),
+      basis: "observed", synthetic: false, trustClass: "untrusted-artifact", rawContent } as unknown as Parameters<typeof isFieldWebEvidenceItem>[0];
+    expect(isFieldWebEvidenceItem(item)).toBe(true);
+    expect(isFieldWebEvidenceItem({ ...item, synthetic: true } as unknown as typeof item)).toBe(false);
+    expect(isFieldWebEvidenceItem({ ...item, mediaType: "text/html" } as unknown as typeof item)).toBe(false);
+    expect(isFieldWebEvidenceItem({ ...item, trustClass: "trusted" } as unknown as typeof item)).toBe(false);
+    expect(isFieldWebEvidenceItem({ ...item, rawContent: "{}" } as unknown as typeof item)).toBe(false);
+    expect(isFieldWebEvidenceItem({ ...item, rawContent: "not json" } as unknown as typeof item)).toBe(false);
+  });
+
+  test("keeps the derived record within the reserved size", () => {
+    expect(new TextEncoder().encode(JSON.stringify(observed)).length).toBeLessThan(FIELD_WEB_EVIDENCE_MAX_BYTES);
+    expect(FIELD_WEB_CAPABILITIES).toEqual(["web.fetch", "web.inspect"]);
+  });
+
+  test("names the paths whose successful response is treated as sensitive", () => {
+    expect(isSensitiveFieldPath("/.git/HEAD")).toBe(true);
+    expect(isSensitiveFieldPath("/.env")).toBe(true);
+    expect(isSensitiveFieldPath("/config/web.config")).toBe(true);
+    expect(isSensitiveFieldPath("/backup.sql")).toBe(true);
+    expect(isSensitiveFieldPath("/.htaccess")).toBe(true);
+    expect(isSensitiveFieldPath("/about")).toBe(false);
+    expect(isSensitiveFieldPath("/environment")).toBe(false);
+    expect(isSensitiveFieldPath("/.gitignore")).toBe(false);
+  });
+});

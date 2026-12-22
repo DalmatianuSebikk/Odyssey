@@ -1,0 +1,7 @@
+{
+  "schema": "m2-brand-reference-v1",
+  "synthetic": true,
+  "brand": "Acme Mail",
+  "legitimateHosts": ["mail.acme.example", "acme.example"],
+  "notes": null
+}

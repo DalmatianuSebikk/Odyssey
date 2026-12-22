@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "m0-inventory-v1",
+  "synthetic": true,
+  "component": {
+    "vendor": "acme",
+    "product": "gateway-parser",
+    "ecosystem": "npm",
+    "version": "1.4.2",
+    "versionSemantics": "semver-m0-v1",
+    "identityStatus": "exact",
+    "backportStatus": "verified-backport",
+    "backportId": "BP-2026-0001",
+    "notes": "Synthetic inventory for Case 2c (package carries a backport the advisory lists as verified)."
+  },
+  "capturedAt": "2026-12-01T10:00:00Z"
+}

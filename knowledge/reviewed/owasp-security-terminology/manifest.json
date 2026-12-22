@@ -1,0 +1,76 @@
+{
+  "extensionId": "skill.owasp-security-terminology",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "OWASP/CheatSheetSeries",
+    "url": "https://github.com/OWASP/CheatSheetSeries/blob/b21ad045cb12db58263b577b65c0ea9beb7d6527/cheatsheets/Security_Terminology_Cheat_Sheet.md",
+    "revision": "b21ad045cb12db58263b577b65c0ea9beb7d6527",
+    "licence": {
+      "spdx": "CC-BY-SA-4.0",
+      "noticeFile": "LICENSE.md",
+      "attribution": "OWASP Foundation — Security Terminology Cheat Sheet, licensed CC BY-SA 4.0; vendored unmodified."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:04d16fd0f2f2b12eed313d864b8e33c38b646d0b4b0d126c9f6f8bb56d8c317b",
+      "bytes": 881
+    },
+    {
+      "path": "LICENSE.md",
+      "sha256": "sha256:2b47ecdd5078e948395bc5980226933854228ff688f10d1dd059208be4956084",
+      "bytes": 18637
+    },
+    {
+      "path": "Security_Terminology_Cheat_Sheet.md",
+      "sha256": "sha256:d6964d8597adc4c374037bd4cf514024bdd606fd9e538122a3162fad5b023a09",
+      "bytes": 6712
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.owasp-security-terminology#Security_Terminology_Cheat_Sheet.md",
+      "path": "Security_Terminology_Cheat_Sheet.md",
+      "title": "Security terminology (OWASP Cheat Sheet Series)",
+      "priority": 50,
+      "categories": [
+        "security-property-definitions",
+        "terminology"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Definitions only; no review procedure"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Definitions of encoding, escaping, sanitisation, serialization, encryption, hashing, signatures, authentication, authorization and federated identity terms. Fully read.",
+    "limitations": [
+      "Definitions only; no review procedure"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "security-property-definitions",
+      "terminology"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

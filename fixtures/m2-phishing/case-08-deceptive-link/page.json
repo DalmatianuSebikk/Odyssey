@@ -1,0 +1,18 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-deceptive-link",
+  "url": "https://mail.acme.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail",
+  "brandMentions": ["Acme Mail"],
+  "forms": [],
+  "links": [
+    {
+      "href": "https://acme-secure.example-verify.example/login",
+      "text": "Verify your account password"
+    }
+  ],
+  "textExcerpt": "We could not sign you in.",
+  "screenshotRef": null
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "m2-review-contract-v1",
+  "synthetic": true,
+  "contractId": "rc-js",
+  "language": "javascript",
+  "target": {
+    "file": "app.js",
+    "function": "handleUpload",
+    "input": "userInput"
+  },
+  "sinks": [
+    "os.system("
+  ],
+  "guards": [
+    "validate_filename("
+  ],
+  "requiredContext": [],
+  "notes": null
+}

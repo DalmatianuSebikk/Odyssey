@@ -1,0 +1,157 @@
+import { expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runCli } from "../../src/cli/main.ts";
+import type { HalTransport } from "../../src/hal/provider/transport.ts";
+
+/** Answers the loopback Ollama inventory with the given installed model names. */
+function inventoryTransport(models: readonly string[], calls: string[] = []): HalTransport {
+  return async request => {
+    calls.push(request.url);
+    return { ok: true, latencyMs: 1, response: { status: 200, headers: {}, body: null,
+      textBody: JSON.stringify({ models: models.map(name => ({ name, digest: "a".repeat(64), size: 1024 })) }) } };
+  };
+}
+
+const FIELD = ["--field-web", "https://target.example,http://second.example", "--objective", "Survey two owned origins",
+  "--authorization", "Written authorization REF-1", "--local-model", "test-model"];
+
+async function run(args: readonly string[], transport?: HalTransport) {
+  let out = "";
+  let err = "";
+  const result = await runCli([...args], { stdout: text => { out += text; }, stderr: text => { err += text; } }, transport ? { transport } : undefined);
+  return { exitCode: result.exitCode, out, err };
+}
+
+function workspace(name: string) {
+  const dir = mkdtempSync(join(tmpdir(), "odyssey-eng-field-" + name + "-"));
+  return { dir, db: join(dir, name + ".sqlite") };
+}
+
+test("field web creation requires an explicit live confirmation and a complete scope before anything is created", async () => {
+  const { db } = workspace("validation");
+  const create = (extra: readonly string[]) => ["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", ...FIELD, ...extra];
+
+  // No confirmation names the live target.
+  let result = await run(create([]));
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("--confirm-live");
+  expect(existsSync(db)).toBe(false);
+
+  result = await run(create(["--confirm-lab", "--confirm-live"]));
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("Choose --confirm-live");
+
+  result = await run(create(["--confirm-live", "--web-lab"]));
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("Laboratory options do not apply");
+
+  result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
+    "--field-web", "https://target.example", "--objective", "Survey", "--local-model", "test-model"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("requires --field-web origins, --objective, --authorization and --local-model");
+
+  result = await run(create(["--confirm-live", "--max-actions", "0"]));
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("--max-actions must be a whole number from 1 to 150");
+
+  // A laboratory confirmation does not cover a live target, and live options do not apply to a laboratory.
+  result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-lab", "--confirm-live"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("Field web options require --field-web");
+
+  result = await run(["engagement", "demo", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("A field web assessment has no demo");
+
+  result = await run(["engagement", "advance", "--db", db, "--mission", "fm", "--engagement", "field", "--field-web", "https://target.example"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("--field-web is set during creation");
+  expect(existsSync(db)).toBe(false);
+});
+
+test("the local model is verified before a field engagement is created", async () => {
+  const { db } = workspace("model");
+  const create = (transport?: HalTransport) => run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD], transport);
+
+  let result = await create(inventoryTransport(["other-model"]));
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain('Model "test-model" is not installed in the local Ollama server');
+  expect(existsSync(db)).toBe(false);
+
+  result = await create(async () => { throw new Error("connection refused"); });
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("local Ollama server is unavailable");
+  expect(existsSync(db)).toBe(false);
+});
+
+test("a confirmed field engagement is created with its scope and reported through the normal commands", async () => {
+  const { dir, db } = workspace("create");
+  try {
+    const calls: string[] = [];
+    let result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
+      "--exclude-path", "/private", "--max-actions", "20", ...FIELD], inventoryTransport(["test-model", "second"], calls));
+    expect(result.exitCode).toBe(0);
+    expect(calls).toEqual(["http://127.0.0.1:11434/api/tags"]);
+    const created = JSON.parse(result.out);
+    expect(created.engagement.engagementId).toBe("field");
+    expect(created.engagement.profile).toBe("field-web");
+    expect(created.engagement.operatorIdentity).toBe("op");
+    expect(created.engagement.authorization.reference).toBe("Written authorization REF-1");
+    expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: ["/private"], respectRobots: true, allowPrivateAddresses: false });
+    expect(created.engagement.fixtures.map((pin: { fixtureId: string }) => pin.fixtureId)).toEqual(["scope-0", "scope-1"]);
+    expect(created.engagement.limits).toEqual({ actions: 20, bytes: 20 * 131072, steps: 60, wallMs: 3600000 });
+    expect(created.engagement.automation).toBe("phase");
+    expect(created.plan.planId).toBe("field-plan");
+    expect(created.plan.phases.map((phase: { phaseId: string }) => phase.phaseId)).toEqual(["survey"]);
+    expect(created.runs.map((run: { state: string }) => run.state)).toEqual(["running"]);
+    expect(created.fieldReport.schemaVersion).toBe("field-web-report-v1");
+    expect(created.fieldReport.scope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: ["/private"], respectRobots: true });
+    expect(created.fieldReport.findings).toEqual([]);
+    expect(created.fieldReportPreview).toContain("# Field web assessment report");
+    expect(created.coverage.limitations.join(" ")).toContain("never confirmed");
+    expect(created.webReport).toBeNull();
+    // Original responses are stored per mission only once a request has been made.
+    expect(existsSync(join(dir, "field-evidence"))).toBe(false);
+
+    result = await run(["engagement", "status", "--db", db, "--mission", "fm", "--engagement", "field"]);
+    expect(result.exitCode).toBe(0);
+    const status = JSON.parse(result.out);
+    expect(status.engagement.digest).toBe(created.engagement.digest);
+    expect(status.concerns).toEqual([]);
+
+    result = await run(["engagement", "report", "--db", db, "--mission", "fm", "--engagement", "field"]);
+    expect(result.exitCode).toBe(0);
+    const report = JSON.parse(result.out);
+    expect(report.report.digest).toBe(status.fieldReport.digest);
+    expect(report.preview).toContain("## Findings");
+    expect(report.reviewed).toBeNull();
+
+    result = await run(["engagement", "report", "--db", db, "--mission", "fm", "--engagement", "field", "--report-digest", status.fieldReport.digest]);
+    expect(result.exitCode).toBe(0);
+    result = await run(["engagement", "report", "--db", db, "--mission", "fm", "--engagement", "field", "--report-digest",
+      status.fieldReport.digest.slice(0, -4) + "0000"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("Exact field web report digest is unavailable");
+
+    // A mission holds one engagement of a kind.
+    result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD], inventoryTransport(["test-model"]));
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("fresh mission ID");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("scope flags are explicit: robots policy can be ignored and private addresses allowed only on request", async () => {
+  const { dir, db } = workspace("flags");
+  try {
+    const result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", "--ignore-robots",
+      "--allow-private-addresses", "--automation", "action", ...FIELD], inventoryTransport(["test-model"]));
+    expect(result.exitCode).toBe(0);
+    const created = JSON.parse(result.out);
+    expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: [], respectRobots: false, allowPrivateAddresses: true });
+    expect(created.engagement.automation).toBe("action");
+    // With per-action automation the phase is not pre-approved.
+    expect(created.approvals.map((approval: { kind: string }) => approval.kind)).toEqual(["plan"]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

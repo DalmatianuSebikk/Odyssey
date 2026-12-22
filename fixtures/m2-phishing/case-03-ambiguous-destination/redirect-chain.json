@@ -1,0 +1,11 @@
+{
+  "schema": "m2-redirect-chain-v1",
+  "synthetic": true,
+  "chainId": "chain-acme-sso",
+  "pageId": "page-acme-sso",
+  "steps": [
+    { "step": 1, "url": "https://mail.acme.example/login", "statusCode": 200 },
+    { "step": 2, "url": "https://sso.acme-idp.example/start", "statusCode": 302 }
+  ],
+  "finalDestinationKnown": false
+}

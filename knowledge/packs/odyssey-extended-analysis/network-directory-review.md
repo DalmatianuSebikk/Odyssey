@@ -1,0 +1,3 @@
+# Network and directory-service evidence review
+
+Review approved topology, service, directory and identity-graph exports. Pin collection time and scope; distinguish a route or graph edge from observed reachability, authenticated access and effective privilege. Check direction, protocol, segmentation, principals, conditional permissions and alternative paths; missing edge attributes keep a claim unresolved. Correlate duplicate scanner records without treating them as independent sources. Report supporting records and missing verification. Packet collection, live discovery, directory queries or authenticated testing need a separately qualified profile.

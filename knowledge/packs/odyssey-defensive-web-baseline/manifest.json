@@ -1,0 +1,124 @@
+{
+  "extensionId": "knowledge-pack.odyssey-defensive-web-baseline",
+  "type": "knowledge-pack",
+  "version": "1.1.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party defensive web baseline, authored in this repository. The project has not declared a licence, so the SPDX field is NOASSERTION; native content is exempt from the import licence check."
+    }
+  },
+  "files": [
+    {
+      "path": "scanner-alert-triage.md",
+      "sha256": "sha256:9eef7f146e88e777d35f876cf01875495b18974ab64e20be94fdf2aaedacdf45",
+      "bytes": 650
+    },
+    {
+      "path": "web-hardening-baseline.md",
+      "sha256": "sha256:0ef64d067e67c5e5ed481b50a3142b7c3a5ca72ca973e784793294e7b778f098",
+      "bytes": 654
+    },
+    {
+      "path": "web-threat-model-checklist.md",
+      "sha256": "sha256:2d2c40a4c2b164e216d440e833cc0f82d1514ad14185836fbd0f29a56e1ab9c5",
+      "bytes": 568
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-defensive-web-baseline#web-hardening-baseline.md",
+      "path": "web-hardening-baseline.md",
+      "title": "Web hardening baseline (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-web-hardening"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-defensive-web-baseline#scanner-alert-triage.md",
+      "path": "scanner-alert-triage.md",
+      "title": "Scanner alert triage (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-scanner-alert-triage"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-defensive-web-baseline#web-threat-model-checklist.md",
+      "path": "web-threat-model-checklist.md",
+      "title": "Web threat model checklist (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-web-threat-model"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-22",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Revised first-party reference methods to match field observation behavior, applicability and evidence limits. Topic routing and opt-in remain independent of authorization.",
+    "limitations": [
+      "Project licence not declared (NOASSERTION)",
+      "Odyssey-authored heuristic reference; not derived from an external authority",
+      "Single-session authoring and scope review; no second reviewer"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "field-web",
+      "web-engagement"
+    ],
+    "missionFamilies": [
+      "penetration-testing",
+      "red-teaming",
+      "blue-teaming",
+      "purple-teaming"
+    ],
+    "categories": [
+      "method-web-hardening",
+      "method-scanner-alert-triage",
+      "method-web-threat-model"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

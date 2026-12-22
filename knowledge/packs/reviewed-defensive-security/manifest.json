@@ -1,0 +1,96 @@
+{
+  "extensionId": "knowledge-pack.reviewed-defensive-security",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [
+    {
+      "extensionId": "skill.trailofbits-fp-check",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.trailofbits-vulnerability-triage-brocards",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.redhat-secure-by-design",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.redhat-authorization",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.redhat-request-validation",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.redhat-vulnerability-management",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.meta-secpriv-detector-validator",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.getsentry-security-review",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.owasp-security-terminology",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.owasp-secure-code-review",
+      "version": "1.0.0"
+    },
+    {
+      "extensionId": "skill.cwe-weakness-reference",
+      "version": "1.0.0"
+    }
+  ],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "CC-BY-SA-4.0 AND Apache-2.0 AND MIT",
+      "noticeFile": null,
+      "attribution": "Bundle of individually vendored, unmodified third-party reference files; each dependency carries its own licence text and attribution."
+    }
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "sha256:5d388c6ead915aead1edd1a5cedb43c21e85969f554c9ecd4712dae9934ea1be",
+      "bytes": 475
+    }
+  ],
+  "references": [],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Dependency-only pack that installs the eleven reviewed defensive reference skills at their pinned versions. Each dependency was reviewed in full; see the dependency manifests and ATTRIBUTION.md files.",
+    "limitations": [
+      "Installs disabled; enable explicitly",
+      "Contains no content of its own"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "review-methodology"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

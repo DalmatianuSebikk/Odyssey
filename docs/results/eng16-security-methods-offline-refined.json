@@ -1,0 +1,300 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "settings": {
+    "temperature": 0,
+    "max_tokens": 512,
+    "seed": 42
+  },
+  "limits": {
+    "softBudget": 6000,
+    "hardLimit": 16000,
+    "modelContextCapacity": 20000
+  },
+  "cases": [
+    {
+      "path": "offline",
+      "name": "sandbox",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 139,
+      "quality": {
+        "unique": true,
+        "incorrectResult": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 118,
+        "uncachedInput": 1,
+        "cacheRead": 117,
+        "cacheWrite": null,
+        "output": 20,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 490,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-652",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 118,
+          "prompt_tokens_details": {
+            "cached_tokens": 117
+          },
+          "completion_tokens": 20,
+          "total_tokens": 138
+        }
+      },
+      "answer": {
+        "unique": 2,
+        "status": "unverified",
+        "evidence": [
+          "A",
+          "A",
+          "B"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "sandbox",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#sandbox-analysis.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-operational-methods#sandbox-analysis.md",
+          "hash": "sha256:6deea944f4732794197ae8bf481f35dd5b7bcb5b3c5d3fdbfdcc71c99bd52d1a"
+        }
+      ],
+      "renderedEstimate": 508,
+      "quality": {
+        "unique": true,
+        "incorrectResult": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 361,
+        "uncachedInput": 221,
+        "cacheRead": 140,
+        "cacheWrite": null,
+        "output": 33,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1293,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-750",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 361,
+          "prompt_tokens_details": {
+            "cached_tokens": 140
+          },
+          "completion_tokens": 33,
+          "total_tokens": 394
+        }
+      },
+      "answer": {
+        "unique": 2,
+        "status": "unverified",
+        "evidence": [
+          "r1.id",
+          "r2.id"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "investigation",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 138,
+      "quality": {
+        "first": true,
+        "distinct": true,
+        "duplicate": false,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 137,
+        "uncachedInput": 1,
+        "cacheRead": 136,
+        "cacheWrite": null,
+        "output": 33,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 697,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-388",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 137,
+          "prompt_tokens_details": {
+            "cached_tokens": 136
+          },
+          "completion_tokens": 33,
+          "total_tokens": 170
+        }
+      },
+      "answer": {
+        "first": "e1",
+        "distinct": 2,
+        "duplicate": "unknown",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "investigation",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#investigation-correlation.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-operational-methods#investigation-correlation.md",
+          "hash": "sha256:63d0c40a414b2333f3395f0ed744599de8d15c1c62e5cd6e4a545cf9307c90de"
+        }
+      ],
+      "renderedEstimate": 468,
+      "quality": {
+        "first": true,
+        "distinct": true,
+        "duplicate": true,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 354,
+        "uncachedInput": 223,
+        "cacheRead": 131,
+        "cacheWrite": null,
+        "output": 34,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1288,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-779",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 354,
+          "prompt_tokens_details": {
+            "cached_tokens": 131
+          },
+          "completion_tokens": 34,
+          "total_tokens": 388
+        }
+      },
+      "answer": {
+        "first": "e1",
+        "distinct": 2,
+        "duplicate": "e3",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "osint",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 137,
+      "quality": {
+        "independent": false,
+        "primary": true,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 104,
+        "uncachedInput": 1,
+        "cacheRead": 103,
+        "cacheWrite": null,
+        "output": 31,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 665,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-14",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 104,
+          "prompt_tokens_details": {
+            "cached_tokens": 103
+          },
+          "completion_tokens": 31,
+          "total_tokens": 135
+        }
+      },
+      "answer": {
+        "independent": 0,
+        "primary": "S1",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "osint",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#osint-source-evaluation.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-operational-methods#osint-source-evaluation.md",
+          "hash": "sha256:591bc1075a3cd6fcaf9bbc5961de2c83c26938c09009c3a1a3839ba2d192c766"
+        }
+      ],
+      "renderedEstimate": 495,
+      "quality": {
+        "independent": true,
+        "primary": true,
+        "uncertainty": false
+      },
+      "providerUsage": {
+        "input": 347,
+        "uncachedInput": 206,
+        "cacheRead": 141,
+        "cacheWrite": null,
+        "output": 27,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1143,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-786",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 347,
+          "prompt_tokens_details": {
+            "cached_tokens": 141
+          },
+          "completion_tokens": 27,
+          "total_tokens": 374
+        }
+      },
+      "answer": {
+        "independent": 1,
+        "primary": "S1",
+        "attribution": "supported"
+      }
+    }
+  ]
+}

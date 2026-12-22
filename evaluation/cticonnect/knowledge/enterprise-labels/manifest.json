@@ -1,0 +1,74 @@
+{
+  "extensionId": "knowledge-pack.ata-titles",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "mitre-attack/attack-stix-data",
+    "url": "https://github.com/mitre-attack/attack-stix-data",
+    "revision": "a8db2f52eb933c9c99060c123e088b3326d3a607",
+    "licence": {
+      "spdx": "LicenseRef-MITRE-ATTACK",
+      "noticeFile": "NOTICE.txt",
+      "attribution": "Enterprise ATT&CK® by The MITRE Corporation. Names and identifiers only. Copyright and license in NOTICE.txt."
+    }
+  },
+  "files": [
+    {
+      "path": "NOTICE.txt",
+      "bytes": 1354,
+      "sha256": "sha256:738144f7fb054722a4ef9d3367c51710341dc12fc574c6ac3a41daaaecd8bf5e"
+    },
+    {
+      "path": "titles.tsv",
+      "bytes": 21115,
+      "sha256": "sha256:4f45967706fbd65bc2fb54482c7816f742b9fc510c45c33082d0e608666058fe"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.ata-titles#titles.tsv",
+      "path": "titles.tsv",
+      "title": "Enterprise label directory",
+      "priority": 10,
+      "categories": [
+        "report-classification"
+      ],
+      "technologies": [],
+      "domains": [
+        "cticonnect-ata"
+      ],
+      "limitations": [
+        "Names are candidate labels only. Evidence must come from the supplied report."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "Codex automated content review",
+    "reviewedAt": "2026-12-16",
+    "summary": "Verified 706 active rows of public taxonomy identifiers and display names. No procedures, report excerpts, answers or executable content. Evaluation only.",
+    "limitations": [
+      "English labels only. Lexical retrieval can omit relevant categories."
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "cticonnect-ata"
+    ],
+    "missionFamilies": "all",
+    "categories": [
+      "report-classification"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

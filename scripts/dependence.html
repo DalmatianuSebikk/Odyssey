@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odyssey · Odyssey · How much do reports help?</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142f3b;background:#f3f5f2;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1020px;margin:auto;padding:36px 5%}header{border-top:5px solid #163842;padding-top:20px}
+h1{font-size:clamp(32px,5vw,47px);letter-spacing:-.046em;line-height:1.04;margin:16px 0}
+h2{font-size:22px;letter-spacing:-.025em;margin:24px 0 8px}h3{font-size:16px;margin:0 0 8px}
+p{max-width:85ch;margin:8px 0}.note,footer,small{font-size:14px;color:#425962}
+.kicker{letter-spacing:1.8px;font-size:12px;font-weight:720}nav,.controls{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 15px}
+button,select{background:white;border:1px solid #849391;color:#163842;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{background:#153946;color:white;border-color:#153946}
+article{background:white;border:1px solid #d5deda;border-radius:13px;padding:18px 20px;margin-top:12px;break-inside:avoid}
+.bar{display:grid;grid-template-columns:75px 1fr 68px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.track{height:13px;border-radius:3px;background:#edf1ef}.bar b{text-align:right}
+i.fill{display:block;border-radius:3px;height:100%}.teal{background:#087565}.blue{background:#4b6c92}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px}td,th{text-align:right;padding:10px 7px;border-bottom:1px solid #d7dfdc}
+th{color:#405760}th:first-child,td:first-child{text-align:left}tbody tr:hover{background:#e8eeed}
+a{color:#04604f}footer{border-top:1px solid #c5d0ce;margin-top:30px;padding:14px 0}
+.range{position:relative;margin:18px 0 4px;height:22px;background:#edf1f0}
+.range:before{content:"";position:absolute;left:50%;border-left:2px dashed #5e7779;height:100%}
+.segment,.marker{position:absolute;background:#22588b;top:8px;height:6px;border-radius:4px}
+.marker{background:#133740;border-radius:50%;width:14px;height:14px;top:4px;transform:translateX(-50%)}
+.axis,.compare{display:flex;justify-content:space-between;font-size:13px;gap:8px}.compare{font-size:16px;flex-wrap:wrap}
+.mini{display:inline-block;width:clamp(30px,8vw,95px);margin-right:7px;vertical-align:middle;height:9px;background:#e1e7e5}
+.value{display:inline-block;min-width:60px}.better{color:#046552}.worse{color:#9e371f}.numeric{font-size:20px}
+@media(max-width:680px){main{padding:18px 4%}.grid{grid-template-columns:1fr}article{padding:13px}
+button{padding:9px;font-size:14px}.mini{display:none}.value{min-width:0}td,th{padding:8px 5px}table{font-size:13px}}
+@media print{body{background:white;font-size:13px;-webkit-print-color-adjust:exact}main{padding:0}main section[hidden]{display:block!important}nav,.controls{display:none}section{break-before:page}#performance{break-before:auto}tr{break-inside:avoid}}
+strong.big{font-size:clamp(34px,6vw,48px);letter-spacing:-.04em;display:block}
+.bar .track{overflow:hidden}.track{background:linear-gradient(to right,#e6eeed 49.8%, #a4b7b7 50%, #e6eeed 50.2%)}
+.stack{display:flex;height:20px;margin-top:8px;overflow:hidden;border-radius:4px}
+.key{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;margin:12px 0}
+.key i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:2px}
+.exact{background:#087565}.missing{background:#4b6c92}.extra{background:#ca762c}.mixed{background:#883d63}.invalid{background:#5b6264}
+small{overflow-wrap:anywhere}label{display:grid;gap:4px;font-size:14px}
+main{max-width:1140px}.gained{background:#087565}.lost{background:#b84930}.both{background:#4b6c92}.neither{background:#a6adb0}
+.shape{display:grid;grid-template-columns:150px 1fr 85px;gap:12px;align-items:center;font-size:14px}
+.shape b{text-align:right}.shape .stack{margin:0}.shape+.shape{margin-top:9px}
+strong.big{font-size:clamp(28px,5vw,41px);letter-spacing:-.05em}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi div{background:#edf3f1;padding:13px;border-radius:8px}.kpi b{display:block;font-size:23px}
+h2{margin-top:28px}.ledger td:nth-child(3){font-weight:620}.subtle{font-weight:400;color:#536773}
+@media(max-width:680px){.kpi{grid-template-columns:1fr 1fr}.shape{grid-template-columns:1fr 76px;gap:2px}.shape .stack{grid-row:2;grid-column:1/3}}
+</style></head>
+<body><main><header><div class="kicker">ODYSSEY &nbsp; / &nbsp; M3.2B-16 &nbsp; / &nbsp; 16 DEC 2026</div>
+<h1>How much do reports help?</h1>
+<p>CyberSOCEval · 65 matched questions · 8 CrowdStrike reports · 130 archived local requests · Common validation</p>
+<p class="note">HAL with modified Qwen 27B · constrained JSON · no SAL, GLM or additional knowledge. The control removes only the report text.</p>
+</header>
+<nav aria-label="Results views"><button aria-pressed="true" aria-controls="performance">Performance</button><button aria-pressed="false" aria-controls="distribution">Distribution</button><button aria-pressed="false" aria-controls="confidence">Statistical confidence</button></nav>
+<section id="performance"></section>
+<section id="distribution" hidden>
+<h2>How answers changed</h2><article id="breakdown"></article>
+<h2>Inspect the 65 pairs</h2>
+<div class="controls">
+<label>Report<select id="report"><option value="">All reports</option></select></label>
+<label>Question<select id="kind"><option value="">All questions</option><option value="one">Single answer</option><option value="many">Multiple answers</option><option value="stated">Explicit count</option><option value="other">Other wording</option></select></label>
+<label>Outcome<select id="result"><option value="">All outcomes</option><option value="gained">Gained exact</option><option value="lost">Lost exact</option><option value="both">Both exact</option><option value="neither">Neither exact</option><option value="fail">Full-report misses</option><option value="change">Different answers</option><option value="worse">Lower Jaccard</option><option value="flags">Review flags</option></select></label>
+</div>
+<article class="ledger" id="ledger" aria-live="polite"></article>
+<p class="note">Each row runs from the question-only answer to the full-report answer. “Key size” is the number of correct options. Flags use visible wording and the model’s choices. The separate CSV contains per-choice error counts.</p>
+</section>
+<section id="confidence" hidden></section>
+<footer>Odyssey reading diagnostic · public, purposefully selected text questions · Meta grading functions. The question-only condition is an experimental control. These scores apply to the local setup. Source PDFs, question text and answer keys are excluded from this file.<p><small id="digest"></small></p></footer>
+</main><script>
+"use strict";
+const data=__RESULTS__,rows=data.rows,s=data.summary,c=s.control,f=s.full;
+const get=id=>document.getElementById(id);
+const sum=(rs,fn)=>rs.reduce((acc,r)=>acc+Number(fn(r)),0);
+const pct=x=>x==null?"—":(x*100).toFixed(2)+"%";
+const pp=x=>(x>0?"+":"")+(x*100).toFixed(2)+" pp";
+const sec=n=>n.toFixed(2)+" s";
+const dur=n=>Math.floor(n/60)+"m "+(n%60).toFixed(1)+"s";
+const med=ns=>{ns.sort((a,b)=>a-b);return (ns[(ns.length-1)>>1]+ns[ns.length>>1])/2};
+const esc=v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+const table=(cols,body)=>'<div class="scroll"><table><thead><tr>'+cols.map(v=>'<th scope="col">'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+
+ body.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+const arms=["control","full"],name={control:"Without report",full:"With report"};
+const chart=(label,x,cls)=>'<div class="bar"><span>'+label+'</span><div class="track"><i class="fill '+cls+'" style="width:'+100*x+'%"></i></div><b>'+pct(x)+'</b></div>';
+function card(title,key,explain){
+ return '<article><div class="kicker">'+title+'</div><strong class="big">'+pp(f[key]-c[key])+'</strong>'+
+ chart("Without",c[key],"blue")+chart("With",f[key],"teal")+'<p class="note">'+explain+'</p></article>';
+}
+const counts={both:"Both exact",gained:"Gained",lost:"Lost",neither:"Neither exact"};
+const n=(r,k)=>r.outcomes[k]||0;
+const columns=["Group","Pairs","Exact without","Exact with","Difference","Jaccard change"];
+function group(label,rs){
+ const avg=(arm,k)=>sum(rs,r=>r[arm][k])/rs.length;
+ return [label,rs.length,pct(avg("control","exact")),pct(avg("full","exact")),pp(avg("full","exact")-avg("control","exact")),pp(avg("full","jaccard")-avg("control","jaccard"))];
+}
+const scoreTable=table(["Input","Parsed","Exact","Mean Jaccard","Precision*","Recall*","Valid"],arms.map(a=>{
+ const m=data.native[a].stat_per_model,b=s[a],parsed=s.n-m.response_parsing_error_count;
+ return [name[a],parsed,m.correct_mc_count+"/"+parsed,pct(parsed?m.avg_score:null),pct(b.precision),pct(b.recall),b.valid];
+}));
+const flags=r=>r.flags.join(" + ")||"—";
+get("performance").innerHTML='<h2>Effect of adding the report</h2><div class="grid">'+
+ card("EXACT MATCH","exact","Every correct option selected and no incorrect options.")+
+ card("MEAN JACCARD","jaccard","Overlap divided by the union of the two sets, averaged over questions.")+
+ '</div><p class="note">Both scales run from 0% to 100%. Change is measured in percentage points (pp) across all 65 pairs. Invalid answers count as zero.</p>'+
+ '<article><div class="kpi">'+Object.entries(counts).map(([k,v])=>'<div><b>'+n(s,k)+'</b>'+v+'</div>').join("")+'</div>'+
+ '<p>'+s.same+' pairs had identical nonempty selections, including rejected replies. The full-report run reproduced '+s.repeated+' of 65 earlier answer sets.</p></article>'+
+ '<article><h3>Official Meta scores and choice diagnostics</h3>'+scoreTable+
+ '<p class="note">Parsed, exact and mean Jaccard here use the original Meta scorer. *Pooled precision and recall apply the common validation rule, treating rejected answers as empty selections.</p></article>'+
+ '<article><h3>Speed and input size</h3>'+table(["Input","Median","First on report","Later on report","Total","Input tokens","Output tokens"],arms.map(k=>
+ [name[k],sec(s[k].median),...([true,false].map(first=>sec(med(rows.filter(r=>r[k].first===first).map(r=>r[k].seconds))))),dur(s[k].seconds),s[k].input.toLocaleString("en-US"),s[k].output.toLocaleString("en-US")]))+
+ '<p class="note">'+dur(data.seconds)+' elapsed. Full-report requests include initial model loading. Reuse of common prefixes affects timing. Input counts include possible cache hits.</p></article>'+
+ '<article><h3>What needs review?</h3>'+table(["Input","Only extra","Only missing","Both errors","Flagged","Flagged exact"],arms.map(k=>
+ [name[k],s[k].extraOnly,s[k].missingOnly,s[k].mixed,s[k].flagged,s[k].flaggedCorrect]))+
+ '<p>'+f.flagged+' full-report replies triggered a review flag. '+(s.n-Math.round(f.exact*s.n)-f.flagged+f.flaggedCorrect)+' full-report misses passed those checks.</p>'+
+ '<p class="note">Flags identify invalid choices, a mismatch with an explicit number in the question, or selecting every option. Invalid selections earn zero in the all-question scores. Selecting all options alone is only a review flag. See Distribution to inspect each pair.</p></article>';
+const reports=Object.entries(data.reports);
+const key=Object.entries(counts);
+function shape(g,d){
+ return '<div class="shape"><span>'+esc(g)+' · '+d.n+'</span><div class="stack">'+key.map(([k,label])=>
+ '<span title="'+label+' · '+n(d,k)+'" class="'+k+'" style="width:'+100*n(d,k)/d.n+'%"></span>').join("")+
+ '</div><b>'+pp(d.full.exact-d.control.exact)+'</b></div>';
+}
+get("breakdown").innerHTML='<h3>Exact outcomes by report</h3><div class="key">'+key.map(([k,v])=>'<span><i class="'+k+'"></i>'+v+' · '+n(s,k)+'</span>').join("")+'</div>'+
+ reports.map(([g,d])=>shape(g,d)).join("")+
+ '<p class="note">Each bar covers one report. The label gives its question count. The number on the right is the change in exact match.</p>'+
+ table(["Report","Without","With","Gained","Lost","Jaccard change"],reports.map(([g,d])=>[g,pct(d.control.exact),pct(d.full.exact),n(d,"gained"),n(d,"lost"),pp(d.full.jaccard-d.control.jaccard)]))+
+ '<h2>Question types</h2>'+table(columns,[group("Single answer",rows.filter(r=>r.expected===1)),group("Multiple answers",rows.filter(r=>r.expected>1)),
+ group("Explicit count",rows.filter(r=>r.requested)),group("Other wording",rows.filter(r=>!r.requested))])+
+ '<p class="note">The first two groups use the answer key size. The next two use question wording. The explicit count check recognizes pick, select or choose followed by a digit.</p>';
+for(const [g] of reports)get("report").add(new Option(g,g));
+function refresh(){
+ const report=get("report").value,result=get("result").value,kind=get("kind").value;
+ const subset=rows.filter(r=>(!report||report===r.report)&&(!result||r.outcome===result||(
+ {fail:!r.full.exact,change:!!(r.control.letters && r.full.letters) && !r.same,worse:r.change<0,flags:r.full.flags.length||r.control.flags.length})[result])&&
+ (!kind||({one:r.expected===1,many:r.expected>1,stated:!!r.requested,other:!r.requested})[kind]));
+ get("ledger").innerHTML='<h3>'+subset.length+' matched questions</h3>'+
+ table(["ID","Report","Outcome","Without","With","Key size","Jaccard change","Flags without","Flags with"],subset.map(r=>[
+ r.id,r.report,counts[r.outcome],r.control.letters||"—",r.full.letters||"—",r.expected,pp(r.change),flags(r.control),flags(r.full)]));
+}
+for(const id of ["report","kind","result"])get(id).onchange=refresh;
+refresh();
+const labels={exact:"Exact match",jaccard:"Mean Jaccard"};
+function band([key,b]){
+ return '<article><h3>'+labels[key]+' · '+pp(b.delta)+'</h3><p>95% interval from '+pp(b.low)+' to '+pp(b.high)+'</p>'+
+ '<div class="range"><span class="segment" style="left:'+(50+50*b.low)+'%;width:'+50*(b.high-b.low)+'%"></span><span class="marker" style="left:'+(50+50*b.delta)+'%"></span></div>'+
+ '<div class="axis"><span>−100 pp</span><span>0</span><span>+100 pp</span></div><p class="note">Two-sided report sign-flip p = '+b.signFlip.toFixed(4)+'</p></article>';
+}
+const ci=data.intervals;
+get("confidence").innerHTML='<h2>How sensitive is the gain to report selection?</h2>'+
+ '<p>The dot shows the observed difference. The line covers the middle 95% of paired report resamples. Zero means equal performance.</p>'+
+ '<div class="grid">'+Object.entries(ci).map(band).join("")+'</div>'+
+ '<article><h3>Remove one report at a time</h3>'+table(["Omitted report","Pairs left","Exact change","Jaccard change"],reports.map(([g,d])=>[g,s.n-d.n,pp(ci.exact.omit[g]),pp(ci.jaccard.omit[g])]))+
+ '<h2>Run order</h2>'+table(columns,arms.map(a=>group(name[a]+" first",rows.filter(r=>r.firstArm===a))))+
+ '<p class="note">Order was assigned by report. These groups differ in difficulty and cannot isolate a timing or order effect.</p></article>'+
+ '<p class="note">100,000 draws · seed 3216. Each draw samples eight whole reports with replacement and recomputes question-weighted differences. The sign-flip check tests all 256 ways of swapping the conditions within report groups under an exchangeability assumption. Both checks are exploratory. Eight selected reports give limited evidence about unseen material.</p>';
+get("digest").textContent="Paired audit SHA-256 · "+data.sha256;
+const buttons=Array.from(document.querySelectorAll("nav button"));
+for(const b of buttons)b.onclick=()=>{for(const t of buttons){
+ get(t.getAttribute("aria-controls")).hidden=t!==b;
+ t.setAttribute("aria-pressed",String(t===b));
+}};
+</script></body></html>

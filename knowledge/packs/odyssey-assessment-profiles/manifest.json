@@ -1,0 +1,103 @@
+{
+  "extensionId": "knowledge-pack.odyssey-assessment-profiles",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [
+    "account.read",
+    "control.inspect"
+  ],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party assessment methodology."
+    }
+  },
+  "files": [
+    {
+      "path": "account-context.md",
+      "sha256": "sha256:c62ad6d35bfd8c44ecd01b63464748e5338ea68194cae32fc05d50c487821da7",
+      "bytes": 1305
+    },
+    {
+      "path": "control-evidence.md",
+      "sha256": "sha256:3382177f9b049530c52bd6b586196144a61489d17b9ed0fc1071e2e101b21409",
+      "bytes": 1180
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-assessment-profiles#account-context.md",
+      "path": "account-context.md",
+      "title": "Owned account-context metadata review",
+      "priority": 12,
+      "domains": [
+        "web-engagement"
+      ],
+      "categories": [
+        "assessment-method",
+        "account-context-assessment"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Synthetic account-control metadata only.",
+        "Explicit current action and evidence scope required."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-assessment-profiles#control-evidence.md",
+      "path": "control-evidence.md",
+      "title": "Supplied controlled telemetry review",
+      "priority": 12,
+      "domains": [
+        "web-engagement"
+      ],
+      "categories": [
+        "assessment-method",
+        "control-evidence-assessment"
+      ],
+      "technologies": [],
+      "limitations": [
+        "One pinned synthetic event artifact only.",
+        "Explicit current action and evidence scope required."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-21",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Reviewed read-oriented first-party profile methods and evidence prerequisites. Method reference and execution authorization are separate.",
+    "limitations": [
+      "Explicit profile and current authorization required.",
+      "No live target or arbitrary artifact input."
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "web-engagement"
+    ],
+    "missionFamilies": [
+      "penetration-testing",
+      "red-teaming",
+      "blue-teaming",
+      "purple-teaming"
+    ],
+    "categories": [
+      "assessment-method"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

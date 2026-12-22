@@ -1,0 +1,7 @@
+# 0070 · v0.1 private MVP baseline and updates
+
+22 December 2026. Establish product version `0.1.0` as the first private local MVP after the P2 controlled evaluation. The [MVP guide](../MVP.md) identifies current workflows and explicit capability limits. The existing field-web and laboratory authorization boundaries, extension interface versions, database migration lineage and domain pins continue to define their respective contracts.
+
+Package metadata and the runtime constant carry matching product versions. The runtime constant supports historical source-only evaluation snapshots. The CLI regression test checks agreement with package metadata and the release checker verifies the version in each clean build and standalone bundle, binding it into the release manifest. Stable local version tags, a changelog and candidate archives identify reproducible baselines. Distribution trust uses the separate publisher key and monotonic serial. The v0.1 package remains private and the existing publication, independent pilot and platform qualification requirements remain open.
+
+The [post-MVP roadmap](../ROADMAP.md#after-v01) prioritizes corrections and usability, then bounded suspicious-content/source-code workflows and separately qualified web and red-team execution capabilities. Continue recording measured quality and provider token use against the frozen baseline. Product version increments do not change action authorization or qualify new effects.

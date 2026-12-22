@@ -1,0 +1,191 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "settings": {
+    "temperature": 0,
+    "seed": 42,
+    "max_tokens": 512
+  },
+  "worker": {
+    "schemaVersion": "python-worker-v1",
+    "imageId": "sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75",
+    "runtimeDigest": "sha256:39e74b576736bf947188bb52fc2b116b8b356ad612dc90dd7d885195ed017162",
+    "qualifiedAt": "2026-12-22T16:50:08.486Z",
+    "pythonVersion": "3.15.2",
+    "checks": {
+      "nonroot": true,
+      "capabilitiesDropped": true,
+      "noNewPrivileges": true,
+      "seccomp": true,
+      "noNetwork": true,
+      "vsockDenied": true,
+      "noHostFiles": true,
+      "noHostSocket": true,
+      "readOnlyRoot": true,
+      "boundedScratch": true,
+      "boundedResources": true,
+      "pinnedInputs": true,
+      "cleanup": true,
+      "ephemeralScratch": true,
+      "boundedOutput": true,
+      "timeout": true,
+      "guestWatchdog": true,
+      "inputDeadline": true,
+      "cancellation": true,
+      "exitStatus": true,
+      "exactRecovery": true
+    },
+    "environmentDigest": "sha256:557d8fe0b420b9e2dd13bd91fe0bc0e5e31eec8983452eaaae93d169cf7ad3ff"
+  },
+  "oracle": {
+    "sum": 4212,
+    "median": 185,
+    "detection": {
+      "truePositive": 2,
+      "trueNegative": 2,
+      "falsePositive": 1,
+      "falseNegative": 2,
+      "precision": 0.6666666666666666,
+      "recall": 0.5,
+      "falsePositives": [
+        "B"
+      ],
+      "falseNegatives": [
+        "C",
+        "G"
+      ],
+      "sources": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "status": "mismatch",
+      "scope": "Supplied labels and observations only; rule execution and independent labels are separate evidence."
+    }
+  },
+  "cases": [
+    {
+      "mode": "offline-local-model",
+      "name": "python-aggregate",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "sum": false,
+        "median": false
+      },
+      "usage": {
+        "input": 244,
+        "uncachedInput": 138,
+        "cacheRead": 106,
+        "cacheWrite": null,
+        "output": 213,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 4922,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-32",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 244,
+          "prompt_tokens_details": {
+            "cached_tokens": 106
+          },
+          "completion_tokens": 213,
+          "total_tokens": 457
+        }
+      },
+      "toolReceipts": [],
+      "estimatedInput": 235,
+      "latencyMs": 4927.856292,
+      "answer": "```python\nimport json\n\ndef analyze(data):\n    parsed_data = json.loads(data)\n    sum_data = sum(parsed_data)\n    sorted_data = sorted(parsed_data)\n    n = len(parsed_data)\n    median = (sorted_data[n//2 - 1] + sorted_data[n//2]) / 2 if n % 2 == 0 else sorted_data[n//2]\n    return json.dumps({\"sum\": sum_data, \"median\": median})\n\n# Synthetic event counts\ndata = '[113, 207, 369, 401, 26, 22, 185, 633, 19, 57, 91, 124, 234, 887, 201, 63, 580]'\nresult = analyze(data)\nprint(result)\n```\n\nOutput:\n```json\n{\"sum\":4961,\"median\":201.0}\n```",
+      "error": null,
+      "wire": [
+        {
+          "finish": "stop",
+          "toolCalls": null
+        }
+      ],
+      "executionTrace": []
+    },
+    {
+      "mode": "offline-local-model",
+      "name": "python-aggregate",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "sum": true,
+        "median": true
+      },
+      "usage": {
+        "input": 293,
+        "uncachedInput": 55,
+        "cacheRead": 238,
+        "cacheWrite": null,
+        "output": 187,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 4103,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-364",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 293,
+          "completion_tokens": 187,
+          "total_tokens": 480,
+          "prompt_tokens_details": {
+            "cached_tokens": 238
+          }
+        }
+      },
+      "toolReceipts": [
+        {
+          "tool": "odyssey_python",
+          "inputDigest": "sha256:54799d38b97b9ef944c0f51901de02bcd647473c261467c14f1d7aa40b4af8cf",
+          "resultDigest": "sha256:3265b698a2d88be5c8fc69806fb89f91e04990f4c69393fa830e81a2fb15e1ef"
+        }
+      ],
+      "estimatedInput": 235,
+      "latencyMs": 4454.574542,
+      "answer": {
+        "sum": 4212,
+        "median": 185
+      },
+      "error": null,
+      "wire": [
+        {
+          "finish": "stop",
+          "toolCalls": null
+        }
+      ],
+      "executionTrace": [
+        {
+          "source": "import json as _od_json, sys as _od_sys\n_od_data=_od_json.load(_od_sys.stdin)[0]['rawContent']\n_od_scope={'__name__':'__odyssey_analysis__'}\nexec(compile(\"def analyze(data):\\n    import json\\n    parsed_data = json.loads(data)\\n    total_sum = sum(parsed_data)\\n    sorted_data = sorted(parsed_data)\\n    n = len(parsed_data)\\n    median = (sorted_data[n//2 - 1] + sorted_data[n//2]) / 2 if n % 2 == 0 else sorted_data[n//2]\\n    return {'sum': total_sum, 'median': median}\", '<odyssey-analysis>', 'exec'), _od_scope)\n_od_entry=_od_scope.get('analyze')\nif not callable(_od_entry): raise RuntimeError('Define analyze(data) and return the JSON-serializable result.')\n_od_result=_od_entry(_od_data)\nprint(_od_result if isinstance(_od_result,str) else _od_json.dumps(_od_result, allow_nan=False))",
+          "inputs": [
+            {
+              "evidenceId": "chat-data",
+              "contentHash": "sha256:b95a1803f216b62e7612ec983fd7ab42e6a3457decd34ee456804021ff5d3b49",
+              "rawContent": "[113, 207, 369, 401, 26, 22, 185, 633, 19, 57, 91, 124, 234, 887, 201, 63, 580]"
+            }
+          ],
+          "result": {
+            "status": "succeeded",
+            "exitCode": 0,
+            "stdout": "{\"sum\": 4212, \"median\": 185}\n",
+            "stderr": "",
+            "durationMs": 273,
+            "cleanupVerified": true
+          }
+        }
+      ]
+    }
+  ]
+}

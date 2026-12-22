@@ -1,0 +1,3 @@
+# Bounded fuzzing and crash triage
+
+For approved local software artifacts, pin the build, harness, seed corpus, environment and run budgets. Review recorded exit status, sanitizer diagnostics, input and stack signature. Distinguish timeout, resource exhaustion, assertion, memory diagnostic and harness failure. Group duplicate crashes by normalized stack and cause, not filenames alone. Require a reproducible minimized case and equivalent corrected-build regression before strengthening impact. A crash or sanitizer report alone does not establish exploitability. Tool execution needs an existing qualified isolated worker and exact operator scope; field-web has no fuzzing capability.

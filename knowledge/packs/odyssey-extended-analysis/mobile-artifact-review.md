@@ -1,0 +1,3 @@
+# Mobile application artifact review
+
+Pin package digest, platform, version, manifest and build provenance. Review exported components, permission declarations, transport configuration, local storage and exposed interfaces from approved static artifacts or recorded lab results. Distinguish a declared component from reachable behavior and a requested permission from an actual grant. Check component guards and platform/version conditions; missing runtime evidence leaves access or impact unknown. Cite exact manifest/code locators and counterevidence. Installation, instrumentation and network interaction need an independently qualified local lab profile.

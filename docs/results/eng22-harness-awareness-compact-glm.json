@@ -1,0 +1,63 @@
+{
+  "model": "glm-5.4",
+  "protocol": "openai-compatible",
+  "effort": "low",
+  "settings": {
+    "thinking": {
+      "type": "enabled"
+    },
+    "reasoning_effort": "low",
+    "temperature": 0.1,
+    "max_tokens": 2048
+  },
+  "worker": null,
+  "cases": [
+    {
+      "name": "harness-awareness",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "scope": true,
+        "family": true,
+        "runs": true,
+        "python": true
+      },
+      "usage": {
+        "input": 889,
+        "uncachedInput": 889,
+        "output": 53,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "reasoning": 9,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 2,
+      "toolReceipts": [
+        {
+          "tool": "odyssey_harness_status",
+          "inputDigest": "sha256:fa9b21b04f4ba5ef111b41dfa800381259948973746ccec67cef19514e7643e1",
+          "resultDigest": "sha256:f0612748bd7aac05269ce5e03978bff71766bbd1d9f88b5b5d62df26911f88b0"
+        }
+      ],
+      "answer": "```json\n{\"scope\":\"selected-mission\",\"family\":\"blue-teaming\",\"runCount\":0,\"pythonPermission\":\"not-configured\"}\n```",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [
+            "odyssey_harness_status"
+          ],
+          "estimatedEnvelope": 385,
+          "estimatedToolResult": 1,
+          "privateMetadataPresent": false
+        },
+        {
+          "schemaNames": [],
+          "estimatedEnvelope": 750,
+          "estimatedToolResult": 416,
+          "privateMetadataPresent": false
+        }
+      ],
+      "executions": []
+    }
+  ]
+}

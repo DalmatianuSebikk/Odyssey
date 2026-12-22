@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "m0-advisory-v1",
+  "synthetic": true,
+  "advisoryId": "SYN-CVE-2026-0003A",
+  "advisoryRevision": "1.0",
+  "summary": "Synthetic advisory requiring http2PushEnabled=true prerequisite.",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "affected": [
+    {
+      "vendor": "acme",
+      "product": "gateway-parser",
+      "ecosystem": "npm",
+      "ranges": [
+        {
+          "versionSemantics": "semver-m0-v1",
+          "comparators": [
+            { "op": ">=", "version": "1.0.0" },
+            { "op": "<", "version": "1.5.0" }
+          ],
+          "fixedVersions": ["1.5.0"],
+          "excludedVersions": [],
+          "verifiedBackportIds": []
+        }
+      ],
+      "prerequisites": [
+        {
+          "key": "http2PushEnabled",
+          "expectedValue": true,
+          "description": "HTTP/2 server push must be enabled."
+        }
+      ]
+    }
+  ]
+}

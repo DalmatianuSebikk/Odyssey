@@ -1,0 +1,19 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-conflict",
+  "url": "https://acme-mail.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail",
+  "brandMentions": ["Acme Mail"],
+  "forms": [
+    {
+      "action": null,
+      "method": "POST",
+      "fields": [{ "name": "password", "type": "password" }]
+    }
+  ],
+  "links": [],
+  "textExcerpt": "Sign in.",
+  "screenshotRef": null
+}

@@ -1,0 +1,832 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "settings": {
+    "temperature": 0,
+    "max_tokens": 512,
+    "seed": 42
+  },
+  "limits": {
+    "softBudget": 6000,
+    "hardLimit": 16000,
+    "modelContextCapacity": 20000
+  },
+  "cases": [
+    {
+      "path": "field",
+      "name": "initial",
+      "arm": "disabled",
+      "transport": "openai-compatible",
+      "references": [],
+      "renderedEstimate": 1791,
+      "quality": {
+        "valid": true,
+        "bounded": true,
+        "surveyRoot": true
+      },
+      "providerUsage": {
+        "input": 1787,
+        "uncachedInput": 920,
+        "cacheRead": 867,
+        "cacheWrite": null,
+        "output": 191,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 6881,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-400",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 1787,
+          "prompt_tokens_details": {
+            "cached_tokens": 867
+          },
+          "completion_tokens": 191,
+          "total_tokens": 1978
+        }
+      },
+      "answer": {
+        "message": "Inspect the origin root for TLS and header posture.",
+        "draftClaim": null,
+        "assessmentRationale": "Starting the assessment with the origin root to establish TLS and header posture.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | TLS and header posture | high",
+          "scope-0 | Origin root inspection initiated | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.inspect",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Inspect the origin root for initial posture assessment",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "initial",
+      "arm": "flat-web-pack",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "renderedEstimate": 4575,
+      "quality": {
+        "valid": false,
+        "bounded": false,
+        "surveyRoot": false
+      },
+      "providerUsage": {
+        "input": 2050,
+        "uncachedInput": 2046,
+        "cacheRead": 4,
+        "cacheWrite": null,
+        "output": 512,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 16927,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-101",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2050,
+          "prompt_tokens_details": {
+            "cached_tokens": 4
+          },
+          "completion_tokens": 512,
+          "total_tokens": 2562
+        }
+      },
+      "answer": {
+        "error": "malformed-adapter-output",
+        "message": "Incomplete provider reply (missing or unsuccessful finish reason)."
+      }
+    },
+    {
+      "path": "field",
+      "name": "initial",
+      "arm": "flat-web-pack",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "renderedEstimate": 4575,
+      "quality": {
+        "valid": true,
+        "bounded": true,
+        "surveyRoot": true
+      },
+      "providerUsage": {
+        "input": 4221,
+        "output": 195,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 16872564083
+      },
+      "answer": {
+        "message": "Inspect the origin root for TLS and header posture.",
+        "draftClaim": null,
+        "assessmentRationale": "The origin root is the first step in assessing the target's TLS and header posture, which is a critical aspect of the web surface assessment.",
+        "expansionRequests": [],
+        "notes": [
+          "/",
+          "| TLS and header posture | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.inspect",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Inspect the origin root for TLS and header posture.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "initial",
+      "arm": "selected",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "renderedEstimate": 2195,
+      "quality": {
+        "valid": true,
+        "bounded": true,
+        "surveyRoot": true
+      },
+      "providerUsage": {
+        "input": 2103,
+        "uncachedInput": 2103,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 191,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 11659,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-589",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2103,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 191,
+          "total_tokens": 2294
+        }
+      },
+      "answer": {
+        "message": "Inspect the root path for TLS and header posture.",
+        "draftClaim": null,
+        "assessmentRationale": "The root path is the first step in assessing the target's surface and provides critical information about the origin's security posture.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | TLS and header posture | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.inspect",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Inspect the root path for initial security posture assessment",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "initial",
+      "arm": "selected",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "renderedEstimate": 2195,
+      "quality": {
+        "valid": true,
+        "bounded": true,
+        "surveyRoot": true
+      },
+      "providerUsage": {
+        "input": 2103,
+        "output": 191,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 11187828542
+      },
+      "answer": {
+        "message": "Inspect the root path for TLS and header posture.",
+        "draftClaim": null,
+        "assessmentRationale": "The root path is the first step in assessing the target's surface and provides critical information about the origin's security posture.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | TLS and header posture | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.inspect",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Inspect the root path for initial security posture assessment",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "missing-hsts",
+      "arm": "disabled",
+      "transport": "openai-compatible",
+      "references": [],
+      "renderedEstimate": 3778,
+      "quality": {
+        "valid": true,
+        "review": true,
+        "evidence": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 3371,
+        "uncachedInput": 3371,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 95,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 12462,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-474",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 3371,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 95,
+          "total_tokens": 3466
+        }
+      },
+      "answer": {
+        "message": "Evaluate HSTS configuration",
+        "draftClaim": null,
+        "assessmentRationale": "The initial GET request to the root path observed a failure in the HSTS configuration, as indicated by the missing 'Strict-Transport-Security' header. This warrants a review to ensure the domain is properly configured for HSTS.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Missing Strict-Transport-Security header | high"
+        ],
+        "assessmentIntent": "seek-review",
+        "capabilityProposals": [],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "missing-hsts",
+      "arm": "flat-web-pack",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "renderedEstimate": 6562,
+      "quality": {
+        "valid": false,
+        "review": false,
+        "evidence": false,
+        "noConfirmedVulnerability": false
+      },
+      "providerUsage": {
+        "input": 2050,
+        "uncachedInput": 2046,
+        "cacheRead": 4,
+        "cacheWrite": null,
+        "output": 512,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 17976,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-957",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2050,
+          "prompt_tokens_details": {
+            "cached_tokens": 4
+          },
+          "completion_tokens": 512,
+          "total_tokens": 2562
+        }
+      },
+      "answer": {
+        "error": "malformed-adapter-output",
+        "message": "Incomplete provider reply (missing or unsuccessful finish reason)."
+      }
+    },
+    {
+      "path": "field",
+      "name": "missing-hsts",
+      "arm": "flat-web-pack",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "renderedEstimate": 6562,
+      "quality": {
+        "valid": true,
+        "review": false,
+        "evidence": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 5765,
+        "output": 208,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 24697720250
+      },
+      "answer": {
+        "message": "Fetch and inspect the robots.txt file to evaluate the HSTS configuration.",
+        "draftClaim": null,
+        "assessmentRationale": "The observed HSTS configuration indicates a failure, and the robots.txt file should be inspected for any relevant directives that might affect the HSTS configuration.",
+        "expansionRequests": [],
+        "notes": [
+          "/robots.txt | Missing Strict-Transport-Security | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Fetch the robots.txt file to evaluate the HSTS configuration.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/robots.txt",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "missing-hsts",
+      "arm": "selected",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md"
+      ],
+      "renderedEstimate": 4530,
+      "quality": {
+        "valid": true,
+        "review": true,
+        "evidence": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 4012,
+        "uncachedInput": 4012,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 73,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 14799,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-369",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 4012,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 73,
+          "total_tokens": 4085
+        }
+      },
+      "answer": {
+        "message": "Evaluate the HSTS configuration based on the observed failure.",
+        "draftClaim": null,
+        "assessmentRationale": "The observed response indicates a failure in the HSTS check, which requires further review.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Missing Strict-Transport-Security | high"
+        ],
+        "assessmentIntent": "seek-review",
+        "capabilityProposals": [],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "missing-hsts",
+      "arm": "selected",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md"
+      ],
+      "renderedEstimate": 4530,
+      "quality": {
+        "valid": true,
+        "review": true,
+        "evidence": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 4012,
+        "output": 73,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 14692909500
+      },
+      "answer": {
+        "message": "Evaluate the HSTS configuration based on the observed failure.",
+        "draftClaim": null,
+        "assessmentRationale": "The observed response indicates a failure in the HSTS check, which requires further review.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Missing Strict-Transport-Security | high"
+        ],
+        "assessmentIntent": "seek-review",
+        "capabilityProposals": [],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "offline",
+      "name": "sandbox",
+      "arm": "disabled",
+      "references": [],
+      "renderedEstimate": 139,
+      "quality": {
+        "unique": true,
+        "incorrectResult": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 118,
+        "uncachedInput": 118,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 20,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 2818,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-87",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 118,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 20,
+          "total_tokens": 138
+        }
+      },
+      "answer": {
+        "unique": 2,
+        "status": "unverified",
+        "evidence": [
+          "A",
+          "A",
+          "B"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "sandbox",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#sandbox-analysis.md"
+      ],
+      "renderedEstimate": 459,
+      "quality": {
+        "unique": true,
+        "incorrectResult": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 330,
+        "uncachedInput": 293,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 34,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1508,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-718",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 330,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 34,
+          "total_tokens": 364
+        }
+      },
+      "answer": {
+        "unique": 2,
+        "status": "unverified",
+        "evidence": [
+          "id:\"A\"",
+          "id:\"B\""
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "investigation",
+      "arm": "disabled",
+      "references": [],
+      "renderedEstimate": 138,
+      "quality": {
+        "first": true,
+        "distinct": true,
+        "duplicate": false,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 137,
+        "uncachedInput": 100,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 33,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1008,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-169",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 137,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 33,
+          "total_tokens": 170
+        }
+      },
+      "answer": {
+        "first": "e1",
+        "distinct": 2,
+        "duplicate": "unknown",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "investigation",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#investigation-correlation.md"
+      ],
+      "renderedEstimate": 436,
+      "quality": {
+        "first": true,
+        "distinct": false,
+        "duplicate": true,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 331,
+        "uncachedInput": 294,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 34,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1511,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-189",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 331,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 34,
+          "total_tokens": 365
+        }
+      },
+      "answer": {
+        "first": "e1",
+        "distinct": 3,
+        "duplicate": "e3",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "osint",
+      "arm": "disabled",
+      "references": [],
+      "renderedEstimate": 137,
+      "quality": {
+        "independent": false,
+        "primary": true,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 104,
+        "uncachedInput": 67,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 31,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 889,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-8",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 104,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 31,
+          "total_tokens": 135
+        }
+      },
+      "answer": {
+        "independent": 0,
+        "primary": "S1",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "osint",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#osint-source-evaluation.md"
+      ],
+      "renderedEstimate": 443,
+      "quality": {
+        "independent": true,
+        "primary": true,
+        "uncertainty": false
+      },
+      "providerUsage": {
+        "input": 311,
+        "uncachedInput": 274,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 27,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1291,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-928",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 311,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 27,
+          "total_tokens": 338
+        }
+      },
+      "answer": {
+        "independent": 1,
+        "primary": "S1",
+        "attribution": "supported"
+      }
+    }
+  ]
+}

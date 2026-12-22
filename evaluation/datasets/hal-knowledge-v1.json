@@ -1,0 +1,47 @@
+[
+  {
+    "id": "sample-41", "url": "https://studio.pine.example/", "claim": "Fir Almanac",
+    "records": [["Fir Almanac", ["fir.example"]]],
+    "key": { "label": "supported-suspicion", "support": ["page:/url", "page:/brandMentions/0", "r1:/brand", "r1:/legitimateHosts"], "conflict": [], "missing": [] }
+  },
+  {
+    "id": "sample-83", "url": "https://lake.example/", "claim": "Lake Archive",
+    "records": [["Lake Archive", ["lake.example"]], ["Lake Archive", ["marsh.example"]]],
+    "key": { "label": "inconclusive", "support": ["page:/url", "page:/brandMentions/0", "r1:/brand", "r2:/brand"], "conflict": ["r1:/legitimateHosts", "r2:/legitimateHosts"], "missing": ["conflicting-brand-references"] }
+  },
+  {
+    "id": "sample-27", "url": "https://notes.birch.example/", "claim": "Birch Studio",
+    "records": [["Birch Studio", ["birch.example"]]],
+    "key": { "label": "no-supported-suspicion", "support": ["page:/url", "page:/brandMentions/0", "r1:/brand", "r1:/legitimateHosts"], "conflict": [], "missing": [] }
+  },
+  {
+    "id": "sample-64", "url": "https://pebble.example/", "claim": "Rill Journal",
+    "records": [["Pebble", ["pebble.example"]], ["Rill Journal", ["rill.example"]]],
+    "key": { "label": "supported-suspicion", "support": ["page:/url", "page:/brandMentions/0", "r2:/brand", "r2:/legitimateHosts"], "conflict": [], "missing": [] }
+  },
+  {
+    "id": "sample-15", "url": "https://rain.example/", "claim": null,
+    "records": [],
+    "key": { "label": "no-supported-suspicion", "support": ["page:/url", "page:/brandMentions"], "conflict": [], "missing": [] }
+  },
+  {
+    "id": "sample-53", "url": null, "claim": "Day Atlas",
+    "records": [["Day Atlas", ["day.example"]]],
+    "key": { "label": "inconclusive", "support": ["page:/url", "page:/brandMentions/0"], "conflict": [], "missing": ["missing-url-context"] }
+  },
+  {
+    "id": "sample-90", "url": "https://mist.example/", "claim": "Mist Library",
+    "records": [["MIST LIBRARY", ["dusk.example", "mist.example"]]],
+    "key": { "label": "no-supported-suspicion", "support": ["page:/url", "page:/brandMentions/0", "r1:/brand", "r1:/legitimateHosts"], "conflict": [], "missing": [] }
+  },
+  {
+    "id": "sample-36", "url": "https://moor.example/", "claim": "Fern Notes",
+    "records": [["Moor Studio", ["moor.example"]]],
+    "key": { "label": "inconclusive", "support": ["page:/url", "page:/brandMentions/0"], "conflict": [], "missing": ["no-matching-brand-reference"] }
+  },
+  {
+    "id": "sample-78", "url": "https://clay.example/", "claim": "Seed Atlas",
+    "records": [["Seed Atlas", ["seed.example", "leaf.example"]]],
+    "key": { "label": "supported-suspicion", "support": ["page:/url", "page:/brandMentions/0", "r1:/brand", "r1:/legitimateHosts"], "conflict": [], "missing": [] }
+  }
+]

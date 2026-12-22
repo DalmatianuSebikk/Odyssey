@@ -1,0 +1,118 @@
+{
+  "extensionId": "knowledge-pack.odyssey-native",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey native reference knowledge, authored in this repository. The project has not declared a licence, so the SPDX field is NOASSERTION; native content is exempt from the import licence check, while imported content without a licence could not be approved."
+    }
+  },
+  "files": [
+    {
+      "path": "cve-applicability-reasoning-discipline.md",
+      "sha256": "sha256:bf159325772a386164b3765ae6dbc80801ad635240660ec5d9d5be6c67baaeae",
+      "bytes": 3300
+    },
+    {
+      "path": "finding-support-discipline.md",
+      "sha256": "sha256:8e6791e5da6687e53d07a5a47727f55c85468f68a007d6a67102448d0956f056",
+      "bytes": 2490
+    },
+    {
+      "path": "phishing-signal-evaluation.md",
+      "sha256": "sha256:f2fba43786b23d4ddbb286bfbca968b070a40c7bea8cb5c224b3188cdd8a4a0e",
+      "bytes": 2937
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-native#cve-applicability-reasoning-discipline.md",
+      "path": "cve-applicability-reasoning-discipline.md",
+      "title": "CVE applicability reasoning discipline (Odyssey native)",
+      "priority": 10,
+      "domains": [
+        "cve-research-applicability"
+      ],
+      "categories": [
+        "applicability-reasoning",
+        "review-methodology"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored heuristic reference; not derived from an external authority",
+        "Describes review discipline only; never establishes applicability"
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-native#phishing-signal-evaluation.md",
+      "path": "phishing-signal-evaluation.md",
+      "title": "Phishing signal evaluation (Odyssey native)",
+      "priority": 10,
+      "domains": [
+        "phishing-website-analysis"
+      ],
+      "categories": [
+        "signal-evaluation",
+        "review-methodology"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored heuristic reference; not derived from an external authority",
+        "Signals are weak individually; the reference never yields a label"
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-native#finding-support-discipline.md",
+      "path": "finding-support-discipline.md",
+      "title": "Finding support discipline (Odyssey native)",
+      "priority": 10,
+      "categories": [
+        "finding-validation",
+        "review-methodology",
+        "evidence-assessment"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored heuristic reference; not derived from an external authority",
+        "Defines what a supported statement looks like; does not produce findings"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Authored in-repository and reviewed for scope: review discipline only, no offensive procedure, no automatic conclusions. The manifest carries NOASSERTION because the project has not declared a licence; first-party content is activatable, imported content would not be.",
+    "limitations": [
+      "Project licence not declared (NOASSERTION)",
+      "Odyssey-authored heuristic reference; not derived from an external authority"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "applicability-reasoning",
+      "signal-evaluation",
+      "finding-validation",
+      "review-methodology",
+      "evidence-assessment"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

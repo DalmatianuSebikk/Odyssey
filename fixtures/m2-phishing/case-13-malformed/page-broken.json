@@ -1,0 +1,12 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-broken",
+  "url": "https://mail.acme.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail",
+  "brandMentions": ["Acme Mail"],
+  "links": [],
+  "textExcerpt": "Missing the forms field.",
+  "screenshotRef": null
+}

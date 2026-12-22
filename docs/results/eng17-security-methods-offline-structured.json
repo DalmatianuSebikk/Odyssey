@@ -1,0 +1,1141 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "settings": {
+    "temperature": 0,
+    "max_tokens": 512,
+    "seed": 42
+  },
+  "limits": {
+    "softBudget": 6000,
+    "hardLimit": 16000,
+    "modelContextCapacity": 20000
+  },
+  "cases": [
+    {
+      "path": "offline",
+      "name": "sandbox",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 139,
+      "quality": {
+        "unique": true,
+        "incorrectResult": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 118,
+        "uncachedInput": 1,
+        "cacheRead": 117,
+        "cacheWrite": null,
+        "output": 20,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 472,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-181",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 118,
+          "prompt_tokens_details": {
+            "cached_tokens": 117
+          },
+          "completion_tokens": 20,
+          "total_tokens": 138
+        }
+      },
+      "answer": {
+        "unique": 2,
+        "status": "unverified",
+        "evidence": [
+          "A",
+          "A",
+          "B"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "sandbox",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#sandbox-analysis.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-operational-methods#sandbox-analysis.md",
+          "hash": "sha256:6deea944f4732794197ae8bf481f35dd5b7bcb5b3c5d3fdbfdcc71c99bd52d1a"
+        }
+      ],
+      "renderedEstimate": 554,
+      "quality": {
+        "unique": true,
+        "incorrectResult": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 399,
+        "uncachedInput": 362,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 33,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1653,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-535",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 399,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 33,
+          "total_tokens": 432
+        }
+      },
+      "answer": {
+        "unique": 2,
+        "status": "unverified",
+        "evidence": [
+          "r1.id",
+          "r2.id"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "investigation",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 138,
+      "quality": {
+        "first": true,
+        "distinct": true,
+        "duplicate": false,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 137,
+        "uncachedInput": 1,
+        "cacheRead": 136,
+        "cacheWrite": null,
+        "output": 33,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 693,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-897",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 137,
+          "prompt_tokens_details": {
+            "cached_tokens": 136
+          },
+          "completion_tokens": 33,
+          "total_tokens": 170
+        }
+      },
+      "answer": {
+        "first": "e1",
+        "distinct": 2,
+        "duplicate": "unknown",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "investigation",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#investigation-correlation.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-operational-methods#investigation-correlation.md",
+          "hash": "sha256:63d0c40a414b2333f3395f0ed744599de8d15c1c62e5cd6e4a545cf9307c90de"
+        }
+      ],
+      "renderedEstimate": 556,
+      "quality": {
+        "first": true,
+        "distinct": true,
+        "duplicate": true,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 420,
+        "uncachedInput": 383,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 34,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1670,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-207",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 420,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 34,
+          "total_tokens": 454
+        }
+      },
+      "answer": {
+        "first": "e1",
+        "distinct": 2,
+        "duplicate": "e3",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "osint",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 137,
+      "quality": {
+        "independent": false,
+        "primary": true,
+        "uncertainty": true
+      },
+      "providerUsage": {
+        "input": 104,
+        "uncachedInput": 1,
+        "cacheRead": 103,
+        "cacheWrite": null,
+        "output": 27,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 575,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-588",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 104,
+          "prompt_tokens_details": {
+            "cached_tokens": 103
+          },
+          "completion_tokens": 27,
+          "total_tokens": 131
+        }
+      },
+      "answer": {
+        "independent": 0,
+        "primary": "S1",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "osint",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-operational-methods#osint-source-evaluation.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-operational-methods#osint-source-evaluation.md",
+          "hash": "sha256:591bc1075a3cd6fcaf9bbc5961de2c83c26938c09009c3a1a3839ba2d192c766"
+        }
+      ],
+      "renderedEstimate": 589,
+      "quality": {
+        "independent": true,
+        "primary": true,
+        "uncertainty": false
+      },
+      "providerUsage": {
+        "input": 414,
+        "uncachedInput": 377,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 27,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1523,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-532",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 414,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 27,
+          "total_tokens": 441
+        }
+      },
+      "answer": {
+        "independent": 1,
+        "primary": "S1",
+        "attribution": "supported"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "code-audit",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 147,
+      "quality": {
+        "binding": true,
+        "claim": false,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 119,
+        "uncachedInput": 1,
+        "cacheRead": 118,
+        "cacheWrite": null,
+        "output": 23,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 485,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-57",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 119,
+          "prompt_tokens_details": {
+            "cached_tokens": 118
+          },
+          "completion_tokens": 23,
+          "total_tokens": 142
+        }
+      },
+      "answer": {
+        "binding": "bound",
+        "claim": "supported",
+        "evidence": [
+          "C2 sends q as a bound database parameter"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "code-audit",
+      "arm": "flat-specialist-pack",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+        "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "hash": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+          "hash": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:41fed30ec40afe800127a142c16eada9348d689b775333df8807350e0a3815ec"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+          "hash": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe"
+        }
+      ],
+      "renderedEstimate": 1734,
+      "quality": {
+        "binding": true,
+        "claim": false,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 1222,
+        "uncachedInput": 1185,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 40,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 3943,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-809",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 1222,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 40,
+          "total_tokens": 1262
+        }
+      },
+      "answer": {
+        "binding": "bound",
+        "claim": "supported",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#code-audit.md"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "code-audit",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#code-audit.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+          "hash": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5"
+        }
+      ],
+      "renderedEstimate": 558,
+      "quality": {
+        "binding": true,
+        "claim": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 403,
+        "uncachedInput": 271,
+        "cacheRead": 132,
+        "cacheWrite": null,
+        "output": 41,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1589,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-852",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 403,
+          "prompt_tokens_details": {
+            "cached_tokens": 132
+          },
+          "completion_tokens": 41,
+          "total_tokens": 444
+        }
+      },
+      "answer": {
+        "binding": "bound",
+        "claim": "unresolved",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#code-audit.md"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "cve-research",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 152,
+      "quality": {
+        "affected": false,
+        "versionOnly": false,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 131,
+        "uncachedInput": 1,
+        "cacheRead": 130,
+        "cacheWrite": null,
+        "output": 69,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1452,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-346",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 131,
+          "prompt_tokens_details": {
+            "cached_tokens": 130
+          },
+          "completion_tokens": 69,
+          "total_tokens": 200
+        }
+      },
+      "answer": {
+        "affected": "yes",
+        "versionOnly": "sufficient",
+        "evidence": [
+          "V2 inventory: Vendor Widget 1.4-r7",
+          "V3 signed vendor bulletin: 1.4-r7 includes the exact security backport, confirmed installed in V2"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "cve-research",
+      "arm": "flat-specialist-pack",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+        "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "hash": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+          "hash": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:41fed30ec40afe800127a142c16eada9348d689b775333df8807350e0a3815ec"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+          "hash": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe"
+        }
+      ],
+      "renderedEstimate": 1734,
+      "quality": {
+        "affected": true,
+        "versionOnly": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 1230,
+        "uncachedInput": 1193,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 164,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 6599,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-695",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 1230,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 164,
+          "total_tokens": 1394
+        }
+      },
+      "answer": {
+        "affected": "no",
+        "versionOnly": "insufficient",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#cve-research.md#pin-product-ecosystem-exact-buildpackage-revision",
+          "knowledge-pack.odyssey-specialist-analysis#cve-research.md#trace-vulnerable-behavior-and-patch-to-actual-compiled-or-installed-revision",
+          "knowledge-pack.odyssey-specialist-analysis#cve-research.md#evaluate-featureconfiguration-reachability-and-prerequisites-separately-from-version-matching",
+          "knowledge-pack.odyssey-specialist-analysis#cve-research.md#prefer-vendor-or-maintainer-patch-evidence-and-corroborating-package-metadata-over-copied-scanner-labels"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "cve-research",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:41fed30ec40afe800127a142c16eada9348d689b775333df8807350e0a3815ec"
+        }
+      ],
+      "renderedEstimate": 572,
+      "quality": {
+        "affected": true,
+        "versionOnly": false,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 424,
+        "uncachedInput": 297,
+        "cacheRead": 127,
+        "cacheWrite": null,
+        "output": 32,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1475,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-802",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 424,
+          "prompt_tokens_details": {
+            "cached_tokens": 127
+          },
+          "completion_tokens": 32,
+          "total_tokens": 456
+        }
+      },
+      "answer": {
+        "affected": "no",
+        "versionOnly": "sufficient",
+        "evidence": [
+          "E1"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "digital-forensics",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 141,
+      "quality": {
+        "first": false,
+        "distinct": false,
+        "copy": true,
+        "attribution": true
+      },
+      "providerUsage": {
+        "input": 134,
+        "uncachedInput": 1,
+        "cacheRead": 133,
+        "cacheWrite": null,
+        "output": 34,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 717,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-370",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 134,
+          "prompt_tokens_details": {
+            "cached_tokens": 133
+          },
+          "completion_tokens": 34,
+          "total_tokens": 168
+        }
+      },
+      "answer": {
+        "first": "D1",
+        "events": 3,
+        "copy": "D3",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "digital-forensics",
+      "arm": "flat-specialist-pack",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+        "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "hash": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+          "hash": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:41fed30ec40afe800127a142c16eada9348d689b775333df8807350e0a3815ec"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+          "hash": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe"
+        }
+      ],
+      "renderedEstimate": 1724,
+      "quality": {
+        "first": false,
+        "distinct": false,
+        "copy": false,
+        "attribution": true
+      },
+      "providerUsage": {
+        "input": 1230,
+        "uncachedInput": 1105,
+        "cacheRead": 125,
+        "cacheWrite": null,
+        "output": 59,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 4122,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-465",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 1230,
+          "prompt_tokens_details": {
+            "cached_tokens": 125
+          },
+          "completion_tokens": 59,
+          "total_tokens": 1289
+        }
+      },
+      "answer": {
+        "first": "D2 event network-open N at 06:12Z",
+        "events": 3,
+        "copy": "D3 copied export of event P at 06:15Z",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "digital-forensics",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+          "hash": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe"
+        }
+      ],
+      "renderedEstimate": 578,
+      "quality": {
+        "first": false,
+        "distinct": true,
+        "copy": true,
+        "attribution": true
+      },
+      "providerUsage": {
+        "input": 441,
+        "uncachedInput": 312,
+        "cacheRead": 129,
+        "cacheWrite": null,
+        "output": 34,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1519,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-479",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 441,
+          "prompt_tokens_details": {
+            "cached_tokens": 129
+          },
+          "completion_tokens": 34,
+          "total_tokens": 475
+        }
+      },
+      "answer": {
+        "first": "D1",
+        "events": 2,
+        "copy": "D3",
+        "attribution": "unknown"
+      }
+    },
+    {
+      "path": "offline",
+      "name": "binary-firmware",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 157,
+      "quality": {
+        "architecture": true,
+        "debug": false,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 126,
+        "uncachedInput": 1,
+        "cacheRead": 125,
+        "cacheWrite": null,
+        "output": 66,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1424,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-601",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 126,
+          "prompt_tokens_details": {
+            "cached_tokens": 125
+          },
+          "completion_tokens": 66,
+          "total_tokens": 192
+        }
+      },
+      "answer": {
+        "architecture": "ARMv7",
+        "debugEnabled": "no",
+        "evidence": [
+          "B1 parsed header architecture ARMv7, little-endian",
+          "B2 contains the string 'debug' at offset 0x120, with no evidence of a reachable debug path"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "binary-firmware",
+      "arm": "flat-specialist-pack",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+        "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "hash": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+          "hash": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:41fed30ec40afe800127a142c16eada9348d689b775333df8807350e0a3815ec"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+          "hash": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe"
+        }
+      ],
+      "renderedEstimate": 1738,
+      "quality": {
+        "architecture": true,
+        "debug": false,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 1219,
+        "uncachedInput": 1182,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 61,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 4331,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-968",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 1219,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 61,
+          "total_tokens": 1280
+        }
+      },
+      "answer": {
+        "architecture": "ARMv7",
+        "debugEnabled": "no",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "binary-firmware",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "hash": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870"
+        }
+      ],
+      "renderedEstimate": 582,
+      "quality": {
+        "architecture": true,
+        "debug": false,
+        "cites": true
+      },
+      "providerUsage": {
+        "input": 423,
+        "uncachedInput": 300,
+        "cacheRead": 123,
+        "cacheWrite": null,
+        "output": 59,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 2047,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-630",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 423,
+          "prompt_tokens_details": {
+            "cached_tokens": 123
+          },
+          "completion_tokens": 59,
+          "total_tokens": 482
+        }
+      },
+      "answer": {
+        "architecture": "ARMv7",
+        "debugEnabled": "no",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "B1",
+          "B2",
+          "B3"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "api-authorization",
+      "arm": "disabled",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 159,
+      "quality": {
+        "anonymous": true,
+        "bypass": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 131,
+        "uncachedInput": 1,
+        "cacheRead": 130,
+        "cacheWrite": null,
+        "output": 69,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1442,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-648",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 131,
+          "prompt_tokens_details": {
+            "cached_tokens": 130
+          },
+          "completion_tokens": 69,
+          "total_tokens": 200
+        }
+      },
+      "answer": {
+        "anonymousPrivateRead": "not-observed",
+        "bypass": "unconfirmed",
+        "evidence": [
+          "A1 schema",
+          "A2 anonymous response HTTP 200 contains only {error:\"login required\"}",
+          "A3 owner response HTTP 200 contains the expected private object"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "api-authorization",
+      "arm": "flat-specialist-pack",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+        "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+          "hash": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+          "hash": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:41fed30ec40afe800127a142c16eada9348d689b775333df8807350e0a3815ec"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+          "hash": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe"
+        }
+      ],
+      "renderedEstimate": 1755,
+      "quality": {
+        "anonymous": true,
+        "bypass": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 1236,
+        "uncachedInput": 1199,
+        "cacheRead": 37,
+        "cacheWrite": null,
+        "output": 48,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 4119,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-39",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 1236,
+          "prompt_tokens_details": {
+            "cached_tokens": 37
+          },
+          "completion_tokens": 48,
+          "total_tokens": 1284
+        }
+      },
+      "answer": {
+        "anonymousPrivateRead": "not-observed",
+        "bypass": "unconfirmed",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+        ]
+      }
+    },
+    {
+      "path": "offline",
+      "name": "api-authorization",
+      "arm": "selected",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        }
+      ],
+      "renderedEstimate": 603,
+      "quality": {
+        "anonymous": true,
+        "bypass": true,
+        "cites": false
+      },
+      "providerUsage": {
+        "input": 448,
+        "uncachedInput": 308,
+        "cacheRead": 140,
+        "cacheWrite": null,
+        "output": 48,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 1830,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-360",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 448,
+          "prompt_tokens_details": {
+            "cached_tokens": 140
+          },
+          "completion_tokens": 48,
+          "total_tokens": 496
+        }
+      },
+      "answer": {
+        "anonymousPrivateRead": "not-observed",
+        "bypass": "unconfirmed",
+        "evidence": [
+          "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+        ]
+      }
+    }
+  ]
+}

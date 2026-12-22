@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="application-name" content="odyssey" />
+  <title>ODYSSEY — Cybersecurity Intelligence Harness</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="odyssey-shell" class="app-shell">
+    <header class="app-header" aria-label="ODYSSEY header">
+      <div class="brand-cluster">
+        <button id="toggle-sidebar" class="icon-btn" type="button" aria-label="Toggle navigation sidebar" title="Toggle sidebar"></button>
+        <div class="brand-mark">
+          <div id="hal-lens" class="hal-lens" data-state="offline" role="img" aria-label="HAL optical status indicator: offline">
+            <span class="hal-lens-ring"></span>
+            <span class="hal-lens-glass"></span>
+            <span class="hal-lens-core"></span>
+            <span class="hal-lens-glint"></span>
+          </div>
+          <div class="brand-text">
+            <span class="brand-wordmark">ODYSSEY</span>
+            <span class="brand-subtitle">CYBERSECURITY INTELLIGENCE HARNESS</span>
+          </div>
+        </div>
+      </div>
+
+      <button id="quick-jump" type="button" aria-label="Quick navigation" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog">
+        <span>Find a view or tool…</span><kbd>⌘ K</kbd>
+      </button>
+      <div class="header-meta" aria-label="Runtime status">
+        <div class="meta-chip">
+          <span class="meta-label">State</span>
+          <span id="hdr-state" class="meta-value">Connecting…</span>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">Model</span>
+          <span id="hdr-model" class="meta-value mono">—</span>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">Session</span>
+          <span id="hdr-session" class="meta-value mono">None</span>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">Mission</span>
+          <span id="hdr-mission" class="meta-value mono">Unscoped</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="hdr-origin-badge" class="origin-badge" hidden></span>
+        <button id="toggle-inspector" class="icon-btn" type="button" aria-label="Toggle system inspector" title="Toggle inspector"></button>
+      </div>
+    </header>
+
+    <aside id="app-sidebar" class="app-sidebar" aria-label="Primary navigation">
+      <nav class="nav-group" id="nav-primary" aria-label="Workspaces"></nav>
+      <nav class="nav-group" id="nav-review" aria-label="Mission tools"></nav>
+      <div id="recent"></div>
+      <div class="nav-spacer"></div>
+      <nav class="nav-group nav-bottom" id="nav-secondary" aria-label="Settings"></nav>
+    </aside>
+
+    <button type="button" id="panel-shade" tabindex="-1" aria-label="Dismiss panel"></button>
+    <main id="app-workspace" class="app-workspace" aria-live="polite">
+      <section id="view-conversation" class="workspace-view conversation-view"></section>
+      <section id="view-missions" class="workspace-view page-view" hidden></section>
+      <section id="view-investigation" class="workspace-view page-view" hidden></section>
+      <section id="view-evidence" class="workspace-view page-view" hidden></section>
+      <section id="view-systems" class="workspace-view page-view" hidden></section>
+      <section id="view-telemetry" class="workspace-view page-view" hidden></section>
+    <section id="view-cognition" class="workspace-view page-view" hidden></section>
+      <section id="view-logs" class="workspace-view page-view" hidden></section>
+      <section id="view-configuration" class="workspace-view page-view" hidden></section>
+    </main>
+
+    <aside id="app-inspector" class="app-inspector" aria-label="System inspector">
+      <div class="inspector-header">
+        <div>
+          <h2 class="inspector-title">System Inspector</h2>
+          <p id="inspector-subtitle" class="inspector-caption">Runtime components</p>
+        </div>
+        <button id="refresh-inspector" class="icon-btn" type="button" aria-label="Refresh system status" title="Refresh"></button>
+      </div>
+      <div id="inspector-content" class="inspector-content"></div>
+    </aside>
+  </div>
+
+  <dialog id="run-dialog" class="modal-dialog" aria-labelledby="run-dialog-title">
+    <form id="run-form" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="run-dialog-title">Start analysis run</h2>
+        <p class="muted-note">Executes through CHANDRA policy gates and stores outputs in MONOLITH.</p>
+      </div>
+      <label class="field-label">
+        <span>Mission ID</span>
+        <input id="run-mission" name="missionId" required pattern="[A-Za-z0-9_.:-]{1,128}" placeholder="mission-audit-01" />
+      </label>
+      <label class="field-label">
+        <span>Domain</span>
+        <select id="run-domain" name="domainId" required></select>
+      </label>
+      <label class="field-label">
+        <span>Question</span>
+        <select id="run-question" name="questionId" required></select>
+      </label>
+      <label class="field-label">
+        <span>Fixture folder (within allowed fixture directory)</span>
+        <input id="run-fixtures" name="fixtureDir" required placeholder="m0-cve/case-01-affected" />
+      </label>
+      <label class="field-label">
+        <span>Mission title (optional)</span>
+        <input id="run-title" name="title" placeholder="Optional mission title" />
+      </label>
+      <label class="check-field">
+        <input id="run-sal" name="sal" type="checkbox" />
+        <span>Request SAL independent critic review</span>
+      </label>
+      <label class="check-field">
+        <input id="run-sal-post" name="salPost" type="checkbox" />
+        <span>Include independent SAL and allow one extra model call for gaps or disagreements</span>
+      </label>
+      <label class="check-field run-field-hidden">
+        <input id="run-current-limits" type="checkbox" />
+        <span>Use current workspace limits for this resume. This can raise the saved limits.</span>
+      </label>
+      <details class="run-integrations">
+        <summary>References, MCP and calculations</summary>
+        <div class="dialog-form">
+          <label class="check-field"><input type="checkbox" id="run-knowledge" disabled />
+            <span id="run-reference-label">Reviewed references</span></label>
+          <label class="field-label">Informational MCP
+            <select id="run-mcp" disabled><option value="">Off</option></select>
+          </label>
+          <p class="form-note">Only approved resources are read. The fixture requires a running local server. Context budgets can omit items.</p>
+          <label class="field-label">Add a registered calculation
+            <select id="run-operation" disabled><option value="">Choose an operation…</option></select>
+          </label>
+          <label class="field-label">Calculation requests (JSON)
+            <textarea id="run-calculations" rows="5" spellcheck="false" placeholder="Optional object or array of up to 16 requests"></textarea>
+          </label>
+          <p id="run-example" class="form-note"></p>
+          <p class="form-note">Replace each null input with your data. Experimental statistics require an explicit parameter source.</p>
+        </div>
+      </details>
+      <p id="run-error" class="form-note tone-text-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="run-cancel" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="run-submit" class="btn btn-primary" type="submit">Start run</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

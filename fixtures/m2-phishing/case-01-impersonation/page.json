@@ -1,0 +1,22 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-login",
+  "url": "https://acme-login.example/session?next=/inbox",
+  "capturedAt": null,
+  "title": "Acme Mail - Sign in",
+  "brandMentions": ["Acme Mail"],
+  "forms": [
+    {
+      "action": null,
+      "method": "POST",
+      "fields": [
+        { "name": "email", "type": "email" },
+        { "name": "password", "type": "password" }
+      ]
+    }
+  ],
+  "links": [{ "href": "https://acme-login.example/help", "text": "Help" }],
+  "textExcerpt": "Sign in to continue to your inbox.",
+  "screenshotRef": null
+}

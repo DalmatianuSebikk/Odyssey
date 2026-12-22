@@ -1,0 +1,3 @@
+# Cloud and identity configuration review
+
+Use approved read-only exports. Pin account, principal, policy edition, resource, action, condition and evaluation time. Resolve identity and resource policy, explicit denies, boundaries, organization restrictions and applicable conditions before claiming effective permission. Separate configured grants from reachable access, observed access and potential impact. Unknown conditions or incomplete exports leave access unresolved. Report exact policy locators and scope gaps; do not make cloud requests, change IAM, or assume roles with the field-web profile.

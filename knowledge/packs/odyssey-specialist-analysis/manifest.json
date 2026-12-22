@@ -1,0 +1,142 @@
+{
+  "extensionId": "knowledge-pack.odyssey-specialist-analysis",
+  "type": "knowledge-pack",
+  "version": "1.1.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party specialist analysis methods authored in this repository."
+    }
+  },
+  "files": [
+    {
+      "path": "api-authorization-review.md",
+      "sha256": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83",
+      "bytes": 903
+    },
+    {
+      "path": "binary-firmware-analysis.md",
+      "sha256": "sha256:6b889efdb37eda156962280e6d71ba64138cc68b229e3625bd98095addbae870",
+      "bytes": 881
+    },
+    {
+      "path": "code-audit.md",
+      "sha256": "sha256:61b93bc0fda590a9cc44974154d90d05d487774b6328becb62b380b5422741b5",
+      "bytes": 822
+    },
+    {
+      "path": "cve-research.md",
+      "sha256": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5",
+      "bytes": 894
+    },
+    {
+      "path": "digital-forensics.md",
+      "sha256": "sha256:e23206bf38eb9b817f6105c1a0032143738b764a6bacf9ed3379f0f921f5cfbe",
+      "bytes": 916
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-specialist-analysis#code-audit.md",
+      "path": "code-audit.md",
+      "title": "Source-code security audit",
+      "priority": 10,
+      "categories": [
+        "method-source-audit"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+      "path": "cve-research.md",
+      "title": "Advanced CVE and patch applicability",
+      "priority": 10,
+      "categories": [
+        "method-cve-research"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-specialist-analysis#digital-forensics.md",
+      "path": "digital-forensics.md",
+      "title": "Digital forensics and incident reconstruction",
+      "priority": 10,
+      "categories": [
+        "method-digital-forensics"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-specialist-analysis#binary-firmware-analysis.md",
+      "path": "binary-firmware-analysis.md",
+      "title": "Binary and firmware analysis",
+      "priority": 10,
+      "categories": [
+        "method-binary-firmware"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+      "path": "api-authorization-review.md",
+      "title": "API and authorization review",
+      "priority": 10,
+      "categories": [
+        "method-api-authorization"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-22",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Reviewed first-party specialist methods for authorized source, artifact and schema analysis and evidence-based conclusions. Declares no executable capabilities.",
+    "limitations": [
+      "Project licence not declared (NOASSERTION)",
+      "Odyssey-authored heuristic reference; not derived from an external authority",
+      "Single-session authoring and scope review; no second reviewer"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "method-source-audit",
+      "method-cve-research",
+      "method-digital-forensics",
+      "method-binary-firmware",
+      "method-api-authorization"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

@@ -1,0 +1,36 @@
+{
+  "name": "odyssey",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "odyssey": "./src/cli/index.ts"
+  },
+  "scripts": {
+    "replay:hotpot": "bun run scripts/replay-hotpot.ts",
+    "verify:offline-control": "bun --no-env-file run scripts/verify-offline-control-assessment.ts",
+    "verify:offline-control-model": "bun --no-env-file run scripts/verify-offline-control-model.ts",
+    "verify:offline-autonomous-lab": "bun --no-env-file run scripts/verify-offline-autonomous-lab.ts",
+    "verify:release": "python3 scripts/verify-release.py",
+    "audit:capabilities": "bun run scripts/audit-capabilities.ts",
+    "audit:reading": "bun run scripts/audit-reading.ts",
+    "preflight:matched": "bun run scripts/preflight-matched.ts",
+    "preflight:glm": "bun run scripts/preflight-glm.ts",
+    "verify:reading": "bun run scripts/verify-reading.ts",
+    "compare:quality": "bun run scripts/compare-quality.ts",
+    "compare:reports": "bun run scripts/compare-reports.ts",
+    "compare:cybersoc": "bun run scripts/compare-cybersoc.ts",
+    "compare:ata": "bun run scripts/compare-ata.ts",
+    "compare:hotpot": "bun run scripts/compare-hotpot.ts",
+    "pilot:hotpot": "bun run scripts/pilot-hotpot.ts",
+    "verify:hotpot": "bun run scripts/verify-hotpot.ts",
+    "verify:interop": "bun run scripts/verify-interoperability.ts",
+    "audit:integrations": "bun run scripts/audit-integrations.ts",
+    "verify:hal": "bun run scripts/verify-hal.ts",
+    "check": "bun check",
+    "test": "bun test",
+    "odyssey": "bun run src/cli/index.ts",
+    "workstation:fixture": "bun run scripts/workstation-fixture.ts"
+  }
+}

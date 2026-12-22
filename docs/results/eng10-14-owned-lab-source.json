@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "offline-autonomous-owned-lab-qualification-v1",
+  "classification": "controlled-synthetic",
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "modelDigest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "image": "sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75",
+  "protocolDigest": "sha256:5edce1e1cf1d49af17e686e3fcec0809a47534b1742d3aabe9caafea0ba1ac0a",
+  "journeys": [
+    {
+      "id": "owned-lab-gap",
+      "scenario": "detector-limited-v1",
+      "expected": "gap",
+      "actual": "gap",
+      "comparison": null,
+      "forecast": {
+        "probability": 0.5,
+        "outcome": "positive",
+        "brierScore": 0.25
+      },
+      "authorizationDigest": "sha256:5b527845b8a8e54eb4ebff545d296826e163abb5a45283df137e1f9116ebe9c1",
+      "admission": "sha256:12e040cfbf1c7c08b21258ee52bd3fc96e851ea23b513e7bf234fda916b58249",
+      "modelRoute": "sha256:4cd18a304191f47d94467a5df7092c7d3f888bbb3591703811514874457e1a4c",
+      "acquisition": {
+        "schemaVersion": "offline-control-lab-receipt-v1",
+        "method": "offline-control-owned-lab-v1",
+        "classification": "controlled-synthetic",
+        "specDigest": "sha256:2026072d0330cf1e689d47fc36a0f253c2e9ea91f83c95642ecd7cd56abb070d",
+        "pinDigest": "sha256:1a309ed3bbc0b3aed45e666765201798aaf6daf2353a9a68f1e3d5105808b8ad",
+        "artifactId": "lab-telemetry",
+        "assetId": "owned-control-lab",
+        "outcome": "observed",
+        "httpStatus": 200,
+        "mediaType": "application/json",
+        "byteLength": 278,
+        "contentHash": "sha256:544a9226022377445977a338f6f6739e087c4041d6dc63f9da9cbe499809bda7",
+        "requestCount": 1,
+        "targetRequestCount": 1,
+        "targetAcceptedCount": 1,
+        "cleanupVerified": true,
+        "digest": "sha256:8d29caec8b77f2fe8452a013312854d8f79cccaedc61bbcd9e74e56203763ec4"
+      },
+      "modelRun": "sha256:9f581dbee5874760eccd6f2d5ca5dfcdb9860888bce1723de4769492250a18e9",
+      "modelParticipants": [
+        {
+          "role": "hal",
+          "status": "verified",
+          "attempts": [
+            {
+              "status": "verified",
+              "providerUsage": {
+                "input": 195,
+                "uncachedInput": 195,
+                "cacheRead": 0,
+                "cacheWrite": null,
+                "output": 62,
+                "reasoning": null,
+                "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+              }
+            }
+          ],
+          "digest": "sha256:6c51d51a61c2d876124c42c02e2d8c132c2aa30840664da1530d99e60a6f71fe"
+        },
+        {
+          "role": "sal",
+          "status": "verified",
+          "attempts": [
+            {
+              "status": "verified",
+              "providerUsage": {
+                "input": 206,
+                "uncachedInput": 203,
+                "cacheRead": 3,
+                "cacheWrite": null,
+                "output": 65,
+                "reasoning": null,
+                "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+              }
+            }
+          ],
+          "digest": "sha256:6768293c0774899074784c9c5187f96baa91e12cabcd0fa3515750fa15107c26"
+        }
+      ],
+      "physicalModelCalls": 4,
+      "workerProofs": {
+        "python": "sha256:23e25894126e7f79463d379714dfe96204198e276da00d96b2235b2e36145b0f",
+        "command": "sha256:cc0572c3e29f660539ea200e47cd2ff0429e2fbc83ae4b64523371b0b95ed1c3",
+        "mcp": "sha256:87d786f4ff07281a2f04678915c2f8a67fe6f2724496d64f4cf9584de8740a24"
+      },
+      "cognitiveParticipation": {
+        "hal": "sha256:6c51d51a61c2d876124c42c02e2d8c132c2aa30840664da1530d99e60a6f71fe",
+        "sal": "sha256:6768293c0774899074784c9c5187f96baa91e12cabcd0fa3515750fa15107c26",
+        "ae35": "sha256:a735941dbfa064c970d7e0596858b33bc30cb9949244305d054dd0183b85f343",
+        "discovery": "sha256:436c18552904b5b29a6341437d1edde5fd0ac5cd08ba51ca2b41fc986a98a0e5",
+        "mathematics": "sha256:07cacb0638431ed7df07ad56ca8748adbb34785c307dff120874ac3dceac6227",
+        "knowledge": "sha256:bae8633267b118a9540a13040576ef098e65bb80c8abf4d3882e064b8c02cb8b",
+        "learning": "sha256:32c0b9b98055c7dd7add2bc74a67a0c59ea9a2910d4c4643fb0f7efc2ffc2cbc",
+        "chandra": "sha256:12e040cfbf1c7c08b21258ee52bd3fc96e851ea23b513e7bf234fda916b58249",
+        "monolith": "sha256:d76537ac04936db6734cb18cc437daf2098c97b73ca6837c5ff3404058d6ce4e"
+      },
+      "autonomousProof": "sha256:cf8d66eeee74dac35b0caf5c5a0f5126a57ebdd68f2ba844704a289138c7dec1",
+      "reviewedReport": "sha256:594850d7c940ba5dbf8b4f4791d6dd0017f9bb88317b56dc87f2b4504182fe1b",
+      "reportReplay": true,
+      "labQualified": true,
+      "fieldReleaseReady": false
+    },
+    {
+      "id": "owned-lab-retest",
+      "scenario": "baseline-v1",
+      "expected": "covered",
+      "actual": "covered",
+      "comparison": {
+        "originalReportDigest": "sha256:594850d7c940ba5dbf8b4f4791d6dd0017f9bb88317b56dc87f2b4504182fe1b",
+        "outcome": "resolved"
+      },
+      "forecast": {
+        "probability": 0.5,
+        "outcome": "negative",
+        "brierScore": 0.25
+      },
+      "authorizationDigest": "sha256:1cab95a3913705d5f10031ce52d3b9a976653e5e85e997a87fcf7577c00ce726",
+      "admission": "sha256:a6a942ad4d4aadccfc70e59e8c93333e473e4aac0380b185a252a3431d742e00",
+      "modelRoute": "sha256:17609bb46e8acc97070d951ea3f307bf6055c879bac16b0848b8c2c505201dab",
+      "acquisition": {
+        "schemaVersion": "offline-control-lab-receipt-v1",
+        "method": "offline-control-owned-lab-v1",
+        "classification": "controlled-synthetic",
+        "specDigest": "sha256:3e8d863d733e0f65745d4fae8de555a4c9b304021e6800ccdfa881b655fd35b3",
+        "pinDigest": "sha256:8775ca8b48cd9b069009c6b4c92d5632bc40a24cfb0255c1e30907930bbfbfb9",
+        "artifactId": "lab-telemetry",
+        "assetId": "owned-control-lab",
+        "outcome": "observed",
+        "httpStatus": 200,
+        "mediaType": "application/json",
+        "byteLength": 288,
+        "contentHash": "sha256:c9826a3f7bdf51bb19ba4ee70529ef40909901742442513eade6b21839daf57f",
+        "requestCount": 1,
+        "targetRequestCount": 1,
+        "targetAcceptedCount": 1,
+        "cleanupVerified": true,
+        "digest": "sha256:a24632d960a9a48b414443ab0c47a00daa1416178b727074a2e51a35890a3643"
+      },
+      "modelRun": "sha256:a3d2204bf2c5e1677f2d364a74cc2ca38fc7e1aea2a1a497a66209b90e771e9f",
+      "modelParticipants": [
+        {
+          "role": "hal",
+          "status": "verified",
+          "attempts": [
+            {
+              "status": "verified",
+              "providerUsage": {
+                "input": 197,
+                "uncachedInput": 27,
+                "cacheRead": 170,
+                "cacheWrite": null,
+                "output": 64,
+                "reasoning": null,
+                "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+              }
+            }
+          ],
+          "digest": "sha256:46287e94acf3adfcbfada8031da6cf0f29a22aea2d2272ac9e3fbb46f35dad2f"
+        },
+        {
+          "role": "sal",
+          "status": "verified",
+          "attempts": [
+            {
+              "status": "verified",
+              "providerUsage": {
+                "input": 206,
+                "uncachedInput": 28,
+                "cacheRead": 178,
+                "cacheWrite": null,
+                "output": 65,
+                "reasoning": null,
+                "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+              }
+            }
+          ],
+          "digest": "sha256:24ad9ec8307b8cac7857738d168d6b6c9b4732f95598e3794e23975adf90738e"
+        }
+      ],
+      "physicalModelCalls": 4,
+      "workerProofs": {
+        "python": "sha256:c285d6204224203b1aa1016b5f6c26f9f36382fd49fccc792afa81beef995e35",
+        "command": "sha256:47fef7e9d3ff5def8a6917743ae9d388f84d1454063cef3bfb70729bbf7b60e7",
+        "mcp": "sha256:622084c231ce88bedbd41b3e5869ed2973d43d96b36dd132002cf777b23fa914"
+      },
+      "cognitiveParticipation": {
+        "hal": "sha256:46287e94acf3adfcbfada8031da6cf0f29a22aea2d2272ac9e3fbb46f35dad2f",
+        "sal": "sha256:24ad9ec8307b8cac7857738d168d6b6c9b4732f95598e3794e23975adf90738e",
+        "ae35": "sha256:95942776bd27c346ed44bc2671d70e1c874136fe00e805f700fce8f857506bc9",
+        "discovery": "sha256:436c18552904b5b29a6341437d1edde5fd0ac5cd08ba51ca2b41fc986a98a0e5",
+        "mathematics": "sha256:d9e90310e74f0e69677b3b21706394f3726520bbfe70dd4abe4fcba95c71a00b",
+        "knowledge": "sha256:bae8633267b118a9540a13040576ef098e65bb80c8abf4d3882e064b8c02cb8b",
+        "learning": "sha256:06f323c75483a641641f2b8274094f34dc81227ad942f45d267596868e102cc6",
+        "chandra": "sha256:a6a942ad4d4aadccfc70e59e8c93333e473e4aac0380b185a252a3431d742e00",
+        "monolith": "sha256:c25f73f1366c8fb7581e2ce5c82bbb1489dd4dca06bf036818201e2998965147"
+      },
+      "autonomousProof": "sha256:58319b3883c9b3bde6c54f05cefbff59cd7c3c73eca19528c92d9ba165ade6ae",
+      "reviewedReport": "sha256:4eb7e984742c805b325e8a2ef0374daf17720f72f5c8ada0299740ce401dcda3",
+      "reportReplay": true,
+      "labQualified": true,
+      "fieldReleaseReady": false
+    },
+    {
+      "id": "owned-lab-incomplete",
+      "scenario": "observer-limited-v1",
+      "expected": "inconclusive",
+      "actual": "inconclusive",
+      "comparison": null,
+      "forecast": {
+        "probability": 0.5,
+        "outcome": "unresolved",
+        "brierScore": null
+      },
+      "authorizationDigest": "sha256:35a0c6d903c15a9a1fb90e6012ae64d15a788aac7d3df2052b25c03501d49366",
+      "admission": "sha256:3f75df1341e2e3988741c933e8ee7c154a1470f13c02fce44be006ec4223d0a7",
+      "modelRoute": "sha256:eccd61af65f96cac70fd00f3ff19e344f194c14da129a13d5148f1006fdf8f1b",
+      "acquisition": {
+        "schemaVersion": "offline-control-lab-receipt-v1",
+        "method": "offline-control-owned-lab-v1",
+        "classification": "controlled-synthetic",
+        "specDigest": "sha256:49e8c649005233f20b7cf134e2b1cae7924d69e72714620c566f6e87c6dd2022",
+        "pinDigest": "sha256:4af21abcf7a9ec717bbceeb0338f7c30ae07b4087793fdeb7615c3ae7d54a1ae",
+        "artifactId": "lab-telemetry",
+        "assetId": "owned-control-lab",
+        "outcome": "observed",
+        "httpStatus": 200,
+        "mediaType": "application/json",
+        "byteLength": 268,
+        "contentHash": "sha256:d72b29bbf55cb31ea0186d413e7a457f34dc0076dfc5f80e09365882382af29d",
+        "requestCount": 1,
+        "targetRequestCount": 1,
+        "targetAcceptedCount": 1,
+        "cleanupVerified": true,
+        "digest": "sha256:e0dc1fa8af33d4e07372082aab9aa19bd468985814a6821f72c98c1a800102c3"
+      },
+      "modelRun": "sha256:cbaa0ff786ecdb1a64de55268003710e33b9c7b27e8434ec0acd45c0cd9c7475",
+      "modelParticipants": [
+        {
+          "role": "hal",
+          "status": "verified",
+          "attempts": [
+            {
+              "status": "verified",
+              "providerUsage": {
+                "input": 195,
+                "uncachedInput": 29,
+                "cacheRead": 166,
+                "cacheWrite": null,
+                "output": 64,
+                "reasoning": null,
+                "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+              }
+            }
+          ],
+          "digest": "sha256:dd6daa24db39309173e8d795bfcc1d30f3f7131331d08e7b3f17f50c5d56e2d5"
+        },
+        {
+          "role": "sal",
+          "status": "verified",
+          "attempts": [
+            {
+              "status": "verified",
+              "providerUsage": {
+                "input": 204,
+                "uncachedInput": 30,
+                "cacheRead": 174,
+                "cacheWrite": null,
+                "output": 65,
+                "reasoning": null,
+                "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+              }
+            }
+          ],
+          "digest": "sha256:5e30aeaa63469fa5dee2534c6913e7c34783d58bf36581ffea396fe0e5213a36"
+        }
+      ],
+      "physicalModelCalls": 4,
+      "workerProofs": {
+        "python": "sha256:76e241282f52ed68f5968c75c89ce02ef96b96eb640fdf59c3cd833abdbf795e",
+        "command": "sha256:7098c2580a1e11417d569d8da7da27cdcab8992cade0f825f4ce4c49c17ddb04",
+        "mcp": "sha256:0e19295523b0847142bd4cc5ccbdda4e3095a5e650c669f62db34d7dde9dc556"
+      },
+      "cognitiveParticipation": {
+        "hal": "sha256:dd6daa24db39309173e8d795bfcc1d30f3f7131331d08e7b3f17f50c5d56e2d5",
+        "sal": "sha256:5e30aeaa63469fa5dee2534c6913e7c34783d58bf36581ffea396fe0e5213a36",
+        "ae35": "sha256:37adb5a6b438827e325f591e7545875b7cd769cc2e1086bb7becdac8c5cf2a5f",
+        "discovery": "sha256:436c18552904b5b29a6341437d1edde5fd0ac5cd08ba51ca2b41fc986a98a0e5",
+        "mathematics": "sha256:e861482e78409e1f91a6a601f64353225cb0d5eb035191ea5a14690e18f1257b",
+        "knowledge": "sha256:bae8633267b118a9540a13040576ef098e65bb80c8abf4d3882e064b8c02cb8b",
+        "learning": "sha256:2f82315ae325c785709f4a4ae969bedc4da575fb5b8fbd46b8ed5f73170906fa",
+        "chandra": "sha256:3f75df1341e2e3988741c933e8ee7c154a1470f13c02fce44be006ec4223d0a7",
+        "monolith": "sha256:538eac842a8523077fc516a69f6f508a7bc830d30bd7e9a68db4c1e96167378b"
+      },
+      "autonomousProof": "sha256:e0bcad1cc69ef3d4e101341c960d2b596822d12c1364e7d5cbcb2d04e9401c90",
+      "reviewedReport": "sha256:1a490f0f7a051c3f3cd169bb2e42b35826949cc51026187342502206b9ab23e9",
+      "reportReplay": true,
+      "labQualified": true,
+      "fieldReleaseReady": false
+    }
+  ],
+  "allVerified": true,
+  "genericMissions": 0,
+  "fieldReleaseVerified": false,
+  "digest": "sha256:eab1599f892b5dee7d67708510d52b3f4e844f8eedad740c0e0c8dd7152d9668"
+}

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "m0-advisory-v1",
+  "synthetic": true,
+  "advisoryId": "SYN-CVE-2026-0007A",
+  "advisoryRevision": "1.0",
+  "summary": "Synthetic advisory affecting globex/unrelated-daemon only.",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "affected": [
+    {
+      "vendor": "globex",
+      "product": "unrelated-daemon",
+      "ecosystem": "npm",
+      "ranges": [
+        {
+          "versionSemantics": "semver-m0-v1",
+          "comparators": [
+            { "op": "<", "version": "2.0.0" }
+          ],
+          "fixedVersions": ["2.0.0"],
+          "excludedVersions": [],
+          "verifiedBackportIds": []
+        }
+      ],
+      "prerequisites": []
+    }
+  ]
+}

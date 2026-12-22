@@ -1,0 +1,80 @@
+{
+  "extensionId": "skill.owasp-secure-code-review",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "OWASP/CheatSheetSeries",
+    "url": "https://github.com/OWASP/CheatSheetSeries/blob/b21ad045cb12db58263b577b65c0ea9beb7d6527/cheatsheets/Secure_Code_Review_Cheat_Sheet.md",
+    "revision": "b21ad045cb12db58263b577b65c0ea9beb7d6527",
+    "licence": {
+      "spdx": "CC-BY-SA-4.0",
+      "noticeFile": "LICENSE.md",
+      "attribution": "OWASP Foundation — Secure Code Review Cheat Sheet, licensed CC BY-SA 4.0; vendored unmodified."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:d6833668e075d7b8bfd81c23b857fa4bee5d7cf9978102432224a027d2c1becc",
+      "bytes": 1053
+    },
+    {
+      "path": "LICENSE.md",
+      "sha256": "sha256:2b47ecdd5078e948395bc5980226933854228ff688f10d1dd059208be4956084",
+      "bytes": 18637
+    },
+    {
+      "path": "Secure_Code_Review_Cheat_Sheet.md",
+      "sha256": "sha256:1b0aba295eccb1817747e56b2ac8433a31b9ab772cc0595ec468fa2e4e566d19",
+      "bytes": 20920
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.owasp-secure-code-review#Secure_Code_Review_Cheat_Sheet.md",
+      "path": "Secure_Code_Review_Cheat_Sheet.md",
+      "title": "Secure code review (OWASP Cheat Sheet Series)",
+      "priority": 50,
+      "categories": [
+        "secure-code-review",
+        "review-methodology"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Large reference; selected as a whole document when it fits the knowledge allocation, otherwise as individually ranked sections",
+        "Contains only benign local pattern-search examples; Odyssey does not run them"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Review types (baseline/diff), methodology, vulnerability patterns, data-flow and threat-based techniques, business-logic review, checklists and SDLC integration. Fully read.",
+    "limitations": [
+      "Large reference; selected as a whole document when it fits the knowledge allocation, otherwise as individually ranked sections",
+      "Contains only benign local pattern-search examples; Odyssey does not run them"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "source-code-review"
+    ],
+    "missionFamilies": "all",
+    "categories": [
+      "secure-code-review",
+      "review-methodology"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

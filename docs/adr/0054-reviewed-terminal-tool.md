@@ -1,0 +1,15 @@
+# ADR 0054 — Reviewed terminal tool and dependent Python
+
+**Date** 2026-12-21
+
+**Status** Implemented and qualified for the owned synthetic terminal laboratory.
+
+ENG-04 introduces `laboratory-terminal`, pinned to the same three owned web resources and qualified Python worker as ENG-03. A separate immutable reviewed first-party tool manifest provides the executable, module, image and environment digests, version, reviewed argument and result schemas, declared effect and input/output caps. The existing extension catalogue remains informational. Assessment command authorization belongs to CHANDRA and the engagement ledger. The manifest contains the reviewed built-in JSON formatting effect. New tool effects require implementation and qualification.
+
+The operator's explicit creation grant records the qualified manifest with its exact engagement revision and plan scope. MONOLITH schema v4 migrates earlier versions additively. Under the durable scheduler lease, a command reservation checks the active tool review and current action or phase approval, all three successful acquisition receipts in approved order, exact hashes and shared budgets. Revocation is audited and blocks further affected dispatch and commitment. An interrupted or uncertain job retains its reservation, and exact worker recovery verifies cleanup without replaying the command.
+
+The adapter renders only reviewed option values into a fixed argv, using a host-owned source that checks the interpreter and module identity inside the worker immediately before launching the real subprocess. Input bytes are rehashed and decoded inside the guest, and the subprocess receives the resulting JSON array through stdin. The inherited existing worker supplies the network-denied, read-only, resource-bounded environment, output capture, watchdog, cancellation and job recovery. Model-generated source is restricted to the separate Python workflow. No worker control credential or host executable interface enters model context.
+
+DISCOVERY's terminal question uses the web-engagement domain at revision 0.2. It independently compares the entire command JSON output with the three original normalized acquisition records. A Python source revision must pin the verified command artifact as its sole input. Python result verification independently derives the seven configuration fields from the original records and records observations with command and acquisition references. AE-35 allocates context to these artifacts, and the HAL prompt presents the actual stdin representation and execution diagnostics. SAL retains its independent advisory primary-evidence review.
+
+The workstation displays the typed command preview and receipts as inert text. Reviewed local reports retain the exact command and script lineage. Redacted Markdown/PDF use closed labels and counts. The terminal profile's scope is the same local owned synthetic service; further command effects, other runtime environments and live target operation require their corresponding qualification.

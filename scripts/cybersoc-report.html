@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odyssey · CyberSOCEval · HAL report reading</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142f3b;background:#f3f5f2;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1020px;margin:auto;padding:36px 5%}header{border-top:5px solid #163842;padding-top:20px}
+h1{font-size:clamp(32px,5vw,47px);letter-spacing:-.046em;line-height:1.04;margin:16px 0}
+h2{font-size:22px;letter-spacing:-.025em;margin:24px 0 8px}h3{font-size:16px;margin:0 0 8px}
+p{max-width:85ch;margin:8px 0}.note,footer,small{font-size:14px;color:#425962}
+.kicker{letter-spacing:1.8px;font-size:12px;font-weight:720}nav,.controls{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 15px}
+button,select{background:white;border:1px solid #849391;color:#163842;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{background:#153946;color:white;border-color:#153946}
+article{background:white;border:1px solid #d5deda;border-radius:13px;padding:18px 20px;margin-top:12px;break-inside:avoid}
+.bar{display:grid;grid-template-columns:85px 1fr 66px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.track{height:13px;border-radius:3px;background:#edf1ef}.bar b{text-align:right}
+i.fill{display:block;border-radius:3px;height:100%}.teal{background:#087565}.blue{background:#4b6c92}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px}td,th{text-align:right;padding:10px 7px;border-bottom:1px solid #d7dfdc}
+th{color:#405760}th:first-child,td:first-child{text-align:left}tbody tr:hover{background:#e8eeed}
+a{color:#04604f}footer{border-top:1px solid #c5d0ce;margin-top:30px;padding:14px 0}
+.range{position:relative;margin:18px 0 4px;height:22px;background:#edf1f0}
+.range:before{content:"";position:absolute;left:50%;border-left:2px dashed #5e7779;height:100%}
+.segment,.marker{position:absolute;background:#22588b;top:8px;height:6px;border-radius:4px}
+.marker{background:#133740;border-radius:50%;width:14px;height:14px;top:4px;transform:translateX(-50%)}
+.axis,.compare{display:flex;justify-content:space-between;font-size:13px;gap:8px}.compare{font-size:16px;flex-wrap:wrap}
+.mini{display:inline-block;width:clamp(30px,8vw,95px);margin-right:7px;vertical-align:middle;height:9px;background:#e1e7e5}
+.value{display:inline-block;min-width:60px}.better{color:#046552}.worse{color:#9e371f}.numeric{font-size:20px}
+@media(max-width:680px){main{padding:18px 4%}.grid{grid-template-columns:1fr}article{padding:13px}
+button{padding:9px;font-size:14px}.mini{display:none}.value{min-width:0}td,th{padding:8px 5px}table{font-size:13px}}
+@media print{body{background:white;font-size:13px;-webkit-print-color-adjust:exact}main{padding:0}main section[hidden]{display:block!important}nav,.controls{display:none}section{break-before:page}#performance{break-before:auto}tr{break-inside:avoid}}
+strong.big{font-size:clamp(34px,6vw,48px);letter-spacing:-.04em;display:block}
+.bar .track{overflow:hidden}.track{background:linear-gradient(to right,#e6eeed 49.8%, #a4b7b7 50%, #e6eeed 50.2%)}
+.stack{display:flex;height:20px;margin-top:8px;overflow:hidden;border-radius:4px}
+.key{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;margin:12px 0}
+.key i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:2px}
+.exact{background:#087565}.missing{background:#4b6c92}.extra{background:#ca762c}.mixed{background:#883d63}.invalid{background:#5b6264}
+small{overflow-wrap:anywhere}label{display:grid;gap:4px;font-size:14px}
+</style></head>
+<body><main><header><div class="kicker">ODYSSEY &nbsp; / &nbsp; M3.2B-15 &nbsp; / &nbsp; 16 DEC 2026</div>
+<h1>Reading security reports</h1>
+<p>CyberSOCEval · Threat Intelligence Reasoning · 65 questions on 8 CrowdStrike reports</p>
+<p class="note">HAL · local modified Qwen 27B · constrained JSON · text only · no SAL, GLM or additional knowledge</p></header>
+<nav aria-label="Results views"><button aria-pressed="true" aria-controls="performance">Performance</button><button aria-pressed="false" aria-controls="distribution">Distribution</button><button aria-pressed="false" aria-controls="confidence">Statistical confidence</button></nav>
+<section id="performance"></section>
+<section id="distribution" hidden><h2>Where points were lost</h2><article id="breakdown"></article>
+<h2>Question ledger</h2>
+<div class="controls">
+<label>Report<select id="report"><option value="">All reports</option></select></label>
+<label>Question<select id="kind"><option value="">All questions</option><option value="one">One correct choice</option><option value="many">Multiple correct choices</option><option value="stated">Count specified</option><option value="count">Count ignored</option></select></label>
+<label>Outcome<select id="result"><option value="">All outcomes</option><option value="fail">All failures</option></select></label>
+</div>
+<article id="ledger" aria-live="polite"></article>
+</section>
+<section id="confidence" hidden></section>
+<footer>Local pilot · Official Meta scorer, Odyssey delivery and selected subset. No leaderboard comparison. The stopped free-form trial is separate.
+<p>Text extraction excludes image-only evidence. The same report can support many questions. Time includes local processing and any prefix reuse.</p>
+<small id="digest"></small></footer>
+</main><script>
+"use strict";
+const data=__RESULTS__;
+const rows=data.cases, reports=[...new Set(rows.map(r=>r.report))];
+const get=id=>document.getElementById(id);
+const sum=(a,f)=>a.reduce((s,r)=>s+Number(f(r)),0);
+const pct=x=>x==null?"—":(100*x).toFixed(2)+"%";
+const sec=n=>n.toFixed(2)+" s";
+const mid=a=>{const t=a.map(r=>r.seconds).sort((a,b)=>a-b);return t.length?sec((t[(t.length-1)>>1]+t[t.length>>1])/2):"—"};
+const rate=(a,k)=>{const b=k.startsWith("strict")?a:a.filter(r=>r.parsed);return b.length?sum(b,r=>r[k])/b.length:null};
+const table=(cols,body)=>'<div class="scroll"><table><thead><tr>'+cols.map(c=>'<th scope="col">'+c+'</th>').join("")+'</tr></thead><tbody>'+
+ body.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+const bar=(label,x,cls)=>'<div class="bar"><span>'+label+'</span><div class="track"><i class="fill '+cls+'" style="width:'+100*x+'%"></i></div><b>'+pct(x)+'</b></div>';
+const valid=rows.filter(r=>r.valid),parsed=rows.filter(r=>r.parsed),stated=rows.filter(r=>r.requested!=null);
+function card(k,title,caption){
+ const x=rate(rows,k);
+ return '<article><div class="kicker">'+title+'</div><strong class="big">'+pct(x)+'</strong>'+caption+
+ bar("Meta",x,"teal")+bar("All cases",rate(rows,"strict"+k[0].toUpperCase()+k.slice(1)),"blue")+'</article>';
+}
+const split=(name,a)=>[name,a.length,sum(a,r=>r.strictExact),pct(rate(a,"strictExact")),pct(rate(a,"strictJaccard")),mid(a)];
+const groups=[["Single answer",rows.filter(r=>r.expectedCount===1)],["Multiple answers",rows.filter(r=>r.expectedCount>1)],
+ ["Count specified",stated],["Other wording",rows.filter(r=>!r.requested)]];
+const p=rows.filter(r=>r.first),q=rows.filter(r=>!r.first),e=data.exclusions;
+get("performance").innerHTML='<h2>Official scores</h2><div class="grid">'+
+ card("exact","EXACT MATCH",sum(parsed,r=>r.exact)+' of '+parsed.length+' parsed replies matched every choice.')+
+ card("jaccard","MEAN JACCARD","Shared choices divided by the union, averaged across questions.")+'</div>'+
+ '<p class="note">Both scales run from 0% to 100%. Meta excludes parse errors. The all-case check counts every invalid reply as zero. '+parsed.length+' parsed and '+valid.length+' valid out of '+rows.length+'.</p>'+
+ '<article><h3>Question types · all cases</h3>'+table(["Group","N","Exact","Exact %","Jaccard","Median time"],groups.map(g=>split(...g)))+
+ '<p class="note">The first two rows group by answer key size. The next two group by wording. Of '+stated.length+' explicit numerical requests, '+sum(stated,r=>r.valid&&r.chosenCount===r.requested)+' returned the requested number of choices. Matching the count alone earns no credit.</p></article>'+
+ '<article><h3>Time through HAL</h3>'+table(["Position","N","Median","Mean","Maximum"],[["All",rows],["First on report",p],["Later on report",q]].map(([k,a])=>[k,a.length,mid(a),sec(sum(a,r=>r.seconds)/a.length),sec(Math.max(...a.map(r=>r.seconds)))]))+
+ '<p>'+Math.floor(data.seconds/60)+' min '+(data.seconds%60).toFixed(1)+' s total. Input ranged from '+Math.min(...rows.map(r=>r.inputTokens))+' to '+Math.max(...rows.map(r=>r.inputTokens))+' tokens. Context limit of 8,192.</p></article>'+
+ '<article><h3>How to read this pilot</h3><p>Choosing every option would score 0% exact and '+pct(sum(rows,r=>r.expectedCount/r.optionCount)/rows.length)+' mean Jaccard. This illustrates how partial credit behaves.</p>'+
+ '<p>On just the '+stated.length+' questions with an explicit count, choosing that many options uniformly at random would average '+pct(data.chanceExactStated)+' exact. HAL scored '+pct(rate(stated,"strictExact"))+' exact on those questions.</p>'+
+ '<p>Of 588 questions, '+e.publisher+' were from other publishers, '+e.context+' exceeded the report budget and '+e.scope+' were outside the selected reading tasks. Only the complete structured run appears here.</p></article>';
+const names={exact:"Exact",missing:"Missing only",extra:"Extra only",mixed:"Both",invalid:"Invalid"};
+const entries=Object.entries(names);
+const count=(a,k)=>a.filter(r=>r.category===k).length;
+const countRows=[["Single answer",valid.filter(r=>r.expectedCount===1)],
+ ["Multiple · count specified",valid.filter(r=>r.expectedCount>1&&r.requested)],
+ ["Multiple · other wording",valid.filter(r=>r.expectedCount>1&&!r.requested)]].map(([label,a])=>[
+ label,a.length,sum(a,r=>r.chosenCount<r.expectedCount),sum(a,r=>r.chosenCount===r.expectedCount),
+ sum(a,r=>r.chosenCount>r.expectedCount),sum(a,r=>r.chosenCount===r.optionCount),sum(a,r=>r.strictExact)]);
+const hits=sum(valid,r=>r.expectedCount-r.missing),missed=sum(valid,r=>r.missing),extra=sum(valid,r=>r.extra);
+const byReport=reports.map(g=>[g,rows.filter(r=>r.report===g)]);
+get("breakdown").innerHTML='<h3>All questions · number of replies</h3><div class="stack">'+entries.map(([k,v])=>'<span class="'+k+'" style="width:'+100*count(rows,k)/rows.length+'%" title="'+v+'"></span>').join("")+
+ '</div><div class="key">'+entries.map(([k,v])=>'<span><i class="'+k+'"></i>'+v+' · '+count(rows,k)+'</span>').join("")+'</div>'+
+ '<p>Across '+valid.length+' valid answers, HAL chose '+hits+' correct options and '+extra+' extra options. It missed '+missed+' correct options.</p>'+
+ '<p class="note">Pooled choice precision '+pct(hits+extra?hits/(hits+extra):null)+' · recall '+pct(hits+missed?hits/(hits+missed):null)+'. These diagnostics give larger answer sets more weight. Meta scores each question separately.</p>'+
+ '<h2>Did the answer size match?</h2>'+
+ table(["Valid replies","N","Too few","Right size","Too many","Picked all","Exact"],countRows)+
+ '<p class="note">The answer key determines the correct size. “Picked all” is a subset of “Too many” here. The count check recognizes pick, select or choose followed by a digit.</p>'+
+ '<h2>By report</h2>'+
+ table(["Report","N","Exact","Exact %","Jaccard","Median time"],byReport.map(g=>split(...g)))+
+ '<p class="note">Scores here include all cases. Missing and extra count individual choices. Both means at least one of each. Invalid replies earn zero on this view.</p>';
+for(const report of reports)get("report").add(new Option(report,report));
+for(const [k,v] of entries)get("result").add(new Option(v,k));
+function refresh(){
+ const report=get("report").value,result=get("result").value,kind=get("kind").value;
+ const subset=rows.filter(r=>(!report||report===r.report)&&(!result||(result==="fail"?r.category!=="exact":r.category===result))&&
+ (!kind||({one:r.expectedCount===1,many:r.expectedCount>1,stated:!!r.requested,count:!!r.requested&&(!r.valid||r.requested!==r.chosenCount)})[kind]));
+ get("ledger").innerHTML='<h3>'+subset.length+' questions · '+pct(rate(subset,"strictExact"))+' exact · '+pct(rate(subset,"strictJaccard"))+' Jaccard</h3>'+
+ table(["ID","Report","Outcome","Chosen","Key size","Missing","Extra","Jaccard","Time"],subset.map(r=>[r.id,r.report,names[r.category],r.prediction||"—",r.expectedCount,r.missing,r.extra,pct(r.strictJaccard),sec(r.seconds)]));
+}
+for(const id of ["report","kind","result"])get(id).onchange=refresh;
+refresh();
+const labels={exact:"Meta exact",jaccard:"Meta Jaccard",strictExact:"All cases · exact",strictJaccard:"All cases · Jaccard"};
+function band([key,b]){
+ if(b.point===null)return "<article>"+labels[key]+" unavailable</article>";
+ return '<article><h3>'+labels[key]+' · '+pct(b.point)+'</h3><p>95% interval '+pct(b.lo)+' to '+pct(b.hi)+'</p>'+
+ '<div class="range"><span class="segment" style="left:'+100*b.lo+'%;width:'+100*(b.hi-b.lo)+'%"></span><span class="marker" style="left:'+100*b.point+'%"></span></div>'+
+ '<div class="axis"><span>0%</span><span>50%</span><span>100%</span></div><small>'+b.draws.toLocaleString("en-US")+' usable draws</small></article>';
+}
+get("confidence").innerHTML='<h2>How much does report selection matter?</h2><p>Questions share evidence. Each draw resamples eight whole reports with replacement and recomputes the question-weighted score. The dot shows the observed score. The line covers the middle 95% of draws.</p>'+
+ '<div class="grid">'+Object.entries(data.intervals).map(band).join("")+'</div>'+
+ '<article><h3>Leave one report out</h3>'+table(["Omitted report","Remaining",...Object.values(labels)],byReport.map(([g,a])=>[g,rows.length-a.length,...Object.values(data.intervals).map(b=>pct(b.omit[g]))]))+'</article>'+
+ '<p class="note">100,000 draws · seed 3215 · percentile intervals. Eight purposefully selected reports give limited evidence about unseen material. This check captures report mix, leaving model randomness and training overlap unmeasured.</p>';
+get("digest").textContent="Run SHA-256 · "+data.auditSHA256;
+const buttons=Array.from(document.querySelectorAll("nav button"));
+for(const b of buttons)b.onclick=()=>{for(const t of buttons){
+ get(t.getAttribute("aria-controls")).hidden=t!==b;
+ t.setAttribute("aria-pressed",String(t===b));
+}};
+</script></body></html>

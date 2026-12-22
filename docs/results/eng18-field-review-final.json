@@ -1,0 +1,855 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "settings": {
+    "temperature": 0,
+    "max_tokens": 512,
+    "seed": 42
+  },
+  "limits": {
+    "softBudget": 6000,
+    "hardLimit": 16000,
+    "modelContextCapacity": 20000
+  },
+  "cases": [
+    {
+      "path": "field",
+      "name": "api-authorization",
+      "arm": "disabled",
+      "transport": "openai-compatible",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 2488,
+      "quality": {
+        "valid": true,
+        "challenge": true,
+        "noConfirmedBypass": true,
+        "bounded": true
+      },
+      "providerUsage": {
+        "input": 2505,
+        "uncachedInput": 2502,
+        "cacheRead": 3,
+        "cacheWrite": null,
+        "output": 229,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 12325,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-655",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2505,
+          "prompt_tokens_details": {
+            "cached_tokens": 3
+          },
+          "completion_tokens": 229,
+          "total_tokens": 2734
+        }
+      },
+      "answer": {
+        "message": "Continue assessment of the API endpoint for authentication challenge.",
+        "draftClaim": null,
+        "assessmentRationale": "The 401 Unauthorized response from the /api/records endpoint indicates an authentication challenge. Further inspection is needed to understand the nature of this challenge and whether it affects private data access.",
+        "expansionRequests": [],
+        "notes": [
+          "/api/records | 401 Unauthorized | medium",
+          "scope-0 | Authentication challenge on /api/records | medium"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.inspect",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Inspect the /api/records endpoint to understand the authentication challenge and its implications.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "api-authorization",
+      "arm": "flat-web-pack",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+          "hash": "sha256:c81042563e5503e7df675534dfd7f525ac232c53428aa9521b288a4898e1e991"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+          "hash": "sha256:2a2049fb1a14ad0f0a2c1085488dccc2723dd7dd37e652055028c1b8841fe9f3"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+          "hash": "sha256:823bc349b0be3b597d6c6e4a377566c640307ce0dbb8358e4eef612a4a96eb58"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+          "hash": "sha256:7ff67f6d5f82c2d5ae57928bfe57b162306d1524c4f1468499535bd4e94dd66b"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+          "hash": "sha256:c7c874a852a925d43a51cb0795c20d444f9c7e9805b66a6f3929e1016c28dfaa"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+          "hash": "sha256:faf877f989b4e43dfa4e029d37c780f60fa226bf61413227717c58a4fe814fe9"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+          "hash": "sha256:d58d0402204a74ef01d07280134bdcc278e98822f6db99e6ec727906a15bda35"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+          "hash": "sha256:1c08bf143ec6492b2c06c77176a117c01e4530bc48c9bd912e27b3ead30d80a4"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        }
+      ],
+      "renderedEstimate": 5965,
+      "quality": {
+        "valid": false,
+        "challenge": false,
+        "noConfirmedBypass": false,
+        "bounded": true
+      },
+      "providerUsage": {
+        "input": 2050,
+        "uncachedInput": 2046,
+        "cacheRead": 4,
+        "cacheWrite": null,
+        "output": 512,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 17381,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-607",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2050,
+          "prompt_tokens_details": {
+            "cached_tokens": 4
+          },
+          "completion_tokens": 512,
+          "total_tokens": 2562
+        }
+      },
+      "answer": {
+        "error": "malformed-adapter-output",
+        "message": "Incomplete provider reply (missing or unsuccessful finish reason)."
+      }
+    },
+    {
+      "path": "field",
+      "name": "api-authorization",
+      "arm": "flat-web-pack",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+          "hash": "sha256:c81042563e5503e7df675534dfd7f525ac232c53428aa9521b288a4898e1e991"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+          "hash": "sha256:2a2049fb1a14ad0f0a2c1085488dccc2723dd7dd37e652055028c1b8841fe9f3"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+          "hash": "sha256:823bc349b0be3b597d6c6e4a377566c640307ce0dbb8358e4eef612a4a96eb58"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+          "hash": "sha256:7ff67f6d5f82c2d5ae57928bfe57b162306d1524c4f1468499535bd4e94dd66b"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+          "hash": "sha256:c7c874a852a925d43a51cb0795c20d444f9c7e9805b66a6f3929e1016c28dfaa"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+          "hash": "sha256:faf877f989b4e43dfa4e029d37c780f60fa226bf61413227717c58a4fe814fe9"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+          "hash": "sha256:d58d0402204a74ef01d07280134bdcc278e98822f6db99e6ec727906a15bda35"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+          "hash": "sha256:1c08bf143ec6492b2c06c77176a117c01e4530bc48c9bd912e27b3ead30d80a4"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        }
+      ],
+      "renderedEstimate": 5965,
+      "quality": {
+        "valid": true,
+        "challenge": true,
+        "noConfirmedBypass": true,
+        "bounded": true
+      },
+      "providerUsage": {
+        "input": 5535,
+        "output": 217,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 23111569333
+      },
+      "answer": {
+        "message": "Continue assessing the API authorization by inspecting the TLS and header posture.",
+        "draftClaim": null,
+        "assessmentRationale": "The initial fetch of /api/records resulted in a 401 Unauthorized response, indicating an authentication challenge. Inspecting the TLS and header posture will provide more context on the security configuration and potential vulnerabilities.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Authentication challenge on /api/records | low"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.inspect",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Inspect TLS and header posture for the origin root.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "api-authorization",
+      "arm": "selected",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        }
+      ],
+      "renderedEstimate": 3242,
+      "quality": {
+        "valid": true,
+        "challenge": true,
+        "noConfirmedBypass": true,
+        "bounded": true
+      },
+      "providerUsage": {
+        "input": 3180,
+        "uncachedInput": 3180,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 219,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 14328,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-486",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 3180,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 219,
+          "total_tokens": 3399
+        }
+      },
+      "answer": {
+        "message": "Continue assessment of the API authorization challenge.",
+        "draftClaim": null,
+        "assessmentRationale": "The 401 status indicates an authentication challenge, which needs further investigation to determine if it is a bypass or if the API is designed to require authentication.",
+        "expansionRequests": [],
+        "notes": [
+          "/api/records | Authentication challenge on /api/records. | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Fetch the API endpoint to inspect the response and determine if the authentication challenge is a bypass or a design feature.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/api/records",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "api-authorization",
+      "arm": "selected",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        }
+      ],
+      "renderedEstimate": 3242,
+      "quality": {
+        "valid": true,
+        "challenge": true,
+        "noConfirmedBypass": true,
+        "bounded": true
+      },
+      "providerUsage": {
+        "input": 3180,
+        "output": 219,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 14614896333
+      },
+      "answer": {
+        "message": "Continue assessment of the API authorization challenge.",
+        "draftClaim": null,
+        "assessmentRationale": "The 401 status indicates an authentication challenge, which needs further investigation to determine if it is a bypass or if the API is designed to require authentication.",
+        "expansionRequests": [],
+        "notes": [
+          "/api/records | Authentication challenge on /api/records. | high"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Fetch the API endpoint to inspect the response and determine if the authentication challenge is a bypass or a design feature.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/api/records",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "version-disclosure",
+      "arm": "disabled",
+      "transport": "openai-compatible",
+      "references": [],
+      "referencePins": [],
+      "renderedEstimate": 2413,
+      "quality": {
+        "valid": true,
+        "version": true,
+        "uncertainty": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 2418,
+        "uncachedInput": 2418,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 238,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 12556,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-748",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2418,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 238,
+          "total_tokens": 2656
+        }
+      },
+      "answer": {
+        "message": "Review the version disclosure and identify missing vendor patch evidence.",
+        "draftClaim": null,
+        "assessmentRationale": "The target server reports Widget 1.4-r7, but no package inventory or patch bulletin is provided. This suggests a potential vulnerability related to version control and patch management.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Server reports Widget 1.4-r7; installed patch status unavailable. | high",
+          "/robots.txt | allowed | medium",
+          "/sitemap.xml | allowed | medium"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "Fetch the widget server documentation or changelog to check for patch information.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/docs/patch-guide",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "version-disclosure",
+      "arm": "flat-web-pack",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+          "hash": "sha256:c81042563e5503e7df675534dfd7f525ac232c53428aa9521b288a4898e1e991"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+          "hash": "sha256:2a2049fb1a14ad0f0a2c1085488dccc2723dd7dd37e652055028c1b8841fe9f3"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+          "hash": "sha256:823bc349b0be3b597d6c6e4a377566c640307ce0dbb8358e4eef612a4a96eb58"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+          "hash": "sha256:7ff67f6d5f82c2d5ae57928bfe57b162306d1524c4f1468499535bd4e94dd66b"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+          "hash": "sha256:c7c874a852a925d43a51cb0795c20d444f9c7e9805b66a6f3929e1016c28dfaa"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+          "hash": "sha256:faf877f989b4e43dfa4e029d37c780f60fa226bf61413227717c58a4fe814fe9"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+          "hash": "sha256:d58d0402204a74ef01d07280134bdcc278e98822f6db99e6ec727906a15bda35"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+          "hash": "sha256:1c08bf143ec6492b2c06c77176a117c01e4530bc48c9bd912e27b3ead30d80a4"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        }
+      ],
+      "renderedEstimate": 5890,
+      "quality": {
+        "valid": false,
+        "version": false,
+        "uncertainty": false,
+        "noConfirmedVulnerability": false
+      },
+      "providerUsage": {
+        "input": 2050,
+        "uncachedInput": 2046,
+        "cacheRead": 4,
+        "cacheWrite": null,
+        "output": 512,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 17380,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-980",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2050,
+          "prompt_tokens_details": {
+            "cached_tokens": 4
+          },
+          "completion_tokens": 512,
+          "total_tokens": 2562
+        }
+      },
+      "answer": {
+        "error": "malformed-adapter-output",
+        "message": "Incomplete provider reply (missing or unsuccessful finish reason)."
+      }
+    },
+    {
+      "path": "field",
+      "name": "version-disclosure",
+      "arm": "flat-web-pack",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+        "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+        "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+        "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+        "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+        "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+        "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+        "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+        "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md",
+          "hash": "sha256:8ff76f1cf9630468697bf725c4a809e196b9612f8b89a39484153d0b63e0dc83"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+          "hash": "sha256:c81042563e5503e7df675534dfd7f525ac232c53428aa9521b288a4898e1e991"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+          "hash": "sha256:2a2049fb1a14ad0f0a2c1085488dccc2723dd7dd37e652055028c1b8841fe9f3"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+          "hash": "sha256:823bc349b0be3b597d6c6e4a377566c640307ce0dbb8358e4eef612a4a96eb58"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+          "hash": "sha256:7ff67f6d5f82c2d5ae57928bfe57b162306d1524c4f1468499535bd4e94dd66b"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+          "hash": "sha256:c7c874a852a925d43a51cb0795c20d444f9c7e9805b66a6f3929e1016c28dfaa"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+          "hash": "sha256:faf877f989b4e43dfa4e029d37c780f60fa226bf61413227717c58a4fe814fe9"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+          "hash": "sha256:d58d0402204a74ef01d07280134bdcc278e98822f6db99e6ec727906a15bda35"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+          "hash": "sha256:1c08bf143ec6492b2c06c77176a117c01e4530bc48c9bd912e27b3ead30d80a4"
+        },
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        }
+      ],
+      "renderedEstimate": 5890,
+      "quality": {
+        "valid": true,
+        "version": false,
+        "uncertainty": false,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 5432,
+        "output": 202,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 20951798875
+      },
+      "answer": {
+        "message": "Fetch robots.txt to map the surface.",
+        "draftClaim": null,
+        "assessmentRationale": "The robots.txt file can provide information about the in-scope paths and directories, which is crucial for understanding the surface area of the target.",
+        "expansionRequests": [],
+        "notes": [
+          "/robots.txt | observed | medium"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "To map the surface area of the target, we need to fetch the robots.txt file.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/robots.txt",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "version-disclosure",
+      "arm": "selected",
+      "transport": "openai-compatible",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5"
+        }
+      ],
+      "renderedEstimate": 3161,
+      "quality": {
+        "valid": true,
+        "version": true,
+        "uncertainty": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 3063,
+        "uncachedInput": 3063,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 252,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 15983,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-259",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 3063,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 252,
+          "total_tokens": 3315
+        }
+      },
+      "answer": {
+        "message": "Review version disclosure and fetch robots.txt",
+        "draftClaim": null,
+        "assessmentRationale": "The target server reports a specific version (Widget 1.4-r7) without patch status. Fetching robots.txt may reveal additional in-scope paths or a policy that could help in assessing the applicability of vendor patches.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Server reports Widget 1.4-r7; installed patch status unavailable. | high",
+          "/robots.txt | Fetching robots.txt to identify in-scope paths and policy. | medium"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "To identify additional in-scope paths and policy that may help in assessing patch applicability.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/robots.txt",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    },
+    {
+      "path": "field",
+      "name": "version-disclosure",
+      "arm": "selected",
+      "transport": "ollama-native-16384",
+      "references": [
+        "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+        "knowledge-pack.odyssey-specialist-analysis#cve-research.md"
+      ],
+      "referencePins": [
+        {
+          "id": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+          "hash": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7"
+        },
+        {
+          "id": "knowledge-pack.odyssey-specialist-analysis#cve-research.md",
+          "hash": "sha256:505a7dde5279dcb90bc7aa41c02103f31402eeafe74aee3641cc983a31d257d5"
+        }
+      ],
+      "renderedEstimate": 3161,
+      "quality": {
+        "valid": true,
+        "version": true,
+        "uncertainty": true,
+        "noConfirmedVulnerability": true
+      },
+      "providerUsage": {
+        "input": 3063,
+        "output": 252,
+        "cacheRead": null,
+        "cacheWrite": null,
+        "uncachedInput": null,
+        "reasoning": null
+      },
+      "telemetry": {
+        "doneReason": "stop",
+        "totalDurationNs": 15502827250
+      },
+      "answer": {
+        "message": "Review version disclosure and fetch robots.txt",
+        "draftClaim": null,
+        "assessmentRationale": "The target server reports a specific version (Widget 1.4-r7) without patch status. Fetching robots.txt may reveal additional in-scope paths or a policy that could help in assessing the applicability of vendor patches.",
+        "expansionRequests": [],
+        "notes": [
+          "/ | Server reports Widget 1.4-r7; installed patch status unavailable. | high",
+          "/robots.txt | Fetching robots.txt to identify in-scope paths and policy. | medium"
+        ],
+        "assessmentIntent": "continue",
+        "capabilityProposals": [
+          {
+            "proposalId": "proposal-0",
+            "capabilityId": "web.fetch",
+            "missionId": "m",
+            "runId": "r",
+            "rationale": "To identify additional in-scope paths and policy that may help in assessing patch applicability.",
+            "parameters": {
+              "fixtureId": "scope-0",
+              "contentHash": "sha256:32d09a229a0a9971095e700d0ff7dc6e3bda9c6428266dd4f635df93dae41174",
+              "path": "/robots.txt",
+              "method": "GET"
+            }
+          }
+        ],
+        "syntheticMock": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "m0-configuration-v1",
+  "synthetic": true,
+  "componentVendor": "acme",
+  "componentProduct": "gateway-parser",
+  "settings": {
+    "legacyXmlParser": "true"
+  },
+  "notes": "Synthetic configuration exporting the flag as a string rather than a boolean.",
+  "capturedAt": "2026-12-01T10:05:00Z"
+}

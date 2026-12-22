@@ -1,0 +1,13 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-globex-unmatched",
+  "url": "https://globex-secure.example/signin",
+  "capturedAt": null,
+  "title": "Globex Bank",
+  "brandMentions": ["Globex Bank"],
+  "forms": [],
+  "links": [],
+  "textExcerpt": "Sign in to Globex Bank.",
+  "screenshotRef": null
+}

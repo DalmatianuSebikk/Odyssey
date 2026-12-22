@@ -1,0 +1,3 @@
+[test]
+# The suite must be fully offline: any real `fetch` trips a wire instead of leaving the machine.
+preload = ["./test/helpers/no-network.ts"]

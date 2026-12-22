@@ -1,0 +1,83 @@
+{
+  "extensionId": "skill.redhat-authorization",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "RedHatProductSecurity/prodsec-skills",
+    "url": "https://github.com/RedHatProductSecurity/prodsec-skills/blob/d7014af4efaeab0710fcb201a2022104717e086b/module/skills/authorization/SKILL.md",
+    "revision": "d7014af4efaeab0710fcb201a2022104717e086b",
+    "licence": {
+      "spdx": "Apache-2.0",
+      "noticeFile": "LICENSE",
+      "attribution": "Red Hat Product Security — authorization skill, licensed under the Apache License, Version 2.0; vendored unmodified. Third-party notices in NOTICE."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:5300f18626524a4d28c6a2020685005057baac8fed35e92be3f207b683a1636b",
+      "bytes": 946
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "sha256:c08fb72cd4f19805ebb605c7285aa919e43c61dd23e5be0e9eaa94876e1879bb",
+      "bytes": 10764
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "sha256:2f88cef56a843c85f6fcb518eb9a476024c6aa0550262826536ce02008e4c027",
+      "bytes": 3938
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "sha256:bf1378c9a436154b84ca077924c7cbad934aa2ec364cf322c6587118864cb0b7",
+      "bytes": 2006
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.redhat-authorization#SKILL.md",
+      "path": "SKILL.md",
+      "title": "Authorization (Red Hat Product Security)",
+      "priority": 40,
+      "categories": [
+        "secure-development",
+        "access-control"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Framed for AI systems; the least-privilege table applies to any service boundary"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Authorization requirements for external data sources, a least-privilege table and a checklist. Fully read.",
+    "limitations": [
+      "Framed for AI systems; the least-privilege table applies to any service boundary"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "source-code-review"
+    ],
+    "missionFamilies": "all",
+    "categories": [
+      "secure-development",
+      "access-control"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

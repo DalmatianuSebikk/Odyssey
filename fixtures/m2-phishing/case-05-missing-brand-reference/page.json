@@ -1,0 +1,19 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-no-reference",
+  "url": "https://acme-login.example/session",
+  "capturedAt": null,
+  "title": "Acme Mail - Sign in",
+  "brandMentions": ["Acme Mail"],
+  "forms": [
+    {
+      "action": null,
+      "method": "POST",
+      "fields": [{ "name": "password", "type": "password" }]
+    }
+  ],
+  "links": [],
+  "textExcerpt": "Sign in to continue.",
+  "screenshotRef": null
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-no-url",
+  "url": null,
+  "capturedAt": null,
+  "title": "Acme Mail - Sign in",
+  "brandMentions": ["Acme Mail"],
+  "forms": [],
+  "links": [],
+  "textExcerpt": "The capture lost its address bar context.",
+  "screenshotRef": null
+}

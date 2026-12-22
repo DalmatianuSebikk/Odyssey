@@ -1,0 +1,1 @@
+{"artifactId":"synthetic-control-telemetry-v1","detections":["test-event-1","test-event-3"],"issuedEvents":["test-event-1","test-event-2","test-event-3"],"observedEvents":["test-event-1","test-event-2","test-event-3"],"schemaVersion":"control-telemetry-v1"}

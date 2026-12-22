@@ -1,0 +1,84 @@
+{
+  "extensionId": "skill.getsentry-security-review",
+  "type": "skill",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "external-repository",
+    "repository": "getsentry/skills",
+    "url": "https://github.com/getsentry/skills/blob/c6bfe453920f579a497019f3b03e8adbf182c32d/skills/security-review/SKILL.md",
+    "revision": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+    "licence": {
+      "spdx": "Apache-2.0",
+      "noticeFile": "LICENSE",
+      "attribution": "Sentry — security-review skill, licensed under the Apache License, Version 2.0; vendored unmodified."
+    }
+  },
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "sha256": "sha256:e5acde1e36c62f329c42a9cf4db642e2f318abeafdb453e28826c078d91d06e4",
+      "bytes": 1028
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "sha256:96e78a9ce85795b117c8929887bdb78f88bf23f7b85a31f0872cde4dff7e92cd",
+      "bytes": 10785
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "sha256:26db9a5b1999adc19c4bf6eb7fbe37b56f0135b79f3054f33fd03baefa8e93ed",
+      "bytes": 11808
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "skill.getsentry-security-review#SKILL.md",
+      "path": "SKILL.md",
+      "title": "Security review (Sentry)",
+      "priority": 30,
+      "categories": [
+        "secure-code-review",
+        "finding-validation",
+        "false-positive-reduction"
+      ],
+      "technologies": [],
+      "limitations": [
+        "HIGH/MEDIUM/LOW confidence terms are the source's methodology and are not calibrated in Odyssey",
+        "Refers to references/ and languages/ files that are not included",
+        "Header notes it is based on the OWASP Cheat Sheet Series (CC BY-SA 4.0)"
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Security review discipline: confidence levels, Do Not Flag rules, attacker-controlled versus server-controlled values, framework-mitigated patterns, severity table and pattern reference. Fully read.",
+    "limitations": [
+      "HIGH/MEDIUM/LOW confidence terms are the source's methodology and are not calibrated in Odyssey",
+      "Refers to references/ and languages/ files that are not included",
+      "Header notes it is based on the OWASP Cheat Sheet Series (CC BY-SA 4.0)"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "source-code-review"
+    ],
+    "missionFamilies": "all",
+    "categories": [
+      "secure-code-review",
+      "finding-validation",
+      "false-positive-reduction"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

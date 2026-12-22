@@ -1,0 +1,261 @@
+{
+  "extensionId": "knowledge-pack.odyssey-web-assessment",
+  "type": "knowledge-pack",
+  "version": "1.1.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party web assessment method, authored in this repository. The project has not declared a licence, so the SPDX field is NOASSERTION; native content is exempt from the import licence check."
+    }
+  },
+  "files": [
+    {
+      "path": "access-control-observation.md",
+      "sha256": "sha256:c81042563e5503e7df675534dfd7f525ac232c53428aa9521b288a4898e1e991",
+      "bytes": 638
+    },
+    {
+      "path": "api-and-client-structure.md",
+      "sha256": "sha256:2a2049fb1a14ad0f0a2c1085488dccc2723dd7dd37e652055028c1b8841fe9f3",
+      "bytes": 680
+    },
+    {
+      "path": "authentication-and-session-observation.md",
+      "sha256": "sha256:823bc349b0be3b597d6c6e4a377566c640307ce0dbb8358e4eef612a4a96eb58",
+      "bytes": 785
+    },
+    {
+      "path": "client-side-observation.md",
+      "sha256": "sha256:7ff67f6d5f82c2d5ae57928bfe57b162306d1524c4f1468499535bd4e94dd66b",
+      "bytes": 641
+    },
+    {
+      "path": "injection-and-input-observation.md",
+      "sha256": "sha256:c7c874a852a925d43a51cb0795c20d444f9c7e9805b66a6f3929e1016c28dfaa",
+      "bytes": 637
+    },
+    {
+      "path": "ssrf-and-outbound-observation.md",
+      "sha256": "sha256:faf877f989b4e43dfa4e029d37c780f60fa226bf61413227717c58a4fe814fe9",
+      "bytes": 614
+    },
+    {
+      "path": "tls-and-header-posture.md",
+      "sha256": "sha256:d58d0402204a74ef01d07280134bdcc278e98822f6db99e6ec727906a15bda35",
+      "bytes": 893
+    },
+    {
+      "path": "version-and-cve-triage.md",
+      "sha256": "sha256:1c08bf143ec6492b2c06c77176a117c01e4530bc48c9bd912e27b3ead30d80a4",
+      "bytes": 635
+    },
+    {
+      "path": "web-reconnaissance-method.md",
+      "sha256": "sha256:f3eb8eab9840454ecbc73b353c7d07e85130f39858405a0896a78c800c089cc7",
+      "bytes": 1109
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+      "path": "web-reconnaissance-method.md",
+      "title": "Web reconnaissance method (Odyssey first-party)",
+      "priority": 0,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-web-reconnaissance"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#tls-and-header-posture.md",
+      "path": "tls-and-header-posture.md",
+      "title": "TLS and header posture reading (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-tls-headers"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#authentication-and-session-observation.md",
+      "path": "authentication-and-session-observation.md",
+      "title": "Authentication and session observation (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-auth-session"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#access-control-observation.md",
+      "path": "access-control-observation.md",
+      "title": "Access control observation (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-access-control"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#injection-and-input-observation.md",
+      "path": "injection-and-input-observation.md",
+      "title": "Injection and input observation (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-injection"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#ssrf-and-outbound-observation.md",
+      "path": "ssrf-and-outbound-observation.md",
+      "title": "Server-side request and outbound observation (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-outbound-requests"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#client-side-observation.md",
+      "path": "client-side-observation.md",
+      "title": "Client-side observation (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-client-side"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#api-and-client-structure.md",
+      "path": "api-and-client-structure.md",
+      "title": "API and client structure (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-api-structure"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-web-assessment#version-and-cve-triage.md",
+      "path": "version-and-cve-triage.md",
+      "title": "Version and CVE triage (Odyssey first-party)",
+      "priority": 10,
+      "domains": [
+        "field-web",
+        "web-engagement"
+      ],
+      "categories": [
+        "method-cve-triage"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Odyssey-authored non-authoritative methodology; evidence and separately qualified profile determine conclusions and permissions."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-22",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Revised first-party reference methods to match field observation behavior, applicability and evidence limits. Topic routing and opt-in remain independent of authorization.",
+    "limitations": [
+      "Project licence not declared (NOASSERTION)",
+      "Odyssey-authored heuristic reference; not derived from an external authority",
+      "Single-session authoring and scope review; no second reviewer"
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "field-web",
+      "web-engagement"
+    ],
+    "missionFamilies": [
+      "penetration-testing",
+      "red-teaming",
+      "purple-teaming"
+    ],
+    "categories": [
+      "method-web-reconnaissance",
+      "method-tls-headers",
+      "method-auth-session",
+      "method-access-control",
+      "method-injection",
+      "method-outbound-requests",
+      "method-client-side",
+      "method-api-structure",
+      "method-cve-triage"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

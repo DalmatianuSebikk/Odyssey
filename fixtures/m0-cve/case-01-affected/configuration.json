@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "m0-configuration-v1",
+  "synthetic": true,
+  "componentVendor": "acme",
+  "componentProduct": "gateway-parser",
+  "settings": {
+    "legacyXmlParser": true,
+    "uiTheme": "dark"
+  },
+  "notes": "Synthetic configuration fixture for Case 1.",
+  "capturedAt": "2026-12-01T10:05:00Z"
+}

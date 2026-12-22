@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "m0-advisory-v1",
+  "synthetic": true,
+  "advisoryId": "SYN-CVE-2026-0007B",
+  "advisoryRevision": "1.0",
+  "summary": "Synthetic advisory targeting acme/gateway-parser.",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "affected": [
+    {
+      "vendor": "acme",
+      "product": "gateway-parser",
+      "ecosystem": "npm",
+      "ranges": [
+        {
+          "versionSemantics": "semver-m0-v1",
+          "comparators": [
+            { "op": "<", "version": "2.0.0" }
+          ],
+          "fixedVersions": ["2.0.0"],
+          "excludedVersions": [],
+          "verifiedBackportIds": []
+        }
+      ],
+      "prerequisites": []
+    }
+  ]
+}

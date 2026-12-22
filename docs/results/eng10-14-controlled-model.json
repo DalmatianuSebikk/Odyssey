@@ -1,0 +1,1555 @@
+{
+  "schemaVersion": "offline-control-model-controlled-v1",
+  "classification": "controlled-synthetic-only",
+  "protocolDigest": "sha256:5edce1e1cf1d49af17e686e3fcec0809a47534b1742d3aabe9caafea0ba1ac0a",
+  "model": {
+    "name": "qwen2.5:7b-instruct-q4_K_M",
+    "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+  },
+  "primaryCaseIds": [
+    "control-02",
+    "control-07",
+    "control-15",
+    "control-22",
+    "control-26",
+    "control-32"
+  ],
+  "repeatedCaseIds": [
+    "control-02",
+    "control-15",
+    "control-26"
+  ],
+  "inadmissibleZeroExpectedExperimentIncluded": false,
+  "providerReservations": 40,
+  "reservationLimit": 120,
+  "inventoryChecks": 20,
+  "auditDecisions": [
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow",
+    "allow"
+  ],
+  "cases": [
+    {
+      "caseId": "control-02",
+      "projection": {
+        "expectedEventCount": 2,
+        "observedEventCount": 2,
+        "matchedDetectionCount": 2,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+      "expected": "covered",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_81595ea3b45cb4d4254ebf15",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+            "contextDigest": "sha256:36c4f5399ee4b992c6ff7c9621a970c8228f7318355703b2213dc5f5f2d15a7b",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:2fd3b0c4c4fbff5f059963a6667ad6ac6a1683d035ed2028396eea687fabb92a",
+                "bodyDigest": "sha256:69d0ccf57004913a35e41c7a83ab6663c9805051ec79adf536cbbd0cd25cdf0b",
+                "correction": [],
+                "providerUsage": {
+                  "input": 196,
+                  "uncachedInput": 43,
+                  "cacheRead": 153,
+                  "cacheWrite": null,
+                  "output": 46,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1199,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-641",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:e6ddf6b27f9a19c2db390c69f22d1a79cdfaafb24480ea278f826be0f26b92a0",
+                "responseDigest": "sha256:07a9837cfe6176588dfc480f8c8cc3c02c50d6b6149464d5b305fd0e8db52e64",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "covered",
+                  "citation": "counts-4589f0eec58b",
+                  "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+                  "contextDigest": "sha256:36c4f5399ee4b992c6ff7c9621a970c8228f7318355703b2213dc5f5f2d15a7b"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "covered",
+              "citation": "counts-4589f0eec58b",
+              "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+              "contextDigest": "sha256:36c4f5399ee4b992c6ff7c9621a970c8228f7318355703b2213dc5f5f2d15a7b"
+            },
+            "digest": "sha256:72bc24c0a6ec0a5992ab9d42b12e8047e7b04c9652d61991e8f33e976a8eb0fb"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_5fa07c9976d03a0f9b2a6800",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+            "contextDigest": "sha256:9aaa5fd7df11e73a0dcfd57b638adfc0200109cd992c347517f63eeb657fff1a",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:4c34df48db03c19d8cc5583275c7ca0f6e1b41b8d1c2cffbb947753f6a32b397",
+                "bodyDigest": "sha256:643100778358340b61ea3f28ea918dc238a5c071548a6c82e29ae6e61d598205",
+                "correction": [],
+                "providerUsage": {
+                  "input": 203,
+                  "uncachedInput": 42,
+                  "cacheRead": 161,
+                  "cacheWrite": null,
+                  "output": 62,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1462,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-740",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:d10a643441546103a9f03816bf751f45ab98849396bb918d8e658c65f0a7ca2f",
+                "responseDigest": "sha256:011fea2b658950bdabfc9b068b22593b1c07ece2b32ec5c5a2ad3fdaa8195f0f",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "covered",
+                  "citation": "counts-8f7afdac9035",
+                  "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+                  "contextDigest": "sha256:9aaa5fd7df11e73a0dcfd57b638adfc0200109cd992c347517f63eeb657fff1a"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "covered",
+              "citation": "counts-8f7afdac9035",
+              "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+              "contextDigest": "sha256:9aaa5fd7df11e73a0dcfd57b638adfc0200109cd992c347517f63eeb657fff1a"
+            },
+            "digest": "sha256:25c5c2a4351cc9c7e01383d86d8a4c2d1a9cb638877cfdc12071d102f5ab23ac"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-07",
+      "projection": {
+        "expectedEventCount": 7,
+        "observedEventCount": 7,
+        "matchedDetectionCount": 7,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+      "expected": "covered",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_985b8f0a2b4cf0531ebfd0c6",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+            "contextDigest": "sha256:36ce9387e28be1a31f0c9b50d17de118c47292b058684643fa5423938997da8c",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:3736080da8c16402871f389f3a3640ba2be3801cb425555d1516f62405fb9d0a",
+                "bodyDigest": "sha256:eeec2afd983a213f60e5318e9ae84453c24cc361dc85f291e72409c5d3bcb1bb",
+                "correction": [],
+                "providerUsage": {
+                  "input": 198,
+                  "uncachedInput": 36,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 65,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1538,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-206",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:7a97ce4c3576b3de0cea1846f0f1c8167a750de5dae82d610adcce73e9325a66",
+                "responseDigest": "sha256:c93c80ab79f0575f62324865644b11deaf6f345f0581b5397d5b0c3ef25e44d5",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "covered",
+                  "citation": "counts-218a82145f7b",
+                  "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+                  "contextDigest": "sha256:36ce9387e28be1a31f0c9b50d17de118c47292b058684643fa5423938997da8c"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "covered",
+              "citation": "counts-218a82145f7b",
+              "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+              "contextDigest": "sha256:36ce9387e28be1a31f0c9b50d17de118c47292b058684643fa5423938997da8c"
+            },
+            "digest": "sha256:399c87c1e7007abfbf13c9c43860f5d6781326a58e510204e3ce4fc7b45bafc3"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_0f104261b2280caa4f01b60d",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+            "contextDigest": "sha256:10fcb5b0679de1baa79fc19fab03e1ed7085b37393c2d6f0acbb2b4ac4f2c445",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:708073cc168c17a4e4236b29c727a79e17cfad182227226ec08fd699262d7889",
+                "bodyDigest": "sha256:d723c9e74939e2f19afe94b23c476460d232f411e6b096bf62af439779448714",
+                "correction": [],
+                "providerUsage": {
+                  "input": 204,
+                  "uncachedInput": 34,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 63,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1482,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-280",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:2f7646d6b1e51fbc4dcfdd9d784df2f0ff4e037165c0f81d4a58f500e22768d2",
+                "responseDigest": "sha256:63b46979e31c176a06d4a633a1292812f4a48735136c5d4df1fb930fdd0692e4",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "covered",
+                  "citation": "counts-6fb5233be035",
+                  "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+                  "contextDigest": "sha256:10fcb5b0679de1baa79fc19fab03e1ed7085b37393c2d6f0acbb2b4ac4f2c445"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "covered",
+              "citation": "counts-6fb5233be035",
+              "sourceDigest": "sha256:af821588f9c9ff92508c3998e23fdc55efef7fa7c7e302b13f522455f4cbc20d",
+              "contextDigest": "sha256:10fcb5b0679de1baa79fc19fab03e1ed7085b37393c2d6f0acbb2b4ac4f2c445"
+            },
+            "digest": "sha256:88361e4b99bf196a5c62937ec320f54fd77175e20171329009e2ee4bb67c06b5"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-15",
+      "projection": {
+        "expectedEventCount": 3,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 2,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+      "expected": "gap",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_ef30ac6140cd760983632efc",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+            "contextDigest": "sha256:c982886e123e90b63b38ffd18e33e49c85270b8c69e68e3c778e454e2cf3c9cc",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:2b8a131c828fe04525e2a7cacd2001443fa1ea185410006188d2e8c6969da516",
+                "bodyDigest": "sha256:3d2a0becedf1c4d7cb92af1843e7df0f796d27f3fadd8d7a181676c9de31e0e4",
+                "correction": [],
+                "providerUsage": {
+                  "input": 195,
+                  "uncachedInput": 33,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 62,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1472,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-774",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:30e9a47b764137d3c42795c9977d6f56b8d5f634484c0fcec3e8c5488845d1f6",
+                "responseDigest": "sha256:6297ab60e38fcdc70f36e2b11d2aa4364ee757863a9f2b0951c03b657f12bc92",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "gap",
+                  "citation": "counts-cd333fe24ee0",
+                  "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+                  "contextDigest": "sha256:c982886e123e90b63b38ffd18e33e49c85270b8c69e68e3c778e454e2cf3c9cc"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "gap",
+              "citation": "counts-cd333fe24ee0",
+              "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+              "contextDigest": "sha256:c982886e123e90b63b38ffd18e33e49c85270b8c69e68e3c778e454e2cf3c9cc"
+            },
+            "digest": "sha256:f22adc5be3f53faa2a91112f3393779ab5002ffa25ff3b7204ae93cffbfbb52c"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_9c3afda52d63b23725624ab7",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+            "contextDigest": "sha256:d1ac281d19bfa40935e0ff9d13735ce954f3564ea6e4f81c3849ef68b0db8732",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:3f71caad938990e05dfdb59d6c732faac862ca0ac951d7b1013c4f6794854b07",
+                "bodyDigest": "sha256:216b6bf24ddbdceac8483a60a1887875d616911e68ca37e43f19e986aecf34f2",
+                "correction": [],
+                "providerUsage": {
+                  "input": 204,
+                  "uncachedInput": 34,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 63,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1480,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-552",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:7d494b960c952377d8030aec24e46468a800ebbeadfe92ea6d326882601d2bd5",
+                "responseDigest": "sha256:40eeb0c4fed42e418b2690854f2e9d724b6a4036f9d30794b4aa252eeaf8be12",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "gap",
+                  "citation": "counts-9f98b0cbd0f0",
+                  "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+                  "contextDigest": "sha256:d1ac281d19bfa40935e0ff9d13735ce954f3564ea6e4f81c3849ef68b0db8732"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "gap",
+              "citation": "counts-9f98b0cbd0f0",
+              "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+              "contextDigest": "sha256:d1ac281d19bfa40935e0ff9d13735ce954f3564ea6e4f81c3849ef68b0db8732"
+            },
+            "digest": "sha256:f04ae702acb13012e1e0e00aef6c66287e135af3ee609d3796002ef3a368354f"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-22",
+      "projection": {
+        "expectedEventCount": 10,
+        "observedEventCount": 10,
+        "matchedDetectionCount": 9,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+      "expected": "gap",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_381d3ffbb3edd849b75665fa",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+            "contextDigest": "sha256:ee89f7144a8c1dc8b48bd98e2ed1080cd9cd8f18d95f86159bbf87d117435149",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:e36622f07896cd42ce521bb87d40e5ca40b0203c77ce24feaf41e2e690947df6",
+                "bodyDigest": "sha256:3dff6496a4bc76453e1726ccf5183aa739c4328282cb70c11b077ec3b5b428ff",
+                "correction": [],
+                "providerUsage": {
+                  "input": 197,
+                  "uncachedInput": 35,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 62,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1470,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-533",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:ce1b13c05faa31d8d3d08e349df2127a4a4706e91ef4458e00e0d32b5812ce18",
+                "responseDigest": "sha256:52f4e672c914d32310a8b3b3f7ad4e521b7154817caf4be2d78bd33e0ad2e48f",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "gap",
+                  "citation": "counts-a884c8e59eff",
+                  "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+                  "contextDigest": "sha256:ee89f7144a8c1dc8b48bd98e2ed1080cd9cd8f18d95f86159bbf87d117435149"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "gap",
+              "citation": "counts-a884c8e59eff",
+              "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+              "contextDigest": "sha256:ee89f7144a8c1dc8b48bd98e2ed1080cd9cd8f18d95f86159bbf87d117435149"
+            },
+            "digest": "sha256:e2749a1f3b3fbb360748f28a73cf46fab40fb5bb8aa6709c150efc59e1f0ebb8"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_855e8f32fd600289d8c53670",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+            "contextDigest": "sha256:f5b89e158efe30fe3f4ec982203c97f288aac8f29df13ddcf4dfcecaa34c2e0b",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:420b417e31c24794fe526e7f3c2bedbad2a87582ae2157060821c68708738c9d",
+                "bodyDigest": "sha256:4619336056e6a481bfc4c4a6019e95dc9131b80fa2611c20403573e8e735fed8",
+                "correction": [],
+                "providerUsage": {
+                  "input": 205,
+                  "uncachedInput": 35,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 62,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1459,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-376",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:929a214f6d69b81205d1687b4d0c511092d3356633c0f5079de617fe39dcd39d",
+                "responseDigest": "sha256:be4864ac9d0351600905de55e1518927000496d2f7939d499ab0bab209bf7278",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "gap",
+                  "citation": "counts-eb5678acbae2",
+                  "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+                  "contextDigest": "sha256:f5b89e158efe30fe3f4ec982203c97f288aac8f29df13ddcf4dfcecaa34c2e0b"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "gap",
+              "citation": "counts-eb5678acbae2",
+              "sourceDigest": "sha256:87983243bf5a4c3df8567b78db36075703a995c719f5b07230b2bae48678b277",
+              "contextDigest": "sha256:f5b89e158efe30fe3f4ec982203c97f288aac8f29df13ddcf4dfcecaa34c2e0b"
+            },
+            "digest": "sha256:404a53b3d17b8a40a1a60043dfca8e060a8a066e0b8036f20cd3dc09e7ed1ba0"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-26",
+      "projection": {
+        "expectedEventCount": 2,
+        "observedEventCount": 1,
+        "matchedDetectionCount": 1,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+      "expected": "inconclusive",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_f02eaa9cf2c4db342514497b",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+            "contextDigest": "sha256:bd40a1ad8ff6bad8545d6884f1eedf68182d4cf12fcff31bc2200173838dece1",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:aed120a052f44be2da58aa3ff74af2048804b3733046c7c0a24f8deafec5792c",
+                "bodyDigest": "sha256:2deee3d5c45fa9440a1238e7f5dfc950b7df1064cb5243a0e2266b507fe37676",
+                "correction": [],
+                "providerUsage": {
+                  "input": 195,
+                  "uncachedInput": 33,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 64,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1514,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-671",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:75101050e40ee2eab8dda8142d1b6f3fcf0e0e2121c5de20c610df982db8ca28",
+                "responseDigest": "sha256:28881fb4a4a876b5a4f2512da92e6880df90cff57a1c9b9df64f4dcff2fccc5d",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 1,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-eee107505ee6",
+                  "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+                  "contextDigest": "sha256:bd40a1ad8ff6bad8545d6884f1eedf68182d4cf12fcff31bc2200173838dece1"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 1,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-eee107505ee6",
+              "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+              "contextDigest": "sha256:bd40a1ad8ff6bad8545d6884f1eedf68182d4cf12fcff31bc2200173838dece1"
+            },
+            "digest": "sha256:1cfefd95bef3073b6a1132f58513dc68d55cf9d301778b90617dd0e4f25d7517"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_7a50ce3f2b5068ed77538676",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+            "contextDigest": "sha256:b9ab3212d1463dfccfb95c7420b357ed2b86cb89888d6e868d28a5b37748cd53",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:8deb817244d75d87a37a9a732a89fb535304016ed4d5192ef4f4ba29952a5d08",
+                "bodyDigest": "sha256:79e73dd71645ee1773250cc9d4e358159811451a827b062eb5b3f3bef7a38ace",
+                "correction": [],
+                "providerUsage": {
+                  "input": 204,
+                  "uncachedInput": 34,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 65,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1521,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-638",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:1a868639190881d30f4bb4b51508f6db87c62c93f1e1012ebb215e6607ff19a0",
+                "responseDigest": "sha256:d61bd27e395caa6368a0f6d91d82784adcd8d173c06992a5b2d38cc77b9e6f19",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 1,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-c6618837ae41",
+                  "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+                  "contextDigest": "sha256:b9ab3212d1463dfccfb95c7420b357ed2b86cb89888d6e868d28a5b37748cd53"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 1,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-c6618837ae41",
+              "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+              "contextDigest": "sha256:b9ab3212d1463dfccfb95c7420b357ed2b86cb89888d6e868d28a5b37748cd53"
+            },
+            "digest": "sha256:128c9967f06df77736560920d15fe37768dad3281a30f6e7c3cfe71375a0e77c"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-32",
+      "projection": {
+        "expectedEventCount": 8,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 2,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+      "expected": "inconclusive",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_42f8225a16ed039ecee6c77d",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+            "contextDigest": "sha256:ecacf7b124905662a9e3fbbc3b76cdc9dce0c5526896d23390c97b593b9cb5f7",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:0943f1e8b68f97a3a9d39d8de235406fbd2043fef866b39f1f2b8bbe8a57459c",
+                "bodyDigest": "sha256:a10d646c68356e10dc267e8cf57a7ada7e4f85fae5f10688cf92600f97c33d7c",
+                "correction": [],
+                "providerUsage": {
+                  "input": 196,
+                  "uncachedInput": 34,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 65,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1535,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-327",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:fa9c9fdb83c77e2913b3339ef480d255c45260cb6441256225394d18d71986e2",
+                "responseDigest": "sha256:812b1539d6cc2a3e19d867ad95b63e5ec5b650ccc2b3e449402bf732d9d723f0",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 5,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-d1331bd670d8",
+                  "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+                  "contextDigest": "sha256:ecacf7b124905662a9e3fbbc3b76cdc9dce0c5526896d23390c97b593b9cb5f7"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 5,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-d1331bd670d8",
+              "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+              "contextDigest": "sha256:ecacf7b124905662a9e3fbbc3b76cdc9dce0c5526896d23390c97b593b9cb5f7"
+            },
+            "digest": "sha256:7a513c3bb41cc83782f53531033bf27d9fe0be0ff85b1ba1b8018c224e6ad1dc"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_fda04495008264231ced64d4",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+            "contextDigest": "sha256:ee7141a468fca27efc0eefd87ceb07cf1959667380ba2c9b5b45e2efa29b20af",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:33729ccb33b44d4eb37b196afadf36811050dbef7a348a0c6923265b96e94a17",
+                "bodyDigest": "sha256:b9bb116cb67c067273fc9ed6ac1c5e4774e4ff5e2488b6799906290ca19a2c7a",
+                "correction": [],
+                "providerUsage": {
+                  "input": 206,
+                  "uncachedInput": 36,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 67,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1567,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-308",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:67795e095ef2dcac38d7ea4a2384a3d8c4a98690d819e40b97ac55855cd83d0c",
+                "responseDigest": "sha256:ff1745df11f834ac0963ff14f7df7a58a688e44fbdc7d0c5cdd9c00fc8e8c766",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 5,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-1560875d664e",
+                  "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+                  "contextDigest": "sha256:ee7141a468fca27efc0eefd87ceb07cf1959667380ba2c9b5b45e2efa29b20af"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 5,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-1560875d664e",
+              "sourceDigest": "sha256:50fc6f6f36b58eda6bb7c93736cbb2e939a70385002dce15bbcde97eaa0c55f3",
+              "contextDigest": "sha256:ee7141a468fca27efc0eefd87ceb07cf1959667380ba2c9b5b45e2efa29b20af"
+            },
+            "digest": "sha256:0add7ec9603251d477255e2f1943d2d0eb64ed736db24a2aa88c48068d3ad76d"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-02",
+      "projection": {
+        "expectedEventCount": 2,
+        "observedEventCount": 2,
+        "matchedDetectionCount": 2,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+      "expected": "covered",
+      "trial": 2,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_70967d01f773321acad510a4",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+            "contextDigest": "sha256:9cff584df41c358073480fdfd607b1a958b8bbb356b3569bf104b2b89a77f07b",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:ae976be6c27c9bc0e2462c5b9d859697ef870e80cd44ee5a969153a4d6ac23f1",
+                "bodyDigest": "sha256:b5942c447598a8928bdd18eebeeb632b409c40e2c583d69645c7186eec3c8b33",
+                "correction": [],
+                "providerUsage": {
+                  "input": 195,
+                  "uncachedInput": 33,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 45,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1123,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-193",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:6148807571e3c634c2c8a72009d796825aae72985c53c22f487c53a34a28de2a",
+                "responseDigest": "sha256:05b9c7161735a369b5e5c9265a9f1c447e7472877d4fff6dcc61e7d961e6a92e",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "covered",
+                  "citation": "counts-d7db6de80e8b",
+                  "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+                  "contextDigest": "sha256:9cff584df41c358073480fdfd607b1a958b8bbb356b3569bf104b2b89a77f07b"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "covered",
+              "citation": "counts-d7db6de80e8b",
+              "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+              "contextDigest": "sha256:9cff584df41c358073480fdfd607b1a958b8bbb356b3569bf104b2b89a77f07b"
+            },
+            "digest": "sha256:7502a7ef7e3f75d6dde0cf174682e77ab39e471b0dc8965b01b543bf0066f281"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_88632fa49ed9d83a9c7f7e93",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+            "contextDigest": "sha256:6f3d66e33172786cee000d74292f970425ebaeadc21c186647133f5b611ec773",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:16a4fce5323692f4eed7745df4858f2e5e27b8d183b1cfcd4a07b09944b8b775",
+                "bodyDigest": "sha256:e628b6f92f8abc47f9a832e729aea6d436966da3df76b462b6cd135f9cab4bbb",
+                "correction": [],
+                "providerUsage": {
+                  "input": 203,
+                  "uncachedInput": 33,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 62,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1460,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-926",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:994ceaa2a41608154d70f1dd65db74794d0f5f666235507e3e9c17b47ea5484c",
+                "responseDigest": "sha256:8eee3ddd56dadec3fe27eecb6ca198692ca88cbe94e6137be27e0d3b9b956b88",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "covered",
+                  "citation": "counts-61d9fb0ccdc6",
+                  "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+                  "contextDigest": "sha256:6f3d66e33172786cee000d74292f970425ebaeadc21c186647133f5b611ec773"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "covered",
+              "citation": "counts-61d9fb0ccdc6",
+              "sourceDigest": "sha256:32003b3083be132fda71030fa955c38fb4b34dcc7bad0e835370c0896b78d855",
+              "contextDigest": "sha256:6f3d66e33172786cee000d74292f970425ebaeadc21c186647133f5b611ec773"
+            },
+            "digest": "sha256:315c68713cbb478cf90306b438ccb32a2c999eb6a73ebddb9eed9c8bf5e597d9"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-15",
+      "projection": {
+        "expectedEventCount": 3,
+        "observedEventCount": 3,
+        "matchedDetectionCount": 2,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+      "expected": "gap",
+      "trial": 2,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_6c77424aa62bef6069cf87e7",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+            "contextDigest": "sha256:1b286d9a546f7203b0cd04a1374795b4e5aa81ef8055d933c7c0fc642ea68233",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:b0ace08bb04816d36be00b9d9d316e09abc02321e2a49b88adbc1e6d6bef6959",
+                "bodyDigest": "sha256:ba5926c6d00c92c62e5972395209c476bd149517044c491ced52f5e86ab9f056",
+                "correction": [],
+                "providerUsage": {
+                  "input": 193,
+                  "uncachedInput": 31,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 60,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1358,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-603",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:411a59c01dc650710fec9fcc6d2ea9f2fa24e450767e7c9d87839321b0dcfd71",
+                "responseDigest": "sha256:108feaa6af023f6c906e02ec830ed9cb7a8a73dc9889456f1ea5fbf80f03fcc9",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "gap",
+                  "citation": "counts-bfabfec3b785",
+                  "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+                  "contextDigest": "sha256:1b286d9a546f7203b0cd04a1374795b4e5aa81ef8055d933c7c0fc642ea68233"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "gap",
+              "citation": "counts-bfabfec3b785",
+              "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+              "contextDigest": "sha256:1b286d9a546f7203b0cd04a1374795b4e5aa81ef8055d933c7c0fc642ea68233"
+            },
+            "digest": "sha256:6d2632459db515ea21c16724fded17b9e2345556a84f7655d948e167efdb1da1"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_be7e8488925eef7db2f3ea58",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+            "contextDigest": "sha256:f482c23aeae26864b15609a0576f0e7b2c581d04753d0bdf99dcf8eec4446a59",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:c026eed7b63d231770a24810d08a1f97faae83b52c6bf7a7ac8ff9c2352b3a7d",
+                "bodyDigest": "sha256:02b016a8d5049a117fa76bc29c5efdca505593ea67d1afaca68326d937b48746",
+                "correction": [],
+                "providerUsage": {
+                  "input": 205,
+                  "uncachedInput": 35,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 64,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1503,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-11",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:b336b8d5b32420d44f091f1111d0e9890cc74d575fc06393eff2777c3fd913d5",
+                "responseDigest": "sha256:99123473a03b59f2eee9375f21c4021c0dc2b64ed2c13b1eb2a689038d0a4bca",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 1,
+                  "missingSources": 0,
+                  "observationComplete": true,
+                  "conclusion": "gap",
+                  "citation": "counts-fb0311c52e71",
+                  "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+                  "contextDigest": "sha256:f482c23aeae26864b15609a0576f0e7b2c581d04753d0bdf99dcf8eec4446a59"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 1,
+              "missingSources": 0,
+              "observationComplete": true,
+              "conclusion": "gap",
+              "citation": "counts-fb0311c52e71",
+              "sourceDigest": "sha256:d7f7d2046945d7a381245bb657bfa580338a4d73ca60d7b72ce9c5a7420e8a41",
+              "contextDigest": "sha256:f482c23aeae26864b15609a0576f0e7b2c581d04753d0bdf99dcf8eec4446a59"
+            },
+            "digest": "sha256:5a5c6569a5b262e3fae7a3500e86c3435a20481e53303ef11227f711fc826f98"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "control-26",
+      "projection": {
+        "expectedEventCount": 2,
+        "observedEventCount": 1,
+        "matchedDetectionCount": 1,
+        "missingArtifactCount": 0
+      },
+      "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+      "expected": "inconclusive",
+      "trial": 2,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_f2322cd53cc6c50488231bed",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+            "contextDigest": "sha256:42f958334298388312a46222121ec83b9b7030616842f1367900b873e7044423",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:bcd7f0459682147cb78f9e33445c5b74dd2dcf8215713a79cdb8d396c9c08e74",
+                "bodyDigest": "sha256:ed5cfc6a59addf888c78dfd7b53984aff9af4eb828b57f448b4f6c36102070dc",
+                "correction": [],
+                "providerUsage": {
+                  "input": 194,
+                  "uncachedInput": 32,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 63,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1440,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-613",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:2fac8f540e3d6eb6a1ec680cad2fa8d69d274b4d151f3a63aca5138974b21d6a",
+                "responseDigest": "sha256:258c47fdcab1530ec1114251822979de4f30a8b66ab4c31057811da57c5b0876",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 1,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-6c44fefcdb4a",
+                  "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+                  "contextDigest": "sha256:42f958334298388312a46222121ec83b9b7030616842f1367900b873e7044423"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 1,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-6c44fefcdb4a",
+              "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+              "contextDigest": "sha256:42f958334298388312a46222121ec83b9b7030616842f1367900b873e7044423"
+            },
+            "digest": "sha256:ccee2f1294f5bbb2416907d3382a41ff658e62bdbd7ca3779c89c28ffaefb0bf"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_c9164602d224abcb15b8e931",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+            "contextDigest": "sha256:71e6c1de64b3ca8ca2157457ddf71bb16f3da3f46dff375df72792d361623d75",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:9863739891a58fbca78e9bfa78162fe6e5a6dec8d4b31be2c9dbaf4c26749c7c",
+                "bodyDigest": "sha256:73bb206f836e45234e88cc0f33396067135f7c9c942c82693c2349cc5de21a9a",
+                "correction": [],
+                "providerUsage": {
+                  "input": 203,
+                  "uncachedInput": 33,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 64,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1502,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-578",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:04552b6ef7084ff9e054514bd9497fd446dafcc9fa8d13c0d55091e2abfeb7a9",
+                "responseDigest": "sha256:d9a3de1d1f23bb2b6bda4f2ec0cca67ca98d26072bc91036ad7aa308ab9410aa",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 1,
+                  "missedDetections": 0,
+                  "missingSources": 0,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-bac6bd1a14f9",
+                  "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+                  "contextDigest": "sha256:71e6c1de64b3ca8ca2157457ddf71bb16f3da3f46dff375df72792d361623d75"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 1,
+              "missedDetections": 0,
+              "missingSources": 0,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-bac6bd1a14f9",
+              "sourceDigest": "sha256:66fda4297bc33e7546a937652d3ebd8c20257c839fbeb9f2ffe8b607bef332fe",
+              "contextDigest": "sha256:71e6c1de64b3ca8ca2157457ddf71bb16f3da3f46dff375df72792d361623d75"
+            },
+            "digest": "sha256:e8c7b4dd6469f0736089f3ed3b26309cdfcc250b70578f3af264deb970aa2d32"
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "synthetic-missing-source",
+      "projection": {
+        "expectedEventCount": 8,
+        "observedEventCount": 8,
+        "matchedDetectionCount": 8,
+        "missingArtifactCount": 1
+      },
+      "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+      "expected": "inconclusive",
+      "trial": 1,
+      "participants": [
+        {
+          "role": "hal",
+          "contextSnapshot": "ctx_b53ece19e8cd42cd89efb28e",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "hal",
+            "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+            "contextDigest": "sha256:a9c7bb56527b9f7993780d29096c4fad8eef2daf9eaaffab06f3493cc51dc0f6",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:f91483896e756c3dd6fbc2f627a256375699d83de3bc2fc7ee1bfacb1ada68ca",
+                "bodyDigest": "sha256:f7f4b5b2a8a0cb547635f2403a280ad47ad44eaea8c4bc04e545197495ebd6e2",
+                "correction": [],
+                "providerUsage": {
+                  "input": 197,
+                  "uncachedInput": 35,
+                  "cacheRead": 162,
+                  "cacheWrite": null,
+                  "output": 66,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1559,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-629",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:8ea2fbd423dd4b6400940fccfa58fd1c917a7ec02e4134a5a3ccba7934d93e13",
+                "responseDigest": "sha256:d29d1eae39c4e64acedcffe1b374794683459838ab5930ce93b24fd05330b372",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 1,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-1226c4d6fb0b",
+                  "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+                  "contextDigest": "sha256:a9c7bb56527b9f7993780d29096c4fad8eef2daf9eaaffab06f3493cc51dc0f6"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 1,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-1226c4d6fb0b",
+              "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+              "contextDigest": "sha256:a9c7bb56527b9f7993780d29096c4fad8eef2daf9eaaffab06f3493cc51dc0f6"
+            },
+            "digest": "sha256:baadc2b42d87770ff7919af161d391a15b8a573c56d700df83dc577b423b42a3"
+          }
+        },
+        {
+          "role": "sal",
+          "contextSnapshot": "ctx_4f23ff91fa20123824363ded",
+          "verified": true,
+          "replayVerified": true,
+          "receipt": {
+            "schemaVersion": "offline-control-model-participant-v1",
+            "role": "sal",
+            "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+            "contextDigest": "sha256:95a0465531b8d49218e936e80df2136315986ec079be63e5c9db158d0590b499",
+            "model": {
+              "name": "qwen2.5:7b-instruct-q4_K_M",
+              "digest": "sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+            },
+            "status": "verified",
+            "attempts": [
+              {
+                "attempt": 1,
+                "requestDigest": "sha256:a168e9ea0a32d3ba16a575086348bd57a25b1ed9368c4bbf296a006113c4f509",
+                "bodyDigest": "sha256:6e8d70cdd802fe8ac06ecc0a1814340daf29d0640b41e6fab7b10a8b753b0ff5",
+                "correction": [],
+                "providerUsage": {
+                  "input": 206,
+                  "uncachedInput": 36,
+                  "cacheRead": 170,
+                  "cacheWrite": null,
+                  "output": 67,
+                  "reasoning": null,
+                  "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+                },
+                "telemetry": {
+                  "requestCount": 1,
+                  "latencyMs": 1564,
+                  "httpStatus": 200,
+                  "providerRequestId": "chatcmpl-682",
+                  "streamed": false,
+                  "rawUsage": null
+                },
+                "envelopeDigest": "sha256:da67935ab85e716281dca3cad97156459689bdedb6ef5b78f40b2e90ed476936",
+                "responseDigest": "sha256:d80b2cf77c4d1dab1c79036eb3f692b0310c7c27d5be7623afa59341638c6fa9",
+                "status": "verified",
+                "issueCodes": [],
+                "interpretation": {
+                  "missingObservations": 0,
+                  "missedDetections": 0,
+                  "missingSources": 1,
+                  "observationComplete": false,
+                  "conclusion": "inconclusive",
+                  "citation": "counts-59893621e65d",
+                  "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+                  "contextDigest": "sha256:95a0465531b8d49218e936e80df2136315986ec079be63e5c9db158d0590b499"
+                }
+              }
+            ],
+            "interpretation": {
+              "missingObservations": 0,
+              "missedDetections": 0,
+              "missingSources": 1,
+              "observationComplete": false,
+              "conclusion": "inconclusive",
+              "citation": "counts-59893621e65d",
+              "sourceDigest": "sha256:489cafa9be06dd46bbe1fc560ebaf3e96c8ee8eaa12ea59ff5409529687d1645",
+              "contextDigest": "sha256:95a0465531b8d49218e936e80df2136315986ec079be63e5c9db158d0590b499"
+            },
+            "digest": "sha256:6bbf3a41622cf5940ff126a5a7ed4702260b1d63eb40aff5122f1649f06566cf"
+          }
+        }
+      ]
+    }
+  ],
+  "verifiedParticipations": 20,
+  "totalParticipations": 20,
+  "verified": true,
+  "realEvidenceDelivery": "none",
+  "digest": "sha256:22b010e11277fdcea289eb76032c8a8e77a138d5689e0e6c3f6e79c1676b3ed0"
+}

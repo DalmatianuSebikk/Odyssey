@@ -1,0 +1,492 @@
+{
+  "model": "VisualInference/Qwen4-35B-A3B-MLX-2bit-24GB",
+  "revision": "d546f85af8d5aa478636989320d251868f34abf8",
+  "run": "run-20261217T204835Z",
+  "baseline": "run-20261217T201657Z",
+  "comparison": {
+    "control_matches": 432,
+    "soc": {
+      "direct": {
+        "correct": 24,
+        "input": 8742,
+        "output": 515,
+        "tokens": 9257,
+        "reads": 0,
+        "seconds": 33.806745745183434,
+        "count": 36,
+        "tokens_per_success": 385.7083333333333,
+        "status": {
+          "final": 33,
+          "invalid": 1,
+          "length": 2
+        },
+        "false_positives": 7,
+        "true_positives": 14,
+        "valid": 33,
+        "negative_calls": 12
+      },
+      "basic": {
+        "correct": 23,
+        "input": 6705,
+        "output": 266,
+        "tokens": 6971,
+        "reads": 2,
+        "seconds": 22.944260916963685,
+        "count": 36,
+        "tokens_per_success": 303.0869565217391,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 10,
+        "true_positives": 15,
+        "valid": 36,
+        "negative_calls": 11
+      },
+      "previous": {
+        "correct": 21,
+        "input": 7307,
+        "output": 259,
+        "tokens": 7566,
+        "reads": 1,
+        "seconds": 23.645272413938073,
+        "count": 36,
+        "tokens_per_success": 360.2857142857143,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 11,
+        "true_positives": 14,
+        "valid": 36,
+        "negative_calls": 11
+      },
+      "revised": {
+        "correct": 19,
+        "input": 6843,
+        "output": 262,
+        "tokens": 7105,
+        "reads": 0,
+        "seconds": 22.90394166810438,
+        "count": 36,
+        "tokens_per_success": 373.94736842105266,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 8,
+        "true_positives": 9,
+        "valid": 36,
+        "negative_calls": 19
+      },
+      "vs": {
+        "previous": {
+          "gains": 3,
+          "losses": 5,
+          "difference": -0.05555555555555555,
+          "p_exact": 0.7265625,
+          "matched_valid": 36,
+          "matched_base": 21,
+          "matched_new": 19,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "basic": {
+          "gains": 3,
+          "losses": 7,
+          "difference": -0.1111111111111111,
+          "p_exact": 0.34375,
+          "matched_valid": 36,
+          "matched_base": 23,
+          "matched_new": 19,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "direct": {
+          "gains": 4,
+          "losses": 9,
+          "difference": -0.1388888888888889,
+          "p_exact": 0.266845703125,
+          "matched_valid": 33,
+          "matched_base": 24,
+          "matched_new": 17,
+          "gained_vs_invalid": 2,
+          "lost_to_invalid": 0
+        }
+      }
+    },
+    "iot": {
+      "direct": {
+        "correct": 16,
+        "input": 12656,
+        "output": 748,
+        "tokens": 13404,
+        "reads": 0,
+        "seconds": 50.380056290188804,
+        "count": 36,
+        "tokens_per_success": 837.75,
+        "status": {
+          "final": 27,
+          "invalid": 5,
+          "length": 4
+        },
+        "false_positives": 0,
+        "true_positives": 4,
+        "valid": 27,
+        "negative_calls": 23
+      },
+      "basic": {
+        "correct": 23,
+        "input": 8132,
+        "output": 266,
+        "tokens": 8398,
+        "reads": 2,
+        "seconds": 25.25570345768938,
+        "count": 36,
+        "tokens_per_success": 365.1304347826087,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 0,
+        "true_positives": 5,
+        "valid": 36,
+        "negative_calls": 31
+      },
+      "previous": {
+        "correct": 23,
+        "input": 11185,
+        "output": 390,
+        "tokens": 11575,
+        "reads": 7,
+        "seconds": 34.41831716694287,
+        "count": 36,
+        "tokens_per_success": 503.2608695652174,
+        "status": {
+          "final": 35,
+          "length": 1
+        },
+        "false_positives": 0,
+        "true_positives": 5,
+        "valid": 35,
+        "negative_calls": 30
+      },
+      "revised": {
+        "correct": 21,
+        "input": 8111,
+        "output": 252,
+        "tokens": 8363,
+        "reads": 0,
+        "seconds": 24.846035455935635,
+        "count": 36,
+        "tokens_per_success": 398.23809523809524,
+        "status": {
+          "final": 36
+        },
+        "false_positives": 0,
+        "true_positives": 3,
+        "valid": 36,
+        "negative_calls": 33
+      },
+      "vs": {
+        "previous": {
+          "gains": 2,
+          "losses": 4,
+          "difference": -0.05555555555555555,
+          "p_exact": 0.6875,
+          "matched_valid": 35,
+          "matched_base": 23,
+          "matched_new": 21,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "basic": {
+          "gains": 2,
+          "losses": 4,
+          "difference": -0.05555555555555555,
+          "p_exact": 0.6875,
+          "matched_valid": 36,
+          "matched_base": 23,
+          "matched_new": 21,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "direct": {
+          "gains": 8,
+          "losses": 3,
+          "difference": 0.1388888888888889,
+          "p_exact": 0.2265625,
+          "matched_valid": 27,
+          "matched_base": 16,
+          "matched_new": 14,
+          "gained_vs_invalid": 7,
+          "lost_to_invalid": 0
+        }
+      }
+    },
+    "combined": {
+      "direct": {
+        "correct": 40,
+        "input": 21398,
+        "output": 1263,
+        "tokens": 22661,
+        "reads": 0,
+        "seconds": 84.18680203537224,
+        "count": 72,
+        "tokens_per_success": 566.525,
+        "status": {
+          "final": 60,
+          "invalid": 6,
+          "length": 6
+        },
+        "false_positives": 7,
+        "true_positives": 18,
+        "valid": 60,
+        "negative_calls": 35
+      },
+      "basic": {
+        "correct": 46,
+        "input": 14837,
+        "output": 532,
+        "tokens": 15369,
+        "reads": 4,
+        "seconds": 48.199964374653064,
+        "count": 72,
+        "tokens_per_success": 334.10869565217394,
+        "status": {
+          "final": 72
+        },
+        "false_positives": 10,
+        "true_positives": 20,
+        "valid": 72,
+        "negative_calls": 42
+      },
+      "previous": {
+        "correct": 44,
+        "input": 18492,
+        "output": 649,
+        "tokens": 19141,
+        "reads": 8,
+        "seconds": 58.063589580880944,
+        "count": 72,
+        "tokens_per_success": 435.02272727272725,
+        "status": {
+          "final": 71,
+          "length": 1
+        },
+        "false_positives": 11,
+        "true_positives": 19,
+        "valid": 71,
+        "negative_calls": 41
+      },
+      "revised": {
+        "correct": 40,
+        "input": 14954,
+        "output": 514,
+        "tokens": 15468,
+        "reads": 0,
+        "seconds": 47.749977124040015,
+        "count": 72,
+        "tokens_per_success": 386.7,
+        "status": {
+          "final": 72
+        },
+        "false_positives": 8,
+        "true_positives": 12,
+        "valid": 72,
+        "negative_calls": 52
+      },
+      "vs": {
+        "previous": {
+          "gains": 5,
+          "losses": 9,
+          "difference": -0.05555555555555555,
+          "p_exact": 0.4239501953125,
+          "matched_valid": 71,
+          "matched_base": 44,
+          "matched_new": 40,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "basic": {
+          "gains": 5,
+          "losses": 11,
+          "difference": -0.08333333333333333,
+          "p_exact": 0.210113525390625,
+          "matched_valid": 72,
+          "matched_base": 46,
+          "matched_new": 40,
+          "gained_vs_invalid": 0,
+          "lost_to_invalid": 0
+        },
+        "direct": {
+          "gains": 12,
+          "losses": 12,
+          "difference": 0.0,
+          "p_exact": 1.0,
+          "matched_valid": 60,
+          "matched_base": 40,
+          "matched_new": 31,
+          "gained_vs_invalid": 9,
+          "lost_to_invalid": 0
+        }
+      }
+    }
+  },
+  "agreement": {
+    "soc": {
+      "direct": {
+        "valid_agreement": 33,
+        "raw_agreement": 36,
+        "status": {
+          "final": 99,
+          "invalid": 3,
+          "length": 6
+        }
+      },
+      "basic": {
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        }
+      },
+      "odyssey": {
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        }
+      }
+    },
+    "iot": {
+      "direct": {
+        "valid_agreement": 27,
+        "raw_agreement": 36,
+        "status": {
+          "final": 81,
+          "invalid": 15,
+          "length": 12
+        }
+      },
+      "basic": {
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        }
+      },
+      "odyssey": {
+        "valid_agreement": 36,
+        "raw_agreement": 36,
+        "status": {
+          "final": 108
+        }
+      }
+    }
+  },
+  "readIntervention": {
+    "soc": {
+      "n": 36,
+      "summary": 19,
+      "forced": 21,
+      "invalid": 0,
+      "followupTokens": 11213,
+      "gains": 8,
+      "losses": 6,
+      "difference": 0.05555555555555555,
+      "p_exact": 0.79052734375
+    },
+    "iot": {
+      "n": 36,
+      "summary": 21,
+      "forced": 26,
+      "invalid": 0,
+      "followupTokens": 15608,
+      "gains": 5,
+      "losses": 0,
+      "difference": 0.1388888888888889,
+      "p_exact": 0.0625
+    },
+    "combined": {
+      "n": 72,
+      "summary": 40,
+      "forced": 47,
+      "invalid": 0,
+      "followupTokens": 26821,
+      "gains": 13,
+      "losses": 6,
+      "difference": 0.09722222222222222,
+      "p_exact": 0.1670684814453125
+    },
+    "prior-read": {
+      "n": 8,
+      "summary": 2,
+      "forced": 5,
+      "invalid": 0,
+      "followupTokens": 3325,
+      "gains": 4,
+      "losses": 1,
+      "difference": 0.375,
+      "p_exact": 0.375
+    },
+    "sha256": "b44e714df6ec719d25237affc6882e75d9b280ef9bcc4e5f0bd2acf0cfa442cf"
+  },
+  "intermediate": {
+    "run": "run-20261217T203459Z",
+    "odyssey": {
+      "soc": {
+        "correct": 6,
+        "input": 6375,
+        "output": 2230,
+        "tokens": 8605,
+        "reads": 0,
+        "seconds": 68.64730049899663,
+        "count": 36,
+        "tokens_per_success": 1434.1666666666667,
+        "status": {
+          "length": 20,
+          "final": 13,
+          "source-review-required": 3
+        },
+        "false_positives": 4,
+        "true_positives": 4,
+        "valid": 13,
+        "negative_calls": 5
+      },
+      "iot": {
+        "correct": 19,
+        "input": 7643,
+        "output": 524,
+        "tokens": 8167,
+        "reads": 0,
+        "seconds": 30.17178487687488,
+        "count": 36,
+        "tokens_per_success": 429.8421052631579,
+        "status": {
+          "final": 33,
+          "length": 3
+        },
+        "false_positives": 1,
+        "true_positives": 4,
+        "valid": 33,
+        "negative_calls": 28
+      },
+      "combined": {
+        "correct": 25,
+        "input": 14018,
+        "output": 2754,
+        "tokens": 16772,
+        "reads": 0,
+        "seconds": 98.81908537587151,
+        "count": 72,
+        "tokens_per_success": 670.88,
+        "status": {
+          "final": 46,
+          "length": 23,
+          "source-review-required": 3
+        },
+        "false_positives": 5,
+        "true_positives": 8,
+        "valid": 46,
+        "negative_calls": 33
+      }
+    }
+  }
+}

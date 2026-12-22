@@ -1,0 +1,142 @@
+{
+  "extensionId": "knowledge-pack.odyssey-extended-analysis",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party extended specialist methods authored in this repository."
+    }
+  },
+  "files": [
+    {
+      "path": "cloud-identity-review.md",
+      "sha256": "sha256:acba025db36cba3fa8fb87a0e292ea0b8c834ca099b2ed0a8836fadfe51ad145",
+      "bytes": 604
+    },
+    {
+      "path": "fuzzing-crash-triage.md",
+      "sha256": "sha256:e8416693f4af82c3c03569743ab63cd90b313df08d6de0fb8141e1f2fe8ee2f1",
+      "bytes": 688
+    },
+    {
+      "path": "malware-static-analysis.md",
+      "sha256": "sha256:ea62fe2c3457da704f6144a73154483e17ef86388f6f18a084bed35eebd6de70",
+      "bytes": 629
+    },
+    {
+      "path": "mobile-artifact-review.md",
+      "sha256": "sha256:40b3fa446aa7e18dcc43bd73bbcfb6e13e0b724ce383f6e7c831b4b364eb1e7f",
+      "bytes": 659
+    },
+    {
+      "path": "network-directory-review.md",
+      "sha256": "sha256:cfafadcb9b2436bf49107888c85cf870c603b12cb0a6400c0ae0bcd08e269e23",
+      "bytes": 659
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-extended-analysis#fuzzing-crash-triage.md",
+      "path": "fuzzing-crash-triage.md",
+      "title": "Bounded fuzzing and crash triage",
+      "priority": 10,
+      "categories": [
+        "method-fuzz-crash"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-extended-analysis#malware-static-analysis.md",
+      "path": "malware-static-analysis.md",
+      "title": "Static suspicious-artifact analysis",
+      "priority": 10,
+      "categories": [
+        "method-malware-static"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-extended-analysis#cloud-identity-review.md",
+      "path": "cloud-identity-review.md",
+      "title": "Cloud and identity configuration review",
+      "priority": 10,
+      "categories": [
+        "method-cloud-identity"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-extended-analysis#network-directory-review.md",
+      "path": "network-directory-review.md",
+      "title": "Network and directory-service evidence review",
+      "priority": 10,
+      "categories": [
+        "method-network-directory"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    },
+    {
+      "referenceId": "knowledge-pack.odyssey-extended-analysis#mobile-artifact-review.md",
+      "path": "mobile-artifact-review.md",
+      "title": "Mobile application artifact review",
+      "priority": 10,
+      "categories": [
+        "method-mobile-artifact"
+      ],
+      "technologies": [],
+      "limitations": [
+        "First-party analytical methodology; reference data only. Results require scoped evidence and qualified capabilities."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-22",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Reviewed first-party methodology for approved local software, artifact and configuration evidence. Declares no executable capabilities.",
+    "limitations": [
+      "Project licence not declared (NOASSERTION)",
+      "Odyssey-authored heuristic reference; not derived from an external authority",
+      "Single-session authoring and scope review; no second reviewer"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "method-fuzz-crash",
+      "method-malware-static",
+      "method-cloud-identity",
+      "method-network-directory",
+      "method-mobile-artifact"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

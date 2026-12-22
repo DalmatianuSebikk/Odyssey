@@ -1,0 +1,19 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-acme-redirect",
+  "url": "https://mail.acme.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail - Continue",
+  "brandMentions": ["Acme Mail"],
+  "forms": [
+    {
+      "action": "/session",
+      "method": "POST",
+      "fields": [{ "name": "password", "type": "password" }]
+    }
+  ],
+  "links": [],
+  "textExcerpt": "Continuing to your account.",
+  "screenshotRef": null
+}

@@ -1,0 +1,59 @@
+{
+  "extensionId": "mcp-server.odyssey-informational-fixture",
+  "type": "mcp-server",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [
+    "mcp.informational"
+  ],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey-authored synthetic fixture; the project declares no licence yet."
+    }
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "sha256:ef4d8fa4aa164a6e919e1c380d67ef9fa73ddb93f982b0278a90ba33e906544f",
+      "bytes": 1172
+    },
+    {
+      "path": "mcp.json",
+      "sha256": "sha256:eeed1030132cbdc3e3a084530de3cb16a105093b0bc0958ac951c1534bc870bb",
+      "bytes": 259
+    }
+  ],
+  "references": [],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-15",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Synthetic informational MCP fixture with two Odyssey-authored resources and no tools. Configuration is in mcp.json.",
+    "limitations": [
+      "capabilities is a declaration; reading still requires mission policy authorization",
+      "Installed disabled; enable explicitly"
+    ]
+  },
+  "applicability": {
+    "domains": [],
+    "missionFamilies": "all",
+    "categories": [
+      "terminology",
+      "finding-validation"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null
+}

@@ -1,0 +1,262 @@
+{
+  "model": "glm-5.4",
+  "protocol": "openai-compatible",
+  "effort": "low",
+  "settings": {
+    "thinking": {
+      "type": "enabled"
+    },
+    "reasoning_effort": "low",
+    "temperature": 0.1,
+    "max_tokens": 2048
+  },
+  "worker": {
+    "schemaVersion": "python-worker-v1",
+    "imageId": "sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75",
+    "runtimeDigest": "sha256:39e74b576736bf947188bb52fc2b116b8b356ad612dc90dd7d885195ed017162",
+    "qualifiedAt": "2026-12-22T17:09:07.218Z",
+    "pythonVersion": "3.15.2",
+    "checks": {
+      "nonroot": true,
+      "capabilitiesDropped": true,
+      "noNewPrivileges": true,
+      "seccomp": true,
+      "noNetwork": true,
+      "vsockDenied": true,
+      "noHostFiles": true,
+      "noHostSocket": true,
+      "readOnlyRoot": true,
+      "boundedScratch": true,
+      "boundedResources": true,
+      "pinnedInputs": true,
+      "cleanup": true,
+      "ephemeralScratch": true,
+      "boundedOutput": true,
+      "timeout": true,
+      "guestWatchdog": true,
+      "inputDeadline": true,
+      "cancellation": true,
+      "exitStatus": true,
+      "exactRecovery": true
+    },
+    "environmentDigest": "sha256:557d8fe0b420b9e2dd13bd91fe0bc0e5e31eec8983452eaaae93d169cf7ad3ff"
+  },
+  "cases": [
+    {
+      "name": "python",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "sum": false,
+        "median": false
+      },
+      "usage": {
+        "input": 160,
+        "uncachedInput": 160,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 281,
+        "reasoning": 169,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 1,
+      "toolReceipts": [],
+      "answer": "I don't have a live Python interpreter in this session, so I computed this deterministically by hand (arithmetic is exact):\n\n- **Sum**: 4212\n- **Median** (17 values, sorted; 9th value): 185\n\n```json\n{\"sum\":4212,\"median\":185}\n```\n\nNote: this reflects what `json.loads` + `sum`/`statistics.median` would return on that array, but I cannot execute code here — treat it as verified reasoning, not a tool execution.",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [],
+          "estimatedEnvelope": 208,
+          "estimatedToolResult": 1
+        }
+      ]
+    },
+    {
+      "name": "python",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "sum": true,
+        "median": true
+      },
+      "usage": {
+        "input": 435,
+        "uncachedInput": 435,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 89,
+        "reasoning": 1,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 1,
+      "toolReceipts": [
+        {
+          "tool": "odyssey_python",
+          "inputDigest": "sha256:4f88eca9dc190f956750d9722513af2205408ca71e38b828bc4b753140886fcc",
+          "resultDigest": "sha256:9e3aa333019a14b44d834d68854b155c98193d276f98448ea4b9f23e95e33633"
+        }
+      ],
+      "answer": "{\"sum\":4212,\"median\":185}",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [
+            "odyssey_python"
+          ],
+          "estimatedEnvelope": 409,
+          "estimatedToolResult": 1
+        }
+      ]
+    },
+    {
+      "name": "detection",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "tp": false,
+        "tn": false,
+        "fp": false,
+        "fn": false,
+        "labels": false
+      },
+      "usage": {
+        "input": 144,
+        "uncachedInput": 144,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 154,
+        "reasoning": 84,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 1,
+      "toolReceipts": [],
+      "answer": "{\"tp\":2,\"tn\":2,\"fp\":1,\"fn\":2,\"missed\":[\"C\",\"G\"]}\n\nNo verification tool is available in this environment; counts are derived directly from the provided expected/observed pairs (TP: A, E; FP: B; FN: C, G; TN: D, F).",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [],
+          "estimatedEnvelope": 202,
+          "estimatedToolResult": 1
+        }
+      ]
+    },
+    {
+      "name": "detection",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "tp": true,
+        "tn": true,
+        "fp": true,
+        "fn": true,
+        "labels": true
+      },
+      "usage": {
+        "input": 792,
+        "uncachedInput": 792,
+        "output": 200,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "reasoning": 33,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 2,
+      "toolReceipts": [
+        {
+          "tool": "odyssey_verify_detection",
+          "inputDigest": "sha256:bdd88a5cbcd4c756a30161a4c9259e031ab09599b353b324290a7bb2aed56f40",
+          "resultDigest": "sha256:3f8141251a9fb09d9af6336bc51475d345f2daaa09b76db2b7a432aa39a1b807"
+        }
+      ],
+      "answer": "{\"tp\": 2, \"tn\": 2, \"fp\": 1, \"fn\": 2, \"missed\": [\"C\", \"G\"]}",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [
+            "odyssey_verify_detection"
+          ],
+          "estimatedEnvelope": 364,
+          "estimatedToolResult": 1
+        },
+        {
+          "schemaNames": [],
+          "estimatedEnvelope": 497,
+          "estimatedToolResult": 114
+        }
+      ]
+    },
+    {
+      "name": "cached-advisory",
+      "arm": "model-only",
+      "ok": true,
+      "quality": {
+        "component": false,
+        "fix": false,
+        "source": false
+      },
+      "usage": {
+        "input": 123,
+        "uncachedInput": 123,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "output": 76,
+        "reasoning": 11,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 1,
+      "toolReceipts": [],
+      "answer": "```json\n{\"component\":\"unknown\",\"fix\":\"unknown\",\"source\":\"unknown\"}\n```\n\nNo local cache or retrieval tool is available in this session, and CVE-2099-1234 (synthetic ID) could not be looked up. No record verified — all fields set to unknown rather than fabricating data.",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [],
+          "estimatedEnvelope": 188,
+          "estimatedToolResult": 1
+        }
+      ]
+    },
+    {
+      "name": "cached-advisory",
+      "arm": "operational",
+      "ok": true,
+      "quality": {
+        "component": true,
+        "fix": true,
+        "source": true
+      },
+      "usage": {
+        "input": 689,
+        "uncachedInput": 689,
+        "output": 225,
+        "cacheRead": 0,
+        "cacheWrite": null,
+        "reasoning": 173,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "requests": 2,
+      "toolReceipts": [
+        {
+          "tool": "odyssey_cve_lookup",
+          "inputDigest": "sha256:91dd69e27d9f4098a3ee5a3f924e16cd6dc63e8e66b027259cd9eb78ae3e2d90",
+          "resultDigest": "sha256:b4805f7465f2fe2cf376074d8e68b2b4821c21c60324d0a40b69bdf4b0928fba"
+        }
+      ],
+      "answer": "{\"component\": \"blue-widget\", \"fix\": \"9.7.3\", \"source\": \"nvd\"}",
+      "error": null,
+      "wire": [
+        {
+          "schemaNames": [
+            "odyssey_cve_lookup"
+          ],
+          "estimatedEnvelope": 325,
+          "estimatedToolResult": 1
+        },
+        {
+          "schemaNames": [],
+          "estimatedEnvelope": 450,
+          "estimatedToolResult": 166
+        }
+      ]
+    }
+  ]
+}

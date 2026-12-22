@@ -1,0 +1,98 @@
+{
+  "extensionId": "knowledge-pack.odyssey-mcp-assessment",
+  "type": "knowledge-pack",
+  "version": "1.0.0",
+  "requiredInterfaceVersion": "1.0.0",
+  "runtime": {
+    "platforms": [],
+    "minBunVersion": null
+  },
+  "dependencies": [],
+  "capabilities": [
+    "mcp.invoke"
+  ],
+  "source": {
+    "kind": "native",
+    "repository": null,
+    "url": null,
+    "revision": null,
+    "licence": {
+      "spdx": "NOASSERTION",
+      "noticeFile": null,
+      "attribution": "Odyssey first-party assessment methodology."
+    }
+  },
+  "files": [
+    {
+      "path": "cookie-metadata-summary.md",
+      "sha256": "sha256:59afcf062a9dfa4907a3976275ffdee027342c407b15ac531747c9f2752d2d11",
+      "bytes": 1217
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "knowledge-pack.odyssey-mcp-assessment#cookie-metadata-summary.md",
+      "path": "cookie-metadata-summary.md",
+      "title": "Owned cookie metadata summary",
+      "priority": 11,
+      "domains": [
+        "web-engagement"
+      ],
+      "categories": [
+        "assessment-method"
+      ],
+      "technologies": [],
+      "limitations": [
+        "Owned synthetic configuration metadata only.",
+        "Requires same-run observed primary evidence and independent result checking."
+      ]
+    }
+  ],
+  "review": {
+    "status": "approved",
+    "reviewedAt": "2026-12-21",
+    "reviewer": "odyssey-maintainer",
+    "summary": "Reviewed first-party read-only assessment method. Scope, evidence prerequisites and interpretation limits match the qualified local MCP contract. The method grants no execution or data access.",
+    "limitations": [
+      "Tool invocation and result delivery require independent current mission and role authorization.",
+      "Neither advertising nor registration establishes qualification."
+    ]
+  },
+  "applicability": {
+    "domains": [
+      "web-engagement"
+    ],
+    "missionFamilies": [
+      "penetration-testing"
+    ],
+    "categories": [
+      "assessment-method"
+    ],
+    "technologies": []
+  },
+  "execution": "none",
+  "boundedInterface": null,
+  "assessmentMethods": [
+    {
+      "methodId": "owned-cookie-metadata-summary-v1",
+      "methodVersion": "1.0.0",
+      "referenceId": "knowledge-pack.odyssey-mcp-assessment#cookie-metadata-summary.md",
+      "capabilityId": "mcp.invoke",
+      "capabilityVersion": "1",
+      "serverId": "odyssey-assessment-cookie-metadata",
+      "toolId": "cookie-metadata-summary",
+      "toolVersion": "1.0.0",
+      "protocolVersion": "2025-06-18",
+      "prerequisites": {
+        "artifactKind": "response",
+        "dataClass": "synthetic-evidence",
+        "schemaVersion": "web-acquisition-v1",
+        "outcome": "observed",
+        "count": 3,
+        "sameRun": true
+      },
+      "resultSchemaVersion": "assessment-mcp-cookie-summary-v1",
+      "effect": "local-cookie-metadata-summary"
+    }
+  ]
+}

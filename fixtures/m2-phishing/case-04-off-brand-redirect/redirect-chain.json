@@ -1,0 +1,11 @@
+{
+  "schema": "m2-redirect-chain-v1",
+  "synthetic": true,
+  "chainId": "chain-acme-redirect",
+  "pageId": "page-acme-redirect",
+  "steps": [
+    { "step": 1, "url": "https://mail.acme.example/login", "statusCode": 200 },
+    { "step": 2, "url": "https://collector.evil-side.example/collect", "statusCode": 200 }
+  ],
+  "finalDestinationKnown": true
+}

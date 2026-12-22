@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "m0-inventory-v1",
+  "synthetic": true,
+  "component": {
+    "vendor": "acme",
+    "product": "gateway-parser",
+    "version": 142
+  }
+}

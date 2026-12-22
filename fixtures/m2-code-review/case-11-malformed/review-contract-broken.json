@@ -1,0 +1,16 @@
+{
+  "schema": "m2-review-contract-v1",
+  "synthetic": true,
+  "contractId": "rc-broken",
+  "language": "python",
+  "target": {
+    "file": "app.py",
+    "function": "handle_upload",
+    "input": "user_input"
+  },
+  "guards": [
+    "validate_filename("
+  ],
+  "requiredContext": [],
+  "notes": null
+}

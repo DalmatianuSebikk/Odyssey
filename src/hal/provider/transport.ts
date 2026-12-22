@@ -1,0 +1,380 @@
+import type {
+  ConversationId,
+  MissionId,
+  ProviderEgressDataClass,
+  RunId,
+} from "../../contracts/index.ts";
+
+export interface HalHttpRequestMetadata {
+  readonly missionId: MissionId;
+  readonly runId: RunId | null;
+  readonly conversationId: ConversationId | null;
+  readonly dataClass: ProviderEgressDataClass;
+  readonly model: string;
+  readonly operation: string;
+}
+
+export interface HalHttpRequest {
+  readonly url: string;
+  readonly method: "GET" | "POST";
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string | null;
+  readonly timeoutMs: number;
+  readonly metadata: HalHttpRequestMetadata;
+  readonly signal?: AbortSignal;
+}
+
+export interface HalHttpResponse {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: ReadableStream<Uint8Array> | null;
+  readonly textBody?: string;
+  /** Aborted only by the caller or the fetch deadline, including during reads. */
+  readonly bodySignal?: AbortSignal;
+}
+
+export type HalTransportDecision =
+  | {
+      readonly ok: true;
+      readonly response: HalHttpResponse;
+      readonly latencyMs: number;
+    }
+  | {
+      readonly ok: false;
+      readonly errorCode: "egress-denied" | "timeout" | "adapter-error" | "cancelled";
+      readonly message: string;
+      readonly retryable: boolean;
+      readonly latencyMs: number;
+    };
+
+export type HalTransport = (request: HalHttpRequest) => Promise<HalTransportDecision>;
+
+export const MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+export async function readBoundedResponseText(
+  response: HalHttpResponse,
+  maxBytes: number = MAX_PROVIDER_RESPONSE_BYTES,
+): Promise<string> {
+  if (response.textBody !== undefined) {
+    const encoder = new TextEncoder();
+    if (encoder.encode(response.textBody).byteLength > maxBytes) {
+      throw new Error(
+        `Provider response body exceeded maximum bounded size (${maxBytes} bytes).`,
+      );
+    }
+    return response.textBody;
+  }
+  if (response.body === null) {
+    return "";
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytesRead = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value) {
+        bytesRead += value.byteLength;
+        if (bytesRead > maxBytes) {
+          throw new Error(
+            `Provider response body exceeded maximum bounded size (${maxBytes} bytes).`,
+          );
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+    }
+    text += decoder.decode();
+    return text;
+  } catch (error) {
+    // A parse or size failure can leave an otherwise healthy connection open.
+    void reader.cancel(error).catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function isRetryableHttpStatus(status: number): boolean {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function defaultSleep(ms:number,signal?:AbortSignal):Promise<void> {
+  return new Promise(resolve=>{
+    if(signal?.aborted) return resolve();
+    const timer=setTimeout(done,ms);
+    function done(){
+      clearTimeout(timer);
+      signal?.removeEventListener("abort",done);
+      resolve();
+    }
+    signal?.addEventListener("abort",done,{once:true});
+  });
+}
+
+export interface RetryExecutionResult {
+  readonly decision: HalTransportDecision;
+  readonly requestCount: number;
+  readonly totalLatencyMs: number;
+}
+
+/**
+ * Execute an outbound provider request with bounded retries for transient
+ * network/timeout/429/5xx failures. Never retries egress denials or 4xx auth/schema errors.
+ * Every attempt goes through `transport` (and therefore through CHANDRA egress authorization).
+ */
+export async function executeWithRetries(input: {
+  readonly request: HalHttpRequest;
+  readonly transport: HalTransport;
+  readonly maxRetries: number;
+  readonly sleep?: (ms: number) => Promise<void>;
+}): Promise<RetryExecutionResult> {
+  const sleep = input.sleep ?? ((ms:number)=>defaultSleep(ms,input.request.signal));
+  const maxAttempts = Math.max(1, input.maxRetries + 1);
+  let requestCount = 0;
+  let totalLatencyMs = 0;
+  let lastDecision: HalTransportDecision | null = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (input.request.signal?.aborted) {
+      return {
+        decision: {
+          ok: false,
+          errorCode: "cancelled",
+          message: "Generation cancelled by operator.",
+          retryable: false,
+          latencyMs: 0,
+        },
+        requestCount,
+        totalLatencyMs,
+      };
+    }
+    const decision = await input.transport(input.request);
+    // A gate refusal occurs before a transport request leaves the workstation.
+    if(decision.ok || decision.errorCode!=="egress-denied") requestCount += 1;
+    lastDecision = decision;
+
+    const hasMoreAttempts = attempt + 1 < maxAttempts;
+    if (!decision.ok) {
+      totalLatencyMs += decision.latencyMs;
+      if (
+        decision.retryable &&
+        decision.errorCode !== "egress-denied" &&
+        decision.errorCode !== "cancelled" &&
+        !input.request.signal?.aborted &&
+        hasMoreAttempts
+      ) {
+        await sleep(Math.min(2000, 250 * (attempt + 1)));
+        continue;
+      }
+      return { decision, requestCount, totalLatencyMs };
+    }
+
+    if (isRetryableHttpStatus(decision.response.status) && hasMoreAttempts) {
+      // Drain/cancel body before retrying so connections are not leaked.
+      if (decision.response.body !== null) {
+        try {
+          await decision.response.body.getReader().cancel();
+        } catch {
+          // Ignore stream cancel errors on retryable response.
+        }
+      }
+      totalLatencyMs += decision.latencyMs;
+      await sleep(Math.min(2000, 300 * (attempt + 1)));
+      continue;
+    }
+
+    // Fetch finalizes the last attempt's latency when its body finishes.
+    // Injected transports can continue to provide fixed measurements.
+    return {
+      decision,
+      requestCount,
+      get totalLatencyMs() { return totalLatencyMs + decision.latencyMs; },
+    };
+  }
+
+  return {
+    decision: lastDecision ?? {
+      ok: false,
+      errorCode: "adapter-error",
+      message: "Transport executed zero attempts.",
+      retryable: false,
+      latencyMs: 0,
+    },
+    requestCount,
+    totalLatencyMs,
+  };
+}
+
+export interface EgressGateDecision {
+  readonly allowed: boolean;
+  readonly canonicalEndpoint: string | null;
+  readonly reasonCode: string;
+  readonly reason: string;
+}
+
+// Keep the request alive until EOF, cancellation or failure. Explicitly
+// interrupt pending reads even for fetch implementations that ignore abort.
+function bindResponseBody(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+  cleanup: () => void,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let active = true;
+  function finish() {
+    active = false;
+    signal.removeEventListener("abort", abort);
+    cleanup();
+  }
+  function cancel(reason: unknown) {
+    finish();
+    void reader.cancel(reason).catch(() => {});
+    reader.releaseLock();
+  }
+  let controller: ReadableStreamDefaultController<Uint8Array>;
+  function abort() {
+    controller.error(signal.reason);
+    cancel(signal.reason);
+  }
+  return new ReadableStream<Uint8Array>({
+    start(target) {
+      controller = target;
+      if (signal.aborted) abort();
+      else signal.addEventListener("abort", abort, { once: true });
+    },
+    async pull(target) {
+      try {
+        const chunk = await reader.read();
+        if (!active) return;
+        if (!chunk.done) {
+          if (chunk.value) target.enqueue(chunk.value);
+          return;
+        }
+        target.close();
+      } catch (error) {
+        if (!active) return;
+        target.error(error);
+      }
+      finish();
+      reader.releaseLock();
+    },
+    cancel,
+  }, { highWaterMark: 0 });
+}
+
+/**
+ * Create a live fetch-backed HalTransport that ALWAYS executes an explicit
+ * CHANDRA egress authorization check before issuing any HTTP request,
+ * disables redirects (`redirect: "error"` to prevent allowlist bypass),
+ * and enforces per-request timeouts.
+ */
+export function createFetchHalTransport(input: {
+  readonly authorizeEgress: (request: HalHttpRequest) => EgressGateDecision;
+  readonly fetchImpl?: typeof fetch;
+}): HalTransport {
+  const fetchImpl = input.fetchImpl ?? fetch;
+
+  return async (request: HalHttpRequest): Promise<HalTransportDecision> => {
+    const startMs = Date.now();
+    const auth = input.authorizeEgress(request);
+    if (!auth.allowed || auth.canonicalEndpoint === null) {
+      return {
+        ok: false,
+        errorCode: "egress-denied",
+        message: `${auth.reasonCode}: ${auth.reason}`,
+        retryable: false,
+        latencyMs: Date.now() - startMs,
+      };
+    }
+
+    if (request.signal?.aborted) {
+      return {
+        ok: false,
+        errorCode: "cancelled",
+        message: "Generation cancelled by operator.",
+        retryable: false,
+        latencyMs: Date.now() - startMs,
+      };
+    }
+
+    const controller = new AbortController();
+    let timedOut = false;
+    let cancelledByCaller = false;
+    const onCallerAbort = () => {
+      cancelledByCaller = true;
+      controller.abort();
+    };
+    request.signal?.addEventListener("abort", onCallerAbort, { once: true });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(new Error(`Provider HTTP request timed out after ${request.timeoutMs} ms.`));
+    }, request.timeoutMs);
+    let finishedAt: number | undefined;
+    const cleanup = () => {
+      finishedAt = Date.now();
+      clearTimeout(timer);
+      request.signal?.removeEventListener("abort", onCallerAbort);
+    };
+
+    try {
+      const response = await fetchImpl(auth.canonicalEndpoint, {
+        method: request.method,
+        headers: { ...request.headers },
+        ...(request.body !== null ? { body: request.body } : {}),
+        signal: controller.signal,
+        redirect: "error",
+      });
+      const headers: Record<string, string> = {};
+      response.headers.forEach((value, key) => {
+        headers[key.toLowerCase()] = value;
+      });
+      const body = response.body === null
+        ? null
+        : bindResponseBody(response.body, controller.signal, cleanup);
+      if (body === null) cleanup();
+      return {
+        ok: true,
+        response: {
+          status: response.status,
+          headers,
+          body,
+          bodySignal: controller.signal,
+        },
+        get latencyMs() { return (finishedAt ?? Date.now()) - startMs; },
+      };
+    } catch (error) {
+      cleanup();
+      const latencyMs = Date.now() - startMs;
+      if (cancelledByCaller || request.signal?.aborted) {
+        return {
+          ok: false,
+          errorCode: "cancelled",
+          message: "Generation cancelled by operator.",
+          retryable: false,
+          latencyMs,
+        };
+      }
+      if (timedOut) {
+        return {
+          ok: false,
+          errorCode: "timeout",
+          message: `Provider HTTP request timed out after ${request.timeoutMs} ms.`,
+          retryable: true,
+          latencyMs,
+        };
+      }
+      const detail = error instanceof Error ? error.message : String(error);
+      return {
+        ok: false,
+        errorCode: "adapter-error",
+        message: `Provider HTTP transport error: ${detail}`,
+        retryable: true,
+        latencyMs,
+      };
+    }
+  };
+}

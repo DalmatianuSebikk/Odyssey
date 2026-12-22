@@ -1,0 +1,401 @@
+import { hashCanonicalValue, sha256Digest } from "./canonical.ts";
+import { engagementHash, engagementId, strictRecord, type FixturePin } from "./engagement.ts";
+import type { Sha256Digest } from "./types.ts";
+
+/** Field (live target) web assessment: read-only HTTP(S) acquisition against an
+ * operator-authorized scope. Everything derived here is untrusted evidence. */
+export const FIELD_WEB_SERVICE = "odyssey-field-web-v1" as const;
+export const FIELD_WEB_CAPABILITIES = ["web.fetch", "web.inspect"] as const;
+export type FieldWebCapability = typeof FIELD_WEB_CAPABILITIES[number];
+export const FIELD_WEB_METHODS = ["GET", "HEAD"] as const;
+export type FieldWebMethod = typeof FIELD_WEB_METHODS[number];
+export const FIELD_WEB_MAX_ORIGINS = 4;
+export const FIELD_WEB_MAX_EXCLUDE_PATHS = 16;
+export const FIELD_WEB_MAX_PATH_LENGTH = 2048;
+/** Bytes of one response read from the wire (matching the ENG plan's default). */
+export const FIELD_WEB_MAX_ORIGINAL_BYTES = 1_048_576;
+/** Characters of page text kept in the derived, redacted record. Bounded so that two
+ * acquisitions fit a local model's step budget; the untruncated original stays local. */
+export const FIELD_WEB_MAX_TEXT_CHARS = 8_000;
+/** Dispatches allowed per scope entry, path and method in one run. A transient failure
+ * (timeout, rate limit) may be retried once; a succeeded acquisition is never repeated. */
+export const FIELD_WEB_MAX_ATTEMPTS = 2;
+export const FIELD_WEB_TIMEOUT_MS = 15_000;
+export const FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN = 10;
+export const FIELD_WEB_RATE_PER_MINUTE_GLOBAL = 20;
+/** Upper bound for the derived evidence record; reserved before each dispatch. */
+export const FIELD_WEB_EVIDENCE_MAX_BYTES = 131_072;
+export const FIELD_WEB_USER_AGENT = "Odyssey-Assessment/0.1 (+authorized-security-assessment)";
+
+export interface FieldWebScope {
+  /** Normalized origins: `http(s)://host[:port]`, no path, userinfo, query or fragment. */
+  readonly origins: readonly string[];
+  /** Path prefixes the target must never touch; a successful match is refused before DNS. */
+  readonly excludePaths: readonly string[];
+  readonly respectRobots: boolean;
+  /** Loopback and private ranges are refused unless the operator declares an internal or laboratory target. */
+  readonly allowPrivateAddresses: boolean;
+}
+
+export interface FieldWebParameters {
+  readonly fixtureId: string;
+  readonly contentHash: Sha256Digest;
+  readonly path: string;
+  readonly method: FieldWebMethod;
+}
+
+export interface FieldWebTarget {
+  readonly scopeId: string;
+  readonly origin: string;
+  readonly scheme: "http" | "https";
+  readonly host: string;
+  readonly port: number;
+  readonly path: string;
+  readonly method: FieldWebMethod;
+  readonly url: string;
+}
+
+export function normalizeFieldWebOrigin(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 320 || /[\s\x00-\x1f\x7f\\]/.test(value)) throw new Error("Invalid field web origin.");
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new Error("Invalid field web origin."); }
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username !== "" || parsed.password !== "" ||
+      (parsed.pathname !== "/" && parsed.pathname !== "") || parsed.search !== "" || parsed.hash !== "" || parsed.hostname === "" ||
+      !/^[a-z0-9.\-:\[\]]+$/.test(parsed.hostname)) throw new Error("Field web origins must be bare http(s) origins.");
+  return `${parsed.protocol}//${parsed.host}`;
+}
+
+function fieldPath(value: unknown, label: string, empty: boolean): string {
+  if (typeof value !== "string" || value.length > FIELD_WEB_MAX_PATH_LENGTH || /[\s\x00-\x1f\x7f#\\]/.test(value) || value.startsWith("//")) throw new Error(`Invalid ${label}.`);
+  if (!value.startsWith("/")) throw new Error(`Invalid ${label}.`);
+  if (!empty && value === "/") throw new Error(`Invalid ${label}.`);
+  return value;
+}
+
+export function parseFieldWebScope(input: unknown): FieldWebScope {
+  const r = strictRecord(input, ["origins", "excludePaths", "respectRobots", "allowPrivateAddresses"], "field web scope");
+  if (!Array.isArray(r.origins) || r.origins.length < 1 || r.origins.length > FIELD_WEB_MAX_ORIGINS) throw new Error("Field web scope requires one to four origins.");
+  const origins = r.origins.map(normalizeFieldWebOrigin);
+  if (new Set(origins).size !== origins.length) throw new Error("Duplicate field web origin.");
+  if (!Array.isArray(r.excludePaths) || r.excludePaths.length > FIELD_WEB_MAX_EXCLUDE_PATHS) throw new Error("Invalid field web exclusions.");
+  const excludePaths = r.excludePaths.map(item => fieldPath(item, "excluded path", false));
+  if (new Set(excludePaths).size !== excludePaths.length) throw new Error("Duplicate field web exclusion.");
+  if (typeof r.respectRobots !== "boolean" || typeof r.allowPrivateAddresses !== "boolean") throw new Error("Invalid field web scope flags.");
+  return { origins, excludePaths, respectRobots: r.respectRobots, allowPrivateAddresses: r.allowPrivateAddresses };
+}
+
+/** One pinned entry per declared origin; the digest binds service, origin and entry id. */
+export function fieldScopeEntries(scope: Pick<FieldWebScope, "origins">): FixturePin[] {
+  return scope.origins.map((origin, index) => {
+    const scopeId = `scope-${index}`;
+    return { fixtureId: scopeId, contentHash: hashCanonicalValue({ serviceId: FIELD_WEB_SERVICE, origin, scopeId }) };
+  });
+}
+
+export function isFieldWebParameters(value: unknown): value is FieldWebParameters {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && "fixtureId" in value && "contentHash" in value && "path" in value && "method" in value;
+}
+
+export function parseFieldWebParameters(input: unknown): FieldWebParameters {
+  const p = strictRecord(input, ["fixtureId", "contentHash", "path", "method"], "field web action parameters");
+  const method = p.method;
+  if (method !== "GET" && method !== "HEAD") throw new Error("Field web actions are limited to GET and HEAD.");
+  return { fixtureId: engagementId(p.fixtureId, "scope entry"), contentHash: engagementHash(p.contentHash, "scope entry hash"), path: fieldPath(p.path, "request path", true), method };
+}
+
+/** One target of one scope entry. HEAD and GET of the same path are separate targets. */
+export function fieldWebAttemptKey(parameters: Pick<FieldWebParameters, "fixtureId" | "path" | "method">): string {
+  return `${parameters.fixtureId}\u0000${parameters.method} ${parameters.path}`;
+}
+
+/** Compare the pathname, never the query, and refuse ambiguous URL encodings.
+ * The transport must dispatch the same canonical URL that was authorized. */
+function policyPath(path: string): string | null {
+  try {
+    const raw = path.split("?")[0]!;
+    if (!raw.startsWith("/") || raw.startsWith("//") || /%(?:2f|5c|25)/i.test(raw)) return null;
+    const url = new URL(path, "https://scope.invalid");
+    if (url.origin !== "https://scope.invalid" || url.pathname !== raw) return null;
+    const decoded = decodeURIComponent(raw);
+    if (/[\x00-\x1f\x7f\\?#]/.test(decoded)) return null;
+    // Some applications collapse repeated separators or use semicolon path parameters.
+    // Treat these as ambiguous rather than authorizing a different effective resource.
+    if (decoded.includes("//") || decoded.includes(";")) return null;
+    return decoded;
+  } catch { return null; }
+}
+
+export function isExcludedFieldPath(path: string, excludePaths: readonly string[]): boolean {
+  const pathname = policyPath(path);
+  if (pathname === null) return true;
+  return excludePaths.some(rule => {
+    const wildcard = rule.endsWith("*");
+    const prefix = policyPath(wildcard ? rule.slice(0, -1) : rule);
+    return prefix === null || (wildcard ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(prefix.endsWith("/") ? prefix : prefix + "/"));
+  });
+}
+
+/** The single resolver turning a proposed action into a target, or null when it is outside the approved scope. */
+export function resolveFieldWebTarget(scope: FieldWebScope, parameters: FieldWebParameters, operation: string): FieldWebTarget | null {
+  if (operation !== "web.fetch" && operation !== "web.inspect") return null;
+  const match = /^scope-(\d{1,2})$/.exec(parameters.fixtureId);
+  const index = match ? Number(match[1]) : NaN;
+  const origin = scope.origins[index];
+  if (origin === undefined) return null;
+  if (fieldScopeEntries(scope)[index]!.contentHash !== parameters.contentHash) return null;
+  const { path, method } = parameters;
+  if (method !== "GET" && method !== "HEAD") return null;
+  if (operation === "web.inspect" ? path !== "/" || method !== "GET" : false) return null;
+  if (isExcludedFieldPath(path, scope.excludePaths)) return null;
+  const parsed = new URL(origin);
+  const scheme = parsed.protocol === "https:" ? "https" : "http";
+  return { scopeId: parameters.fixtureId, origin, scheme, host: parsed.hostname, port: Number(parsed.port || (scheme === "https" ? 443 : 80)), path, method, url: new URL(path, origin).href };
+}
+
+export type AddressClass = "public" | "private" | "loopback" | "link-local" | "multicast" | "unspecified" | "unknown";
+
+/** Canonical numeric IP literal, with no zone ID, DNS name or alternate IPv4 syntax. */
+export function normalizeFieldAddress(address: string): string | null {
+  if (typeof address !== "string") return null;
+  const value = address.toLowerCase();
+  if (/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(value)) {
+    return value.split(".").every(part => Number(part) <= 255) ? value : null;
+  }
+  const bare = value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
+  if (!bare.includes(":") || !/^[0-9a-f:.]+$/.test(bare)) return null;
+  try { return new URL(`http://[${bare}]/`).hostname.slice(1, -1); }
+  catch { return null; }
+}
+
+export function classifyAddress(address: string): AddressClass {
+  const value = normalizeFieldAddress(address);
+  if (value === null) return "unknown";
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(value);
+  if (mapped) {
+    const high = Number.parseInt(mapped[1]!, 16), low = Number.parseInt(mapped[2]!, 16);
+    return classifyAddress(`${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`);
+  }
+  if (!value.includes(":")) {
+    const [a, b] = value.split(".").map(Number) as [number, number, number, number];
+    if (a === 127) return "loopback";
+    if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return "private";
+    if (a === 169 && b === 254) return "link-local";
+    if (a === 0) return "unspecified";
+    if (a >= 224 && a <= 239) return "multicast";
+    return a >= 240 ? "unknown" : "public";
+  }
+  if (value === "::1") return "loopback";
+  if (value === "::") return "unspecified";
+  if (/^f[cd]/.test(value)) return "private";
+  if (/^fe[89ab]/.test(value)) return "link-local";
+  if (/^ff/.test(value)) return "multicast";
+  // Refuse ambiguous transition/non-global forms instead of inferring public reachability.
+  const first = Number.parseInt(value.split(":")[0]!, 16);
+  const second = Number.parseInt(value.split(":")[1] || "0", 16);
+  if (first >= 0x2000 && first <= 0x3fff && first !== 0x2002 && !(first === 0x2001 && second === 0)) return "public";
+  return "unknown";
+}
+
+/** Link-local (including instance metadata) and unknown addresses are never contacted. */
+export function isAddressClassAllowed(addressClass: AddressClass, allowPrivateAddresses: boolean): boolean {
+  return addressClass === "public" || (allowPrivateAddresses && (addressClass === "private" || addressClass === "loopback"));
+}
+
+/** `dns-denied` means the resolved address class is refused; `dns-failed` means the host did not resolve. Neither sends a request. */
+export const FIELD_WEB_OUTCOMES = ["observed", "rate-limited", "timeout", "unavailable", "cancelled", "dns-denied", "dns-failed", "scope-denied"] as const;
+export type FieldWebOutcome = typeof FIELD_WEB_OUTCOMES[number];
+
+export interface FieldWebHeader { readonly name: string; readonly value: string }
+export interface FieldWebCookie {
+  readonly name: string;
+  readonly domain: string | null;
+  readonly path: string | null;
+  readonly secure: boolean;
+  readonly httpOnly: boolean;
+  readonly sameSite: "strict" | "lax" | "none" | null;
+}
+export interface FieldWebTls {
+  readonly version: string;
+  readonly cipher: string;
+  readonly authorized: boolean;
+  readonly authorizationError: string | null;
+  readonly subject: string | null;
+  readonly issuer: string | null;
+  readonly validFrom: string | null;
+  readonly validTo: string | null;
+  readonly daysRemaining: number | null;
+  readonly subjectAltNames: readonly string[];
+}
+export interface FieldWebLink { readonly target: string; readonly inScope: boolean; readonly excluded: boolean }
+export interface FieldWebForm { readonly method: string; readonly action: string; readonly fields: readonly string[] }
+export type FieldWebCheckStatus = "pass" | "fail" | "info" | "unknown";
+export interface FieldWebCheck { readonly id: string; readonly status: FieldWebCheckStatus; readonly detail: string }
+
+export interface FieldWebAcquisition {
+  readonly schemaVersion: "field-web-acquisition-v1";
+  readonly serviceId: typeof FIELD_WEB_SERVICE;
+  readonly scopeId: string;
+  readonly origin: string;
+  readonly path: string;
+  readonly method: FieldWebMethod;
+  readonly operation: FieldWebCapability;
+  readonly outcome: FieldWebOutcome;
+  /** Short machine-written explanation of a non-observed outcome; null when a response was observed. */
+  readonly detail: string | null;
+  readonly status: number | null;
+  readonly contentType: string | null;
+  readonly headers: readonly FieldWebHeader[];
+  /** Cookie names and flags only; values are never derived into evidence. */
+  readonly cookies: readonly FieldWebCookie[];
+  readonly redirectTarget: string | null;
+  readonly redirectInScope: boolean | null;
+  readonly tls: FieldWebTls | null;
+  readonly addresses: readonly string[];
+  readonly addressClass: AddressClass | null;
+  readonly title: string | null;
+  /** Page text only; scripts, styles and markup are removed and secrets redacted. */
+  readonly text: string;
+  readonly redactions: number;
+  /** A sensitive path answered with content; the text is withheld and the original stays local. */
+  readonly sensitive: boolean;
+  readonly links: readonly FieldWebLink[];
+  readonly forms: readonly FieldWebForm[];
+  readonly scripts: readonly string[];
+  readonly technologies: readonly string[];
+  readonly checks: readonly FieldWebCheck[];
+  readonly bodyBytes: number;
+  readonly bodyTruncated: boolean;
+  readonly originalDigest: Sha256Digest | null;
+  readonly originalBytes: number | null;
+  readonly timingMs: number | null;
+  readonly transport: {
+    readonly kind: "http-client" | "none";
+    readonly requestCount: 0 | 1;
+    readonly redirectFollowed: false;
+    readonly userAgent: string;
+    /** Numeric address admitted for this attempt; absent in historical pre-pinning receipts. */
+    readonly pinnedAddress?: string;
+  };
+}
+
+const ACQUISITION_KEYS = ["schemaVersion", "serviceId", "scopeId", "origin", "path", "method", "operation", "outcome", "detail", "status", "contentType", "headers", "cookies",
+  "redirectTarget", "redirectInScope", "tls", "addresses", "addressClass", "title", "text", "redactions", "sensitive", "links", "forms", "scripts", "technologies", "checks",
+  "bodyBytes", "bodyTruncated", "originalDigest", "originalBytes", "timingMs", "transport"] as const;
+export const FIELD_WEB_HEADER_NAMES: readonly string[] = ["server", "x-powered-by", "content-type", "content-length", "location", "strict-transport-security", "x-content-type-options", "x-frame-options",
+  "content-security-policy", "x-xss-protection", "referrer-policy", "permissions-policy", "access-control-allow-origin", "cache-control", "via", "x-aspnet-version", "x-generator",
+  "x-aspnetmvc-version", "x-drupal-cache", "x-redirect-by", "x-served-by", "x-cache", "content-encoding", "last-modified", "etag", "www-authenticate", "x-request-id"];
+const printable = (value: string, max: number) => value.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
+
+function list<T>(value: unknown, max: number, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value) || value.length > max) throw new Error("Invalid field web acquisition list.");
+  return value.map(parse);
+}
+
+/** Strict parser for derived field evidence; used at every trust boundary. */
+export function parseFieldWebAcquisition(input: unknown): FieldWebAcquisition {
+  const r = strictRecord(input, ACQUISITION_KEYS, "field web acquisition");
+  if (r.schemaVersion !== "field-web-acquisition-v1" || r.serviceId !== FIELD_WEB_SERVICE) throw new Error("Unsupported field web acquisition.");
+  const operation = r.operation === "web.fetch" ? "web.fetch" : r.operation === "web.inspect" ? "web.inspect" : null;
+  if (!operation || !FIELD_WEB_OUTCOMES.some(outcome => outcome === r.outcome)) throw new Error("Invalid field web operation or outcome.");
+  const outcome = r.outcome as FieldWebOutcome;
+  const path = fieldPath(r.path, "acquisition path", true);
+  const method = r.method === "GET" ? "GET" : r.method === "HEAD" ? "HEAD" : null;
+  if (!method || (operation === "web.inspect" && (path !== "/" || method !== "GET"))) throw new Error("Invalid field web acquisition request.");
+  const nullOr = (value: unknown, ok: (v: unknown) => boolean) => value === null || ok(value);
+  const headers = list(r.headers, 32, item => {
+    const h = strictRecord(item, ["name", "value"], "field web header");
+    const name = typeof h.name === "string" ? h.name.toLowerCase() : "";
+    if (!FIELD_WEB_HEADER_NAMES.includes(name) || h.name !== name || typeof h.value !== "string" || !printable(h.value, 512)) throw new Error("Invalid field web header.");
+    return { name, value: h.value };
+  });
+  const cookies = list(r.cookies, 32, item => {
+    const c = strictRecord(item, ["name", "domain", "path", "secure", "httpOnly", "sameSite"], "field web cookie");
+    if (typeof c.name !== "string" || !/^[^\s\x00-\x1f\x7f=;,]{1,256}$/.test(c.name) || !nullOr(c.domain, v => typeof v === "string" && v.length <= 253) ||
+        !nullOr(c.path, v => typeof v === "string" && v.length <= 512) || typeof c.secure !== "boolean" || typeof c.httpOnly !== "boolean" ||
+        !(c.sameSite === null || c.sameSite === "strict" || c.sameSite === "lax" || c.sameSite === "none")) throw new Error("Invalid field web cookie.");
+    return { name: c.name, domain: c.domain as string | null, path: c.path as string | null, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite as FieldWebCookie["sameSite"] };
+  });
+  const tlsRaw = r.tls;
+  let tls: FieldWebTls | null = null;
+  if (tlsRaw !== null) {
+    const t = strictRecord(tlsRaw, ["version", "cipher", "authorized", "authorizationError", "subject", "issuer", "validFrom", "validTo", "daysRemaining", "subjectAltNames"], "field web tls");
+    const text = (v: unknown, max: number) => v === null || (typeof v === "string" && printable(v, max));
+    if (typeof t.version !== "string" || !printable(t.version, 32) || typeof t.cipher !== "string" || !printable(t.cipher, 64) || typeof t.authorized !== "boolean" ||
+        !text(t.authorizationError, 128) || !text(t.subject, 256) || !text(t.issuer, 256) || !text(t.validFrom, 40) || !text(t.validTo, 40) ||
+        !nullOr(t.daysRemaining, v => typeof v === "number" && Number.isSafeInteger(v) && Math.abs(v as number) < 100000)) throw new Error("Invalid field web TLS summary.");
+    tls = { version: t.version, cipher: t.cipher, authorized: t.authorized, authorizationError: t.authorizationError as string | null, subject: t.subject as string | null,
+      issuer: t.issuer as string | null, validFrom: t.validFrom as string | null, validTo: t.validTo as string | null, daysRemaining: t.daysRemaining as number | null,
+      subjectAltNames: list(t.subjectAltNames, 16, item => { if (typeof item !== "string" || !printable(item, 253)) throw new Error("Invalid field web subject alternative name."); return item; }) };
+  }
+  const addresses = list(r.addresses, 8, item => { if (typeof item !== "string" || !/^[0-9a-f.:]{2,45}$/i.test(item)) throw new Error("Invalid field web address."); return item; });
+  if (!(r.addressClass === null || ["public", "private", "loopback", "link-local", "multicast", "unspecified", "unknown"].includes(r.addressClass as string))) throw new Error("Invalid field web address class.");
+  const text = r.text;
+  if (typeof text !== "string" || text.length > FIELD_WEB_MAX_TEXT_CHARS || text.includes("\u0000") || typeof r.redactions !== "number" || !Number.isSafeInteger(r.redactions) || r.redactions < 0 ||
+      typeof r.sensitive !== "boolean" || !nullOr(r.title, v => typeof v === "string" && printable(v, 512)) ||
+      !nullOr(r.redirectTarget, v => typeof v === "string" && printable(v, 2083) && !/\s/.test(v as string)) ||
+      !(r.redirectInScope === null || typeof r.redirectInScope === "boolean") ||
+      !nullOr(r.contentType, v => typeof v === "string" && printable(v, 128)) ||
+      !nullOr(r.timingMs, v => typeof v === "number" && Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 600000) ||
+      typeof r.bodyTruncated !== "boolean" || !nullOr(r.detail, v => typeof v === "string" && printable(v as string, 256)) ||
+      typeof r.bodyBytes !== "number" || !Number.isSafeInteger(r.bodyBytes) || r.bodyBytes < 0 || r.bodyBytes > FIELD_WEB_MAX_ORIGINAL_BYTES ||
+      !nullOr(r.originalBytes, v => typeof v === "number" && Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= FIELD_WEB_MAX_ORIGINAL_BYTES) ||
+      !nullOr(r.originalDigest, v => typeof v === "string" && /^sha256:[0-9a-f]{64}$/.test(v as string))) throw new Error("Invalid field web acquisition content.");
+  const links = list(r.links, 64, item => {
+    const l = strictRecord(item, ["target", "inScope", "excluded"], "field web link");
+    if (typeof l.target !== "string" || !printable(l.target, 2083) || /[\s\\]/.test(l.target) || typeof l.inScope !== "boolean" || typeof l.excluded !== "boolean" || (l.excluded && l.inScope)) throw new Error("Invalid field web link.");
+    return { target: l.target, inScope: l.inScope, excluded: l.excluded };
+  });
+  const forms = list(r.forms, 16, item => {
+    const f = strictRecord(item, ["method", "action", "fields"], "field web form");
+    if (typeof f.method !== "string" || !/^[A-Za-z]{3,7}$/.test(f.method) || typeof f.action !== "string" || !printable(f.action, 2083)) throw new Error("Invalid field web form.");
+    return { method: f.method.toUpperCase(), action: f.action, fields: list(f.fields, 16, name => { if (typeof name !== "string" || !printable(name, 128)) throw new Error("Invalid field web form field."); return name; }) };
+  });
+  const scripts = list(r.scripts, 32, item => { if (typeof item !== "string" || !printable(item, 2083) || /[\s\\]/.test(item)) throw new Error("Invalid field web script."); return item; });
+  const technologies = list(r.technologies, 16, item => { if (typeof item !== "string" || !printable(item, 64)) throw new Error("Invalid field web technology."); return item; });
+  const checks = list(r.checks, 64, item => {
+    const c = strictRecord(item, ["id", "status", "detail"], "field web check");
+    if (typeof c.id !== "string" || !/^[a-z0-9-]{3,64}$/.test(c.id) || !(c.status === "pass" || c.status === "fail" || c.status === "info" || c.status === "unknown") ||
+        typeof c.detail !== "string" || !printable(c.detail, 512)) throw new Error("Invalid field web check.");
+    return { id: c.id, status: c.status as FieldWebCheckStatus, detail: c.detail };
+  });
+  const t = strictRecord(r.transport, ["kind", "requestCount", "redirectFollowed", "userAgent", "pinnedAddress"], "field web transport");
+  if (!(t.kind === "http-client" || t.kind === "none") || (t.requestCount !== 0 && t.requestCount !== 1) || t.redirectFollowed !== false ||
+      t.userAgent !== FIELD_WEB_USER_AGENT || new Set(headers.map(h => h.name)).size !== headers.length) throw new Error("Invalid field web transport receipt.");
+  if (t.pinnedAddress !== undefined && (typeof t.pinnedAddress !== "string" || normalizeFieldAddress(t.pinnedAddress) !== t.pinnedAddress ||
+      t.requestCount !== 1 || (outcome === "observed" && !addresses.includes(t.pinnedAddress)))) throw new Error("Invalid pinned field web address receipt.");
+  const sent = outcome === "observed" || outcome === "timeout" || outcome === "unavailable" || (outcome === "cancelled" && t.requestCount === 1);
+  if (sent ? t.requestCount !== 1 || t.kind !== "http-client" : t.requestCount !== 0 || (outcome !== "cancelled" && t.kind !== "none")) {
+    throw new Error("Field web transport receipt does not match the outcome.");
+  }
+  if (outcome === "observed") {
+    if (typeof r.status !== "number" || !Number.isInteger(r.status) || r.status < 100 || r.status > 599 || r.originalDigest === null || r.originalBytes === null ||
+        r.originalBytes !== r.bodyBytes || r.detail !== null) throw new Error("Observed field web acquisition lacks a response receipt.");
+  } else if (r.status !== null || r.contentType !== null || text !== "" || r.title !== null || r.redactions !== 0 || r.sensitive || headers.length !== 0 || cookies.length !== 0 ||
+      // A TLS observation may precede a refused request; it is evidence of the handshake only.
+      links.length !== 0 || forms.length !== 0 || scripts.length !== 0 || technologies.length !== 0 || checks.length !== 0 || r.bodyBytes !== 0 || r.bodyTruncated ||
+      r.originalDigest !== null || r.originalBytes !== null || r.redirectTarget !== null || r.redirectInScope !== null ||
+      // A refused address class is the evidence of a dns-denied outcome; nothing else records addresses.
+      (outcome !== "dns-denied" && (addresses.length !== 0 || r.addressClass !== null))) {
+    throw new Error("A non-observed field web acquisition must not carry response content.");
+  }
+  if (new TextEncoder().encode(JSON.stringify(input)).length > FIELD_WEB_EVIDENCE_MAX_BYTES) throw new Error("Field web acquisition exceeds the reserved size.");
+  return r as unknown as FieldWebAcquisition;
+}
+
+/** Paths whose successful non-HTML response is treated as a sensitive exposure. */
+const SENSITIVE_PATH = /^.*(?:^|\/)(?:\.git\/(?:HEAD|config|index|packed-refs)|\.svn\/entries|\.hg\/hgrc|\.env(?:\.[^/]*)?|\.htaccess|\.htpasswd|web\.config|\.DS_Store|wp-config\.php|configuration\.php|settings\.php|local\.php|database\.yml|config\.yml|secrets?\.(?:json|ya?ml|txt)|id_rsa|id_ed25519|\.npmrc|\.netrc|composer\.config|docker-compose\.yml|[^/]*\.(?:sql|bak|backup|old|orig|swp|pem|key|p12|pfx|jks|keystore|dbc|db|sqlite|mdb|dump)|[^/]*~)$/i;
+
+export function isSensitiveFieldPath(path: string): boolean {
+  const pathname = policyPath(path);
+  return pathname !== null && SENSITIVE_PATH.test(pathname);
+}
+
+/** Boundary predicate: a HAL evidence item that carries a strict field acquisition. */
+export function isFieldWebEvidenceItem(item: { readonly artifactKind?: unknown; readonly mediaType?: unknown; readonly synthetic?: unknown; readonly trustClass?: unknown; readonly rawContent?: unknown; readonly contentHash?: unknown }): boolean {
+  if (item.artifactKind !== "response" || item.mediaType !== "application/json" || item.synthetic !== false || item.trustClass !== "untrusted-artifact" || typeof item.rawContent !== "string") return false;
+  let parsed: unknown;
+  try { parsed = JSON.parse(item.rawContent); } catch { return false; }
+  if (typeof parsed !== "object" || parsed === null || (parsed as { serviceId?: unknown }).serviceId !== FIELD_WEB_SERVICE) return false;
+  try { parseFieldWebAcquisition(parsed); } catch { return false; }
+  return item.contentHash === undefined || item.contentHash === sha256Digest(item.rawContent);
+}

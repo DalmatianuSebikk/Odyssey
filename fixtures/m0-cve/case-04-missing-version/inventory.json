@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "m0-inventory-v1",
+  "synthetic": true,
+  "component": {
+    "vendor": "acme",
+    "product": "gateway-parser",
+    "ecosystem": "npm",
+    "version": null,
+    "versionSemantics": "semver-m0-v1",
+    "identityStatus": "exact",
+    "backportStatus": "none",
+    "backportId": null,
+    "notes": "Synthetic inventory for Case 4 (missing software version is valid input, not malformed)."
+  },
+  "capturedAt": null
+}

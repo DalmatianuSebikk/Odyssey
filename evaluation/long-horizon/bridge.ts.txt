@@ -1,0 +1,39 @@
+import {ChandraSupervisor, createDefaultM0Policy, createM1ProviderPolicy} from "./src/chandra/index.ts";
+import {createDefaultDomainRegistry} from "./src/discovery/index.ts";
+import {HalRuntime, ProviderHalAdapter,resolveProviderProfile} from "./src/hal/index.ts";
+import {OdysseyHarness} from "./src/harness/index.ts";
+import {wrapTransportWithChandraGate} from "./src/harness/provider.ts";
+import {MonolithStore} from "./src/monolith/index.ts";
+import {createInterface} from "node:readline";
+const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
+const missionId=process.argv[2]!, config={missionId,allowedFixtureRoots:[process.cwd()]};
+const registry=createDefaultDomainRegistry();
+let store:MonolithStore,h:OdysseyHarness,counter=0;
+const now=()=>new Date(1800000000000+counter++).toISOString();
+function init(){
+ store?.close();
+ store=new MonolithStore({dbPath:process.argv[3]!});
+ const transport=wrapTransportWithChandraGate({store,now,supervisor:new ChandraSupervisor(createM1ProviderPolicy({...config,allowedProviderHosts:["127.0.0.1:11434"]})),
+ transport:async request=>{
+  const {messages}=JSON.parse(request.body!);
+  console.log(JSON.stringify({messages,scope:request.headers["x-odyssey-prefix-scope"]??null}));
+  const r=JSON.parse((await lines.next()).value);
+  const reply={choices:[{message:{content:r.text},finish_reason:r.finish}],usage:{prompt_tokens_details:{cached_tokens:r.cached},prompt_tokens:r.input,completion_tokens:r.output,total_tokens:r.input+r.output}};
+  return {ok:true,response:{status:200,headers:{"content-type":"application/json"},body:new Response(JSON.stringify(reply)).body},latencyMs:1};
+ }});
+ const halRuntime=new HalRuntime(new ProviderHalAdapter({profile:resolveProviderProfile({profileId:"local-openai",overrides:{model:"Qwen4-35B-A3B-MLX-2bit-24GB"}}),env:{},transport}));
+ h=new OdysseyHarness({store,registry,halRuntime,supervisor:new ChandraSupervisor(createDefaultM0Policy(config)),now});
+}
+let pendingSetup=true;
+for(;;){
+ const line=await lines.next(); if(line.done) break;
+ const data=JSON.parse(line.value);
+
+ if(data.fresh)pendingSetup=true;
+ if(data.fresh||data.resume)init();
+ const r=await h.chat({missionId,conversationId:"trial",message:data.question,reuse:data.mode,...(data.mode==="off"?{}:{independent:true}),
+    ...(pendingSetup?{taskUpdate:{through:0,task:data.task}}:{})});
+ if(r.ok)pendingSetup=false;
+ console.log(JSON.stringify(r.ok?{answer:r.assistantMessage.content,context:r.context}:{error:r.errorCode,detail:r.errorMessage}));
+}
+store?.close();

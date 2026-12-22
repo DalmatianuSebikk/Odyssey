@@ -1,0 +1,963 @@
+{
+  "posthoc": {
+    "mail": {
+      "odyssey_vs_basic": {
+        "gain": 13,
+        "loss": 3,
+        "both_valid": 27,
+        "first": 22,
+        "second": 22,
+        "p": 0.021270751953125
+      },
+      "odyssey_vs_direct": {
+        "gain": 16,
+        "loss": 4,
+        "both_valid": 30,
+        "first": 24,
+        "second": 20,
+        "p": 0.01181793212890625
+      },
+      "forecast_vs_odyssey": {
+        "gain": 6,
+        "loss": 21,
+        "both_valid": 26,
+        "first": 17,
+        "second": 20,
+        "p": 0.005924612283706665
+      },
+      "diagnosis": {
+        "reads": 31,
+        "would_read_unscaled": 6,
+        "initial_decisive": 26,
+        "initial_correct": 19,
+        "after_correct": 15,
+        "fixed": 0,
+        "hurt": 4,
+        "lost_to_invalid": 3,
+        "lost_to_wrong": 1,
+        "cutoffs": 10,
+        "read_from_tie": 5,
+        "invalid_shape": 3,
+        "ties": 1
+      }
+    },
+    "site": {
+      "odyssey_vs_basic": {
+        "gain": 8,
+        "loss": 7,
+        "both_valid": 40,
+        "first": 26,
+        "second": 25,
+        "p": 1.0
+      },
+      "odyssey_vs_direct": {
+        "gain": 10,
+        "loss": 5,
+        "both_valid": 37,
+        "first": 24,
+        "second": 21,
+        "p": 0.3017578125
+      },
+      "forecast_vs_odyssey": {
+        "gain": 3,
+        "loss": 10,
+        "both_valid": 33,
+        "first": 19,
+        "second": 21,
+        "p": 0.09228515625
+      },
+      "diagnosis": {
+        "reads": 39,
+        "would_read_unscaled": 2,
+        "initial_decisive": 39,
+        "initial_correct": 20,
+        "after_correct": 19,
+        "fixed": 2,
+        "hurt": 3,
+        "lost_to_invalid": 3,
+        "lost_to_wrong": 0,
+        "invalid_shape": 3,
+        "ties": 3,
+        "cutoffs": 1
+      }
+    },
+    "combined": {
+      "odyssey_vs_basic": {
+        "gain": 21,
+        "loss": 10,
+        "both_valid": 67,
+        "first": 48,
+        "second": 47,
+        "p": 0.07075554598122835
+      },
+      "odyssey_vs_direct": {
+        "gain": 26,
+        "loss": 9,
+        "both_valid": 67,
+        "first": 48,
+        "second": 41,
+        "p": 0.0059881205670535564
+      },
+      "forecast_vs_odyssey": {
+        "gain": 9,
+        "loss": 31,
+        "both_valid": 59,
+        "first": 36,
+        "second": 41,
+        "p": 0.0006795482549932785
+      },
+      "diagnosis": {
+        "reads": 70,
+        "would_read_unscaled": 8,
+        "initial_decisive": 65,
+        "initial_correct": 39,
+        "after_correct": 34,
+        "fixed": 2,
+        "hurt": 7,
+        "lost_to_invalid": 6,
+        "lost_to_wrong": 1,
+        "invalid_shape": 6,
+        "cutoffs": 11,
+        "read_from_tie": 5,
+        "ties": 4
+      }
+    }
+  },
+  "run": "run-20261218T101251Z",
+  "model": "d546f85af8d5aa478636989320d251868f34abf8",
+  "source_manifest": "7f9cfb8ec116b6cdfd1814afb06fcd7ebb02e6d8f05503fa35ebb523683367f9",
+  "protocol": "0aebb1daf247d9f44eb8188f3356f473a2a6bcef980694ad89bb656771d94d8d",
+  "seed": "a67bafdfe14224905f13b6dd62cecf75ff8e889ed2122779a026ddd85b43d425",
+  "calibration": {
+    "temperature": 2.803231389428609,
+    "valid": 71,
+    "attempts": 72
+  },
+  "calibration_tokens": 14217,
+  "journals": {
+    "round0.jsonl": "c1c78466654ef0688bf66bb1ec5dcae4f34d975d0d74da1f8e1c0d32fa126531",
+    "round2.jsonl": "5c2918c19bfac1ff4646c230f88238f78b9b30f39b9429227c0d8205e315930a",
+    "round1.jsonl": "5b88a5c4fe5388d4bfa97d39a652c6c5d9e226f447fc12053baa0fa072631bae"
+  },
+  "summary": {
+    "mail": {
+      "direct": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 20,
+            "invalid": 10,
+            "reads": 0,
+            "input": 10806,
+            "output": 982,
+            "tokens": 11788,
+            "seconds": 48.79960821202258,
+            "tp": 11,
+            "fp": 8,
+            "fn": 2,
+            "tn": 9,
+            "tokens_per_success": 589.4
+          },
+          {
+            "n": 40,
+            "correct": 20,
+            "invalid": 10,
+            "reads": 0,
+            "input": 10806,
+            "output": 982,
+            "tokens": 11788,
+            "seconds": 47.00206170999445,
+            "tp": 11,
+            "fp": 8,
+            "fn": 2,
+            "tn": 9,
+            "tokens_per_success": 589.4
+          },
+          {
+            "n": 40,
+            "correct": 20,
+            "invalid": 10,
+            "reads": 0,
+            "input": 10806,
+            "output": 982,
+            "tokens": 11788,
+            "seconds": 48.8750390028581,
+            "tp": 11,
+            "fp": 8,
+            "fn": 2,
+            "tn": 9,
+            "tokens_per_success": 589.4
+          }
+        ],
+        "valid_agreement": 30
+      },
+      "basic": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 22,
+            "invalid": 13,
+            "reads": 1,
+            "input": 8891,
+            "output": 897,
+            "tokens": 9788,
+            "seconds": 41.66132416512119,
+            "tp": 10,
+            "fp": 0,
+            "fn": 5,
+            "tn": 12,
+            "tokens_per_success": 444.90909090909093
+          },
+          {
+            "n": 40,
+            "correct": 22,
+            "invalid": 13,
+            "reads": 1,
+            "input": 8891,
+            "output": 897,
+            "tokens": 9788,
+            "seconds": 40.64146495715249,
+            "tp": 10,
+            "fp": 0,
+            "fn": 5,
+            "tn": 12,
+            "tokens_per_success": 444.90909090909093
+          },
+          {
+            "n": 40,
+            "correct": 22,
+            "invalid": 13,
+            "reads": 1,
+            "input": 8891,
+            "output": 897,
+            "tokens": 9788,
+            "seconds": 41.72898358077509,
+            "tp": 10,
+            "fp": 0,
+            "fn": 5,
+            "tn": 12,
+            "tokens_per_success": 444.90909090909093
+          }
+        ],
+        "valid_agreement": 27
+      },
+      "odyssey": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 32,
+            "invalid": 0,
+            "reads": 0,
+            "input": 10179,
+            "output": 280,
+            "tokens": 10459,
+            "seconds": 30.80026120727416,
+            "tp": 12,
+            "fp": 0,
+            "fn": 8,
+            "tn": 20,
+            "tokens_per_success": 326.84375
+          },
+          {
+            "n": 40,
+            "correct": 32,
+            "invalid": 0,
+            "reads": 0,
+            "input": 10179,
+            "output": 280,
+            "tokens": 10459,
+            "seconds": 30.222220374271274,
+            "tp": 12,
+            "fp": 0,
+            "fn": 8,
+            "tn": 20,
+            "tokens_per_success": 326.84375
+          },
+          {
+            "n": 40,
+            "correct": 32,
+            "invalid": 0,
+            "reads": 0,
+            "input": 10179,
+            "output": 280,
+            "tokens": 10459,
+            "seconds": 30.653641834273003,
+            "tp": 12,
+            "fp": 0,
+            "fn": 8,
+            "tn": 20,
+            "tokens_per_success": 326.84375
+          }
+        ],
+        "valid_agreement": 40
+      },
+      "forecast": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 17,
+            "invalid": 14,
+            "reads": 31,
+            "input": 20256,
+            "output": 1454,
+            "tokens": 21710,
+            "seconds": 81.44740621116944,
+            "tp": 15,
+            "fp": 9,
+            "fn": 0,
+            "tn": 2,
+            "tokens_per_success": 1277.0588235294117
+          },
+          {
+            "n": 40,
+            "correct": 17,
+            "invalid": 14,
+            "reads": 31,
+            "input": 20256,
+            "output": 1454,
+            "tokens": 21710,
+            "seconds": 79.05035762692569,
+            "tp": 15,
+            "fp": 9,
+            "fn": 0,
+            "tn": 2,
+            "tokens_per_success": 1277.0588235294117
+          },
+          {
+            "n": 40,
+            "correct": 17,
+            "invalid": 14,
+            "reads": 31,
+            "input": 20256,
+            "output": 1454,
+            "tokens": 21710,
+            "seconds": 81.52551982918521,
+            "tp": 15,
+            "fp": 9,
+            "fn": 0,
+            "tn": 2,
+            "tokens_per_success": 1277.0588235294117
+          }
+        ],
+        "valid_agreement": 26
+      },
+      "calibration": {
+        "n": 32,
+        "raw": {
+          "brier": 0.199184375,
+          "logloss": 0.5818911696797825
+        },
+        "probability": {
+          "brier": 0.2060942729120429,
+          "logloss": 0.6008969587265512
+        }
+      },
+      "paired": {
+        "direct": {
+          "gains": 6,
+          "losses": 9,
+          "p_exact": 0.60723876953125,
+          "both_valid": 19,
+          "gained_from_invalid": 5,
+          "lost_to_invalid": 6
+        },
+        "basic": {
+          "gains": 9,
+          "losses": 14,
+          "p_exact": 0.4048728942871094,
+          "both_valid": 19,
+          "gained_from_invalid": 4,
+          "lost_to_invalid": 8
+        },
+        "odyssey": {
+          "gains": 6,
+          "losses": 21,
+          "p_exact": 0.005924612283706665,
+          "both_valid": 26,
+          "gained_from_invalid": 0,
+          "lost_to_invalid": 12
+        }
+      },
+      "after_read": {
+        "n": 31,
+        "correct": 16,
+        "invalid": 6,
+        "reads": 31,
+        "input": 18605,
+        "output": 680,
+        "tokens": 19285,
+        "seconds": 59.41861737717409,
+        "tp": 15,
+        "fp": 9,
+        "fn": 0,
+        "tn": 1,
+        "tokens_per_success": 1205.3125
+      },
+      "without_read": {
+        "n": 9,
+        "correct": 1,
+        "invalid": 8,
+        "reads": 0,
+        "input": 1651,
+        "output": 774,
+        "tokens": 2425,
+        "seconds": 22.02878883399535,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 1,
+        "tokens_per_success": 2425.0
+      }
+    },
+    "site": {
+      "direct": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 21,
+            "invalid": 3,
+            "reads": 0,
+            "input": 12652,
+            "output": 547,
+            "tokens": 13199,
+            "seconds": 43.6194306279649,
+            "tp": 16,
+            "fp": 13,
+            "fn": 3,
+            "tn": 5,
+            "tokens_per_success": 628.5238095238095
+          },
+          {
+            "n": 40,
+            "correct": 21,
+            "invalid": 3,
+            "reads": 0,
+            "input": 12652,
+            "output": 547,
+            "tokens": 13199,
+            "seconds": 42.36533833190333,
+            "tp": 16,
+            "fp": 13,
+            "fn": 3,
+            "tn": 5,
+            "tokens_per_success": 628.5238095238095
+          },
+          {
+            "n": 40,
+            "correct": 21,
+            "invalid": 3,
+            "reads": 0,
+            "input": 12652,
+            "output": 547,
+            "tokens": 13199,
+            "seconds": 42.741267247882206,
+            "tp": 16,
+            "fp": 13,
+            "fn": 3,
+            "tn": 5,
+            "tokens_per_success": 628.5238095238095
+          }
+        ],
+        "valid_agreement": 37
+      },
+      "basic": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 25,
+            "invalid": 0,
+            "reads": 6,
+            "input": 11884,
+            "output": 322,
+            "tokens": 12206,
+            "seconds": 33.782455000968184,
+            "tp": 10,
+            "fp": 5,
+            "fn": 10,
+            "tn": 15,
+            "tokens_per_success": 488.24
+          },
+          {
+            "n": 40,
+            "correct": 25,
+            "invalid": 0,
+            "reads": 6,
+            "input": 11884,
+            "output": 322,
+            "tokens": 12206,
+            "seconds": 33.71347378793871,
+            "tp": 10,
+            "fp": 5,
+            "fn": 10,
+            "tn": 15,
+            "tokens_per_success": 488.24
+          },
+          {
+            "n": 40,
+            "correct": 25,
+            "invalid": 0,
+            "reads": 6,
+            "input": 11884,
+            "output": 322,
+            "tokens": 12206,
+            "seconds": 33.833663369645365,
+            "tp": 10,
+            "fp": 5,
+            "fn": 10,
+            "tn": 15,
+            "tokens_per_success": 488.24
+          }
+        ],
+        "valid_agreement": 40
+      },
+      "odyssey": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 26,
+            "invalid": 0,
+            "reads": 1,
+            "input": 11232,
+            "output": 287,
+            "tokens": 11519,
+            "seconds": 32.5759952510125,
+            "tp": 17,
+            "fp": 11,
+            "fn": 3,
+            "tn": 9,
+            "tokens_per_success": 443.03846153846155
+          },
+          {
+            "n": 40,
+            "correct": 26,
+            "invalid": 0,
+            "reads": 1,
+            "input": 11232,
+            "output": 287,
+            "tokens": 11519,
+            "seconds": 32.28467745700618,
+            "tp": 17,
+            "fp": 11,
+            "fn": 3,
+            "tn": 9,
+            "tokens_per_success": 443.03846153846155
+          },
+          {
+            "n": 40,
+            "correct": 26,
+            "invalid": 0,
+            "reads": 1,
+            "input": 11232,
+            "output": 287,
+            "tokens": 11519,
+            "seconds": 32.60041391616687,
+            "tp": 17,
+            "fp": 11,
+            "fn": 3,
+            "tn": 9,
+            "tokens_per_success": 443.03846153846155
+          }
+        ],
+        "valid_agreement": 40
+      },
+      "forecast": {
+        "passes": [
+          {
+            "n": 40,
+            "correct": 19,
+            "invalid": 7,
+            "reads": 39,
+            "input": 24650,
+            "output": 662,
+            "tokens": 25312,
+            "seconds": 71.14042483799858,
+            "tp": 17,
+            "fp": 14,
+            "fn": 0,
+            "tn": 2,
+            "tokens_per_success": 1332.2105263157894
+          },
+          {
+            "n": 40,
+            "correct": 19,
+            "invalid": 7,
+            "reads": 39,
+            "input": 24650,
+            "output": 662,
+            "tokens": 25312,
+            "seconds": 70.6547271659947,
+            "tp": 17,
+            "fp": 14,
+            "fn": 0,
+            "tn": 2,
+            "tokens_per_success": 1332.2105263157894
+          },
+          {
+            "n": 40,
+            "correct": 19,
+            "invalid": 7,
+            "reads": 39,
+            "input": 24650,
+            "output": 662,
+            "tokens": 25312,
+            "seconds": 71.33035637403373,
+            "tp": 17,
+            "fp": 14,
+            "fn": 0,
+            "tn": 2,
+            "tokens_per_success": 1332.2105263157894
+          }
+        ],
+        "valid_agreement": 33
+      },
+      "calibration": {
+        "n": 39,
+        "raw": {
+          "brier": 0.3172025641025641,
+          "logloss": 0.8550805381436672
+        },
+        "probability": {
+          "brier": 0.25789510623190354,
+          "logloss": 0.7091875875094594
+        }
+      },
+      "paired": {
+        "direct": {
+          "gains": 4,
+          "losses": 6,
+          "p_exact": 0.75390625,
+          "both_valid": 31,
+          "gained_from_invalid": 1,
+          "lost_to_invalid": 4
+        },
+        "basic": {
+          "gains": 8,
+          "losses": 14,
+          "p_exact": 0.28627872467041016,
+          "both_valid": 33,
+          "gained_from_invalid": 0,
+          "lost_to_invalid": 5
+        },
+        "odyssey": {
+          "gains": 3,
+          "losses": 10,
+          "p_exact": 0.09228515625,
+          "both_valid": 33,
+          "gained_from_invalid": 0,
+          "lost_to_invalid": 5
+        }
+      },
+      "after_read": {
+        "n": 39,
+        "correct": 19,
+        "invalid": 6,
+        "reads": 39,
+        "input": 24414,
+        "output": 566,
+        "tokens": 24980,
+        "seconds": 68.38694379699882,
+        "tp": 17,
+        "fp": 14,
+        "fn": 0,
+        "tn": 2,
+        "tokens_per_success": 1314.7368421052631
+      },
+      "without_read": {
+        "n": 1,
+        "correct": 0,
+        "invalid": 1,
+        "reads": 0,
+        "input": 236,
+        "output": 96,
+        "tokens": 332,
+        "seconds": 2.753481040999759,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 0,
+        "tokens_per_success": null
+      }
+    },
+    "combined": {
+      "direct": {
+        "passes": [
+          {
+            "n": 80,
+            "correct": 41,
+            "invalid": 13,
+            "reads": 0,
+            "input": 23458,
+            "output": 1529,
+            "tokens": 24987,
+            "seconds": 92.41903883998748,
+            "tp": 27,
+            "fp": 21,
+            "fn": 5,
+            "tn": 14,
+            "tokens_per_success": 609.439024390244
+          },
+          {
+            "n": 80,
+            "correct": 41,
+            "invalid": 13,
+            "reads": 0,
+            "input": 23458,
+            "output": 1529,
+            "tokens": 24987,
+            "seconds": 89.36740004189778,
+            "tp": 27,
+            "fp": 21,
+            "fn": 5,
+            "tn": 14,
+            "tokens_per_success": 609.439024390244
+          },
+          {
+            "n": 80,
+            "correct": 41,
+            "invalid": 13,
+            "reads": 0,
+            "input": 23458,
+            "output": 1529,
+            "tokens": 24987,
+            "seconds": 91.61630625074031,
+            "tp": 27,
+            "fp": 21,
+            "fn": 5,
+            "tn": 14,
+            "tokens_per_success": 609.439024390244
+          }
+        ],
+        "valid_agreement": 67
+      },
+      "basic": {
+        "passes": [
+          {
+            "n": 80,
+            "correct": 47,
+            "invalid": 13,
+            "reads": 7,
+            "input": 20775,
+            "output": 1219,
+            "tokens": 21994,
+            "seconds": 75.44377916608937,
+            "tp": 20,
+            "fp": 5,
+            "fn": 15,
+            "tn": 27,
+            "tokens_per_success": 467.9574468085106
+          },
+          {
+            "n": 80,
+            "correct": 47,
+            "invalid": 13,
+            "reads": 7,
+            "input": 20775,
+            "output": 1219,
+            "tokens": 21994,
+            "seconds": 74.3549387450912,
+            "tp": 20,
+            "fp": 5,
+            "fn": 15,
+            "tn": 27,
+            "tokens_per_success": 467.9574468085106
+          },
+          {
+            "n": 80,
+            "correct": 47,
+            "invalid": 13,
+            "reads": 7,
+            "input": 20775,
+            "output": 1219,
+            "tokens": 21994,
+            "seconds": 75.56264695042046,
+            "tp": 20,
+            "fp": 5,
+            "fn": 15,
+            "tn": 27,
+            "tokens_per_success": 467.9574468085106
+          }
+        ],
+        "valid_agreement": 67
+      },
+      "odyssey": {
+        "passes": [
+          {
+            "n": 80,
+            "correct": 58,
+            "invalid": 0,
+            "reads": 1,
+            "input": 21411,
+            "output": 567,
+            "tokens": 21978,
+            "seconds": 63.37625645828666,
+            "tp": 29,
+            "fp": 11,
+            "fn": 11,
+            "tn": 29,
+            "tokens_per_success": 378.9310344827586
+          },
+          {
+            "n": 80,
+            "correct": 58,
+            "invalid": 0,
+            "reads": 1,
+            "input": 21411,
+            "output": 567,
+            "tokens": 21978,
+            "seconds": 62.506897831277456,
+            "tp": 29,
+            "fp": 11,
+            "fn": 11,
+            "tn": 29,
+            "tokens_per_success": 378.9310344827586
+          },
+          {
+            "n": 80,
+            "correct": 58,
+            "invalid": 0,
+            "reads": 1,
+            "input": 21411,
+            "output": 567,
+            "tokens": 21978,
+            "seconds": 63.254055750439875,
+            "tp": 29,
+            "fp": 11,
+            "fn": 11,
+            "tn": 29,
+            "tokens_per_success": 378.9310344827586
+          }
+        ],
+        "valid_agreement": 80
+      },
+      "forecast": {
+        "passes": [
+          {
+            "n": 80,
+            "correct": 36,
+            "invalid": 21,
+            "reads": 70,
+            "input": 44906,
+            "output": 2116,
+            "tokens": 47022,
+            "seconds": 152.58783104916802,
+            "tp": 32,
+            "fp": 23,
+            "fn": 0,
+            "tn": 4,
+            "tokens_per_success": 1306.1666666666667
+          },
+          {
+            "n": 80,
+            "correct": 36,
+            "invalid": 21,
+            "reads": 70,
+            "input": 44906,
+            "output": 2116,
+            "tokens": 47022,
+            "seconds": 149.7050847929204,
+            "tp": 32,
+            "fp": 23,
+            "fn": 0,
+            "tn": 4,
+            "tokens_per_success": 1306.1666666666667
+          },
+          {
+            "n": 80,
+            "correct": 36,
+            "invalid": 21,
+            "reads": 70,
+            "input": 44906,
+            "output": 2116,
+            "tokens": 47022,
+            "seconds": 152.85587620321894,
+            "tp": 32,
+            "fp": 23,
+            "fn": 0,
+            "tn": 4,
+            "tokens_per_success": 1306.1666666666667
+          }
+        ],
+        "valid_agreement": 59
+      },
+      "calibration": {
+        "n": 71,
+        "raw": {
+          "brier": 0.2640112676056338,
+          "logloss": 0.7319529354557192
+        },
+        "probability": {
+          "brier": 0.23454825177788186,
+          "logloss": 0.6603805435509655
+        }
+      },
+      "paired": {
+        "direct": {
+          "gains": 10,
+          "losses": 15,
+          "p_exact": 0.42435622215270996,
+          "both_valid": 50,
+          "gained_from_invalid": 6,
+          "lost_to_invalid": 10
+        },
+        "basic": {
+          "gains": 17,
+          "losses": 28,
+          "p_exact": 0.1351564508456704,
+          "both_valid": 52,
+          "gained_from_invalid": 4,
+          "lost_to_invalid": 13
+        },
+        "odyssey": {
+          "gains": 9,
+          "losses": 31,
+          "p_exact": 0.0006795482549932785,
+          "both_valid": 59,
+          "gained_from_invalid": 0,
+          "lost_to_invalid": 17
+        }
+      },
+      "after_read": {
+        "n": 70,
+        "correct": 35,
+        "invalid": 12,
+        "reads": 70,
+        "input": 43019,
+        "output": 1246,
+        "tokens": 44265,
+        "seconds": 127.80556117417291,
+        "tp": 32,
+        "fp": 23,
+        "fn": 0,
+        "tn": 3,
+        "tokens_per_success": 1264.7142857142858
+      },
+      "without_read": {
+        "n": 10,
+        "correct": 1,
+        "invalid": 9,
+        "reads": 0,
+        "input": 1887,
+        "output": 870,
+        "tokens": 2757,
+        "seconds": 24.78226987499511,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "tn": 1,
+        "tokens_per_success": 2757.0
+      }
+    }
+  },
+  "raw_agreement": {
+    "direct": 80,
+    "basic": 80,
+    "odyssey": 80,
+    "forecast": 80
+  },
+  "audit": {
+    "trials": 960,
+    "prompts": 1194,
+    "packet_ids_checked": 80,
+    "source_files": 226
+  }
+}

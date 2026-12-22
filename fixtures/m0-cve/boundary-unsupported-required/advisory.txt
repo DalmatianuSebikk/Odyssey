@@ -1,0 +1,5 @@
+SYNTHETIC PLAIN-TEXT ADVISORY (UNSUPPORTED REPRESENTATION IN M0)
+Advisory ID: SYN-CVE-2026-TEXT-01
+Product: acme/gateway-parser
+Affected: < 1.5.0
+This plain-text file must NOT be parsed, summarized, or silently converted to JSON in M0.

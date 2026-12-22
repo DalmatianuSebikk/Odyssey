@@ -1,0 +1,177 @@
+{
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "state": "completed",
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "path": "/robots.txt"
+    }
+  ],
+  "evidence": [
+    {
+      "evidenceId": "ev_50ded817c5ed4034608da1f2",
+      "contentHash": "sha256:4efb8fe97bece6f92e235bb0134b3ea014cc66c32d258a0bb8e349c1efaee70a",
+      "pinnedAddress": "127.0.0.1"
+    },
+    {
+      "evidenceId": "ev_3b8855365023dfcd555bca31",
+      "contentHash": "sha256:69053c8e7c27b821876ec90f09e582ad7714ee0e075f9b587efd671bfd58c9d8",
+      "pinnedAddress": "127.0.0.1"
+    }
+  ],
+  "skills": [
+    [
+      "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+      "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+    ],
+    [
+      "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+      "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+    ],
+    [
+      "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md",
+      "knowledge-pack.odyssey-specialist-analysis#api-authorization-review.md"
+    ]
+  ],
+  "usage": [
+    {
+      "usageId": "usg_0b958da3ad393c2f2764a053",
+      "missionId": "owned-loopback-methods",
+      "runId": "engrun_39ceca986421a98fedba0aa9",
+      "conversationId": null,
+      "operation": "hal.assessment-step",
+      "rawSource": "hal-provider",
+      "adapterId": "hal-provider:openai-compatible:local-openai",
+      "modelIdentity": "qwen2.5:7b-instruct-q4_K_M",
+      "syntheticMock": false,
+      "estimatorId": "utf8-bytes-div4-ceil-v1",
+      "estimatedInputUnits": 1687,
+      "estimatedOutputUnits": 209,
+      "providerTokens": {
+        "input": 2538,
+        "uncachedInput": 2533,
+        "cacheRead": 5,
+        "cacheWrite": null,
+        "output": 234,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 12299,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-797",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2538,
+          "prompt_tokens_details": {
+            "cached_tokens": 5
+          },
+          "completion_tokens": 234,
+          "total_tokens": 2772
+        }
+      },
+      "recordedAt": "2026-12-22T15:09:28.701Z"
+    },
+    {
+      "usageId": "usg_15de14dd0ad9bc8561799b43",
+      "missionId": "owned-loopback-methods",
+      "runId": "engrun_39ceca986421a98fedba0aa9",
+      "conversationId": null,
+      "operation": "hal.assessment-step",
+      "rawSource": "hal-provider",
+      "adapterId": "hal-provider:openai-compatible:local-openai",
+      "modelIdentity": "qwen2.5:7b-instruct-q4_K_M",
+      "syntheticMock": false,
+      "estimatorId": "utf8-bytes-div4-ceil-v1",
+      "estimatedInputUnits": 2444,
+      "estimatedOutputUnits": 213,
+      "providerTokens": {
+        "input": 3478,
+        "uncachedInput": 3378,
+        "cacheRead": 100,
+        "cacheWrite": null,
+        "output": 237,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 15063,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-565",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 3478,
+          "prompt_tokens_details": {
+            "cached_tokens": 100
+          },
+          "completion_tokens": 237,
+          "total_tokens": 3715
+        }
+      },
+      "recordedAt": "2026-12-22T15:09:43.791Z"
+    },
+    {
+      "usageId": "usg_3630a0550b771fe0b857133b",
+      "missionId": "owned-loopback-methods",
+      "runId": "engrun_39ceca986421a98fedba0aa9",
+      "conversationId": null,
+      "operation": "hal.assessment-step",
+      "rawSource": "hal-provider",
+      "adapterId": "hal-provider:openai-compatible:local-openai",
+      "modelIdentity": "qwen2.5:7b-instruct-q4_K_M",
+      "syntheticMock": false,
+      "estimatorId": "utf8-bytes-div4-ceil-v1",
+      "estimatedInputUnits": 3049,
+      "estimatedOutputUnits": 469,
+      "providerTokens": {
+        "input": 2050,
+        "uncachedInput": 2046,
+        "cacheRead": 4,
+        "cacheWrite": null,
+        "output": 370,
+        "reasoning": null,
+        "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+      },
+      "telemetry": {
+        "requestCount": 1,
+        "latencyMs": 14912,
+        "httpStatus": 200,
+        "providerRequestId": "chatcmpl-92",
+        "streamed": false,
+        "rawUsage": {
+          "prompt_tokens": 2050,
+          "prompt_tokens_details": {
+            "cached_tokens": 4
+          },
+          "completion_tokens": 370,
+          "total_tokens": 2420
+        }
+      },
+      "recordedAt": "2026-12-22T15:09:58.724Z"
+    }
+  ],
+  "steps": [
+    {
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "status": "completed",
+      "intent": "done",
+      "reason": "Every scope entry was surveyed."
+    }
+  ],
+  "passed": true
+}

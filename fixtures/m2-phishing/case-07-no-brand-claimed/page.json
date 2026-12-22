@@ -1,0 +1,13 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": true,
+  "pageId": "page-no-brand",
+  "url": "https://notes.example.org/start",
+  "capturedAt": null,
+  "title": "Project notes",
+  "brandMentions": [],
+  "forms": [],
+  "links": [{ "href": "/archive", "text": "Archive" }],
+  "textExcerpt": "Internal project notes. Nothing here asks for credentials.",
+  "screenshotRef": null
+}

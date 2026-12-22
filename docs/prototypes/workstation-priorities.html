@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>Odyssey · Workstation priorities</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1014;color:#eaf0f6;font:15px/1.53 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main{width:min(1210px,93%);margin:auto;padding:28px 0 60px}header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:17px;border-bottom:1px solid #35414c}strong{font-weight:620}header strong{letter-spacing:4px}small,.tag,.mono{font:12px/1.5 ui-monospace,monospace;letter-spacing:.5px;color:#a6bad0}
+.tag{color:#ffa189}h1{font-size:clamp(29px,4vw,47px);letter-spacing:-1.6px;line-height:1.13;margin:38px 0 12px}h2{font-size:23px;margin:12px 0;letter-spacing:-.4px}h3{font-size:16px;margin:12px 0}
+p{margin:6px 0 16px;color:#b8c8d6;max-width:79ch}nav{justify-content:flex-start;border-bottom:1px solid #34404d;margin:22px 0}
+button,select{cursor:pointer;font:inherit;color:inherit;background:#18222c;border:1px solid #364451;padding:8px 14px;border-radius:7px}button:hover,select:hover{background:#22303f}button:focus-visible,select:focus-visible{outline:2px solid #ffa189;outline-offset:3px}
+nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;color:#a8bacd;padding:11px 6px}
+nav button[aria-pressed=true]{color:white;border-color:#f36d50}button[aria-pressed=true]{color:#ffb6a1}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:14px 12px;border-bottom:1px solid #293540;text-align:left;vertical-align:top}th{font:12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:1px;color:#a7bacc}td{font-size:14px}td:first-child{min-width:100px}td:nth-child(2){min-width:175px}td small{display:block;margin-top:3px}tbody tr:hover{background:#172029}
+.wrap{overflow:auto}.sub{color:#98b0c7;font-size:13px;margin-top:14px}.grid{display:grid;grid-template-columns:1fr 1.3fr;gap:18px}.box{background:#131b24;border:1px solid #303d4b;border-radius:12px;padding:22px;min-width:0}.source{border-left:3px solid #5cc6b3;padding:10px 15px;background:#1a2531;margin:14px 0}.against{border-color:#fa957c}.source p{margin:4px 0}.draft{border:1px dashed #536981;padding:20px;margin-top:20px;border-radius:10px}.ok{color:#83d6c6}.wide{width:100%;text-align:left;margin:6px 0}[hidden],#plan tr[hidden]{display:none}
+@media(max-width:780px){.grid{grid-template-columns:1fr}#plan thead{display:none}#plan tr{display:block;padding:18px 0;border-bottom:1px solid #35414c}#plan td{display:block;border:0;padding:4px}#plan td:last-child:before{content:'Ready when · ';color:#83d6c6}#plan td:nth-child(2){font-size:18px}nav{gap:4px}nav button{font-size:14px}td{font-size:14px}.box{padding:16px}}
+@media print{body{background:white;color:#101820}p,small,th,.mono,.tag{color:#424f57}nav,button,select{display:none}tr{break-inside:avoid}main{width:100%}}
+</style>
+<main>
+<header><strong>ODYSSEY</strong><small>PRODUCT REVIEW &nbsp; / &nbsp; 19 DEC 2026</small></header>
+<h1>From a finding to a reviewed brief</h1>
+<p>Keep the evidence, the conversation and the document together. When a record changes, show the reviewer exactly which section needs attention.</p>
+<nav aria-label="Review pages"><button data-page="plan" aria-pressed="true">Priority table</button><button data-page="demo" aria-pressed="false">Try the workflow</button><button data-page="results" aria-pressed="false">Benchmark evidence</button></nav>
+<article id="plan"><div class="line"><h2>Proposed delivery order</h2><label>Show &nbsp;<select id="filter"><option>All priorities</option><option>Now</option><option>Next</option><option>Later</option><option>Deferred</option></select></label></div>
+<table><thead><tr><th>Order</th><th>Work and milestone</th><th>First useful change</th><th>Ready when</th></tr></thead><tbody>
+<tr data-priority="Now"><td class="tag">01 · Now</td><td><strong>Finding list and detail</strong><small>M2 Investigation, M3.7 Evidence, M5.32</small></td><td>Keep list selection while inspecting a finding. Add filters for status, owner, age and disputed evidence where recorded. Preserve unknowns.</td><td>Open either citation type, then return to the same selection, filters and scroll position with keyboard or mouse.</td></tr>
+<tr data-priority="Now"><td class="tag">02 · Now</td><td><strong>Focused conversation</strong><small>M3.2B-22/23, M5.11–19, M5.25, CTX-02/06</small></td><td>Add Ask about this finding. Show a removable scope chip and preview the approved excerpts, conflicts, omissions and budget before sending.</td><td>Switching cases clears the draft scope. A stale selection needs review. Opening a finding never calls a model.</td></tr>
+<tr data-priority="Now"><td class="tag">03 · Now</td><td><strong>Persistent artifacts</strong><small>M3.7, M4 reports, M5 case revisions</small></td><td>Start with a brief, timeline and remediation checklist in a side panel. Save explicitly, edit one section, compare revisions, reopen and export through existing review.</td><td>Restart preserves citations and edits. An unreviewed artifact cannot replace an issued report. Private notes stay out of redacted exports.</td></tr>
+<tr data-priority="Now"><td class="tag">04 · Now</td><td><strong>Changes and affected work</strong><small>M3.1E, M5.28–29, CTX-11</small></td><td>Show before and after values with the affected findings and draft sections. Explain why an item needs review.</td><td>Change one record. Only dependent sections become stale. An old approved revision remains reproducible.</td></tr>
+<tr data-priority="Next"><td class="mono">05 · Next</td><td><strong>Case inbox and handoff</strong><small>M5.1–10, M6</small></td><td>Collect assigned reviews, missing records, due dates and held claims from existing assessment, disclosure and incident records. Preserve each track’s private fields.</td><td>A second reviewer can reconstruct a sanitized case without opening chat. Authenticated roles precede shared deployment.</td></tr>
+<tr data-priority="Next"><td class="mono">06 · Next</td><td><strong>Context inspector</strong><small>CTX-10/11, M5.30/32</small></td><td>Explain per-item inclusion, omission and expiry without exposing hidden reasoning. Show current task boundaries and test parallel isolation.</td><td>Two simultaneous cases, cancellation, a permission change and reopening cannot restore foreign or expired context.</td></tr>
+<tr data-priority="Next"><td class="mono">07 · Next</td><td><strong>Resource controls</strong><small>M5.31, M3.6</small></td><td>Show declared limits, real input, generated tokens and reasoning as a subset. Add a visible stop action and a recoverable partial report.</td><td>Stopping leaves no worker alive. Incomplete runs never appear qualified. No silent retries or new paid defaults.</td></tr>
+<tr data-priority="Next"><td class="mono">08 · Next</td><td><strong>Reproducible artifact history</strong><small>M5.33, M4, M6</small></td><td>Link a saved section to its approved record versions, reviewer decisions and superseded sources.</td><td>Reopening an old edition performs no new external reads. The current edition exposes differences.</td></tr>
+<tr data-priority="Next"><td class="mono">09 · Next</td><td><strong>Usability trial</strong><small>CTX-12, M5.34, M8</small></td><td>Compare today’s workflow with the new one on sanitized completed records. Time evidence lookup, revision and export with a second reviewer.</td><td>Track task completion, harmful edits, missed conflicts, unsupported claims and elapsed time. Publish failures as well as successes.</td></tr>
+<tr data-priority="Later"><td class="mono">10 · Later</td><td><strong>Connected evidence</strong><small>M5.20–24, M5.25</small></td><td>Qualify one approved defensive records connector. Show provenance, expiry, consent and errors alongside evidence. Keep reviewed skills separate from evidence.</td><td>Verify real receipts for approved use, denial and cancellation. Frozen replay stays offline. Offline fixtures alone cannot qualify it.</td></tr>
+<tr data-priority="Later"><td class="mono">11 · Later</td><td><strong>Specialist review</strong><small>M3.5, M5.26/27, M6</small></td><td>Add optional review requests for conflicting evidence with individual scopes and shared limits. Distinguish a reviewer’s opinion from a verified fact.</td><td>Compare added review time and corrected decisions against a single reviewer before widening use.</td></tr>
+<tr data-priority="Later"><td class="mono">12 · Later</td><td><strong>Reliability and deployment</strong><small>M3.2B-21, M6–8</small></td><td>Split preparation, invocation, review and commit behind existing interfaces after capturing golden tests. Qualify restore, signed builds, access, retention and audit.</td><td>Prove reproducible builds, restore and role separation before customer use. Validate adoption before expanding packaging.</td></tr>
+<tr data-priority="Deferred"><td class="mono">13 · Deferred</td><td><strong>Calibration and learning</strong><small>M3.2C/D, M3.3, Decision Map</small></td><td>Retain prospective outcome records and research tools. Wait for eligible labels and independently judged gains before promoting automation or building the full graph.</td><td>Check leakage, coverage and held-out value. Keep the existing Decision Map gate.</td></tr>
+
+</tbody></table><p class="sub">Planning recommendations only. Existing release conditions and independent review requirements remain in effect.</p>
+</article>
+<article id="demo" hidden>
+<div class="line"><span class="tag">CONCEPT PREVIEW · SYNTHETIC RECORDS</span><button id="reset">Reset example</button></div>
+<p>This local preview uses prepared text. It makes no model requests, changes no project data and forgets edits when closed.</p>
+<div class="grid"><section class="box"><small>CASE 04 &nbsp; / &nbsp; SHIFT HANDOFF</small><h2>Select a finding</h2>
+<button class="wide" data-case="0" aria-pressed="true">01 &nbsp; Archive count disputed</button>
+<button class="wide" data-case="1" aria-pressed="false">02 &nbsp; Review owner missing</button>
+<div id="records"></div>
+<button id="focus">Ask about this finding</button></section>
+<section class="box"><small>SCOPED REVIEW &nbsp; / &nbsp; PREVIEW</small><h2 id="title"></h2>
+<p id="instruction">Select a finding, then choose Ask about this finding to see the proposed scope.</p>
+<div id="focused" hidden><div class="source"><small>INCLUDED FOR THIS QUESTION</small><p id="scope"></p></div>
+<p id="reply"></p><button id="save">Save as draft</button> <button id="clear">Remove scope</button></div>
+<div class="draft" id="artifact" hidden><small>HANDOFF BRIEF · LOCAL DRAFT</small><h3 id="rev"></h3><p id="content"></p><button id="correct">Apply sample correction</button>
+<div id="diff" hidden><p id="change" class="tag"></p><p id="new"></p><button id="accept">Review and save revision 2</button></div></div></section></div></article>
+<article id="results" hidden><h2>Qwen4 · 100 questions per row</h2><p>Full first round only. These are ten synthetic conversations with dependent turns. Output includes reasoning. The stopped repeat is excluded.</p>
+<div class="wrap"><table><thead><tr><th>Effort</th><th>Configuration</th><th>Correct</th><th>Correction pairs /40</th><th>Input</th><th>Output</th><th>Total</th><th>Tokens per correct</th></tr></thead><tbody>
+<tr class=""><td>HIGH</td><td>Qwen4 alone</td><td>84%</td><td>31</td><td>48,528</td><td>162,076</td><td>210,604</td><td>2,507</td></tr><tr class=""><td>HIGH</td><td>Historical CTX-06</td><td>79%</td><td>32</td><td>39,745</td><td>133,428</td><td>173,173</td><td>2,192</td></tr><tr class="ok"><td>HIGH</td><td>Current Odyssey</td><td>91%</td><td>40</td><td>35,464</td><td>109,997</td><td>145,461</td><td>1,598</td></tr><tr class=""><td>XHIGH</td><td>Qwen4 alone</td><td>85%</td><td>34</td><td>49,732</td><td>212,523</td><td>262,255</td><td>3,085</td></tr><tr class=""><td>XHIGH</td><td>Historical CTX-06</td><td>71%</td><td>32</td><td>39,727</td><td>257,126</td><td>296,853</td><td>4,181</td></tr><tr class="ok"><td>XHIGH</td><td>Current Odyssey</td><td>94%</td><td>39</td><td>35,556</td><td>105,751</td><td>141,307</td><td>1,503</td></tr>
+</tbody></table></div><div class="grid" style="margin-top:24px"><section class="box"><span class="tag">WHERE THE GAIN CAME FROM</span>
+<h2>13 of 16 extra correct answers</h2><p>Current Odyssey gained 13 on correction turns and three elsewhere, compared with Qwen4 alone. These were ongoing conversations. Standalone performance remains open.</p></section>
+<section class="box"><span class="tag">MATCHED CORRECT ANSWERS</span><h2>32.3% fewer tokens</h2><p>On 156 attempts both got right, current Odyssey used 216,225 tokens against 319,362 for bare Qwen4. The comparison covers the whole system and cannot isolate one patch.</p></section></div>
+<p class="sub">79 of 600 repeated attempts were recorded before stopping. All matched text and finish status, including one cutoff. Full repeatability remains unverified.</p></article>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const buttons=attr=>[...document.querySelectorAll('button[data-'+attr+']')];
+for(const b of buttons('page'))b.onclick=()=>{for(const t of buttons('page')){el(t.dataset.page).hidden=t!==b;t.setAttribute('aria-pressed',String(t===b))}};
+el('filter').onchange=()=>{for(const t of document.querySelectorAll('[data-priority]'))t.hidden=el('filter').selectedIndex!==0&&el('filter').value!==t.dataset.priority};
+const cases=[
+ {name:'Archive count disputed',a:'Shift summary · 120 records received.',b:'Archive index · 119 unique records.',answer:'119 unique records are confirmed. The extra arrival has not been reconciled.',fix:'The index now contains the delayed record. All 120 records are accounted for.',after:'Archive index · 120 unique records.',change:'Index count changed from 119 to 120.'},
+ {name:'Review owner missing',a:'Handoff sheet · Sam owns the review.',b:'Approval register · Owner unassigned.',answer:'The handoff names Sam. The approval register still needs confirmation.',fix:'The approval register now confirms Sam as the reviewer.',after:'Approval register · Sam confirmed.',change:'Review owner changed from unassigned to Sam.'}];
+let i=0,state=[];
+function render(){
+ const c=cases[i],s=state[i];
+ for(const b of buttons('case'))b.setAttribute('aria-pressed',String(Number(b.dataset.case)===i));
+ el('title').textContent=c.name;el('records').replaceChildren();
+ for(const [role,text] of [['Supporting evidence',c.a],[s.fixed?'Updated evidence':'Contradictory evidence',s.fixed?c.after:c.b]]){
+  const block=document.createElement('div');block.className='source'+(role.startsWith('Contradictory')?' against':'');
+  const label=document.createElement('small');label.textContent=role;const p=document.createElement('p');p.textContent=text;block.append(label,p);el('records').append(block)}
+ el('focused').hidden=!s.focus;el('instruction').hidden=s.focus||s.draft;
+ el('scope').textContent=c.name+' · Two source references · This case only';el('reply').textContent=s.fixed?c.fix:c.answer;
+ el('save').disabled=!!s.draft;el('artifact').hidden=!s.draft;el('rev').textContent=s.done?'Revision 2 · Reviewed':s.fixed?'Revision 1 · Needs review':'Revision 1';
+ el('content').textContent=s.done?c.fix:c.answer;el('correct').hidden=!!s.fixed;el('diff').hidden=!s.fixed||s.done;
+ el('change').textContent=c.change;el('new').textContent=c.fix;}
+for(const b of buttons('case'))b.onclick=()=>{state[i].focus=false;i=Number(b.dataset.case);render()};
+el('reset').onclick=()=>{state=[{},{}];i=0;render()};
+el('focus').onclick=()=>{state[i].focus=true;render()};el('clear').onclick=()=>{state[i].focus=false;render()};
+el('save').onclick=()=>{state[i].draft=true;state[i].focus=false;render()};
+el('correct').onclick=()=>{state[i].fixed=true;state[i].focus=false;render()};
+el('accept').onclick=()=>{state[i].done=true;render()};
+el('reset').click();
+</script></html>

@@ -1,0 +1,102 @@
+{
+  "method": "utf8-bytes-div4-ceil-v1",
+  "turns": 100,
+  "reopenAfter": 50,
+  "soft": 3600,
+  "hard": 4200,
+  "capacity": 5000,
+  "before": [
+    {
+      "kind": "steady",
+      "total": 302197,
+      "peak": 3518,
+      "maxMessages": 58,
+      "last": {
+        "i": 99,
+        "u": 3517,
+        "n": 58,
+        "anchor": false,
+        "correction": false
+      },
+      "openingCount": 29,
+      "correctionCount": 0
+    },
+    {
+      "kind": "switching",
+      "total": 300927,
+      "peak": 3508,
+      "maxMessages": 58,
+      "last": {
+        "i": 99,
+        "u": 3500,
+        "n": 58,
+        "anchor": false,
+        "correction": false
+      },
+      "openingCount": 29,
+      "correctionCount": 0
+    },
+    {
+      "kind": "correction",
+      "total": 302400,
+      "peak": 3525,
+      "maxMessages": 58,
+      "last": {
+        "i": 99,
+        "u": 3517,
+        "n": 58,
+        "anchor": false,
+        "correction": false
+      },
+      "openingCount": 29,
+      "correctionCount": 29
+    }
+  ],
+  "after": [
+    {
+      "kind": "steady",
+      "total": 110133,
+      "peak": 1153,
+      "maxMessages": 19,
+      "last": {
+        "i": 99,
+        "u": 1153,
+        "n": 19,
+        "anchor": true,
+        "correction": false
+      },
+      "openingCount": 100,
+      "correctionCount": 0
+    },
+    {
+      "kind": "switching",
+      "total": 29318,
+      "peak": 353,
+      "maxMessages": 6,
+      "last": {
+        "i": 99,
+        "u": 299,
+        "n": 5,
+        "anchor": true,
+        "correction": false
+      },
+      "openingCount": 100,
+      "correctionCount": 0
+    },
+    {
+      "kind": "correction",
+      "total": 104112,
+      "peak": 1152,
+      "maxMessages": 19,
+      "last": {
+        "i": 99,
+        "u": 1147,
+        "n": 19,
+        "anchor": false,
+        "correction": true
+      },
+      "openingCount": 25,
+      "correctionCount": 75
+    }
+  ]
+}

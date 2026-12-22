@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2024"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/benchmark-cognition.ts","scripts/benchmark-python-analytics.ts", "scripts/supervised-pilot.ts", "scripts/audit-capabilities.ts", "scripts/audit-integrations.ts", "scripts/verify-interoperability.ts", "scripts/verify-hal.ts", "scripts/verify-hotpot.ts", "scripts/pilot-hotpot.ts", "scripts/compare-hotpot.ts", "scripts/replay-hotpot.ts", "scripts/compare-ata.ts", "scripts/compare-cybersoc.ts", "scripts/compare-quality.ts", "scripts/compare-reports.ts","scripts/verify-reading.ts","scripts/preflight-glm.ts", "scripts/preflight-matched.ts", "scripts/audit-reading.ts"]
+}

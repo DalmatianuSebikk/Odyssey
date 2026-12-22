@@ -1,0 +1,13 @@
+{
+  "schema": "m2-dom-capture-v1",
+  "synthetic": false,
+  "pageId": "page-not-synthetic",
+  "url": "https://mail.acme.example/login",
+  "capturedAt": null,
+  "title": "Acme Mail",
+  "brandMentions": ["Acme Mail"],
+  "forms": [],
+  "links": [],
+  "textExcerpt": "Captured from a real system.",
+  "screenshotRef": null
+}

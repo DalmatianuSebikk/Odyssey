@@ -1,0 +1,30 @@
+{
+  "context": [
+    ["Harbor Clock", ["The Harbor Clock is displayed at the Bay Museum.", "It was restored in 1998."]],
+    ["Bay Museum", ["This museum opened in 1962.", "It stands in North Bay."]],
+    ["Red Tram", ["The Red Tram terminates at Pier Yard."]],
+    ["Pier Yard", ["Pier Yard belongs to the city of Fairhaven."]],
+    ["Glass Hall", ["The Glass Hall is home to the Dawn Quartet."]],
+    ["Dawn Quartet", ["The group first performed in 2010.", "It was founded by Mira Vale."]],
+    ["Stone Garden", ["Stone Garden features the work of the artist Sage Fern."]],
+    ["Blue Leaf", ["Blue Leaf is a sculpture.", "It is on display at Stone Garden."]],
+    ["Oak Theater", ["The Oak Theater is located in North Bay.", "It opened in 1975."]],
+    ["East Library", ["The East Library opened in 1986.", "The library is in Fairhaven."]]
+  ],
+  "cases": [
+    { "_id": "fixture-1", "question": "In which town is the museum displaying the Harbor Clock?",
+      "answer": "North Bay", "supporting_facts": [["Harbor Clock", 0], ["Bay Museum", 1]] },
+    { "_id": "fixture-2", "question": "Which city contains the terminus of the Red Tram?",
+      "answer": "Fairhaven", "supporting_facts": [["Red Tram", 0], ["Pier Yard", 0]] },
+    { "_id": "fixture-3", "question": "Who founded the group based at the Glass Hall?",
+      "answer": "Mira Vale", "supporting_facts": [["Glass Hall", 0], ["Dawn Quartet", 1]] },
+    { "_id": "fixture-4", "question": "Which artist is featured by the garden displaying Blue Leaf?",
+      "answer": "Sage Fern", "supporting_facts": [["Blue Leaf", 1], ["Stone Garden", 0]] },
+    { "_id": "fixture-5", "question": "Are the Oak Theater and the Bay Museum in the same town?",
+      "answer": "yes", "supporting_facts": [["Oak Theater", 0], ["Bay Museum", 1]] },
+    { "_id": "fixture-6", "question": "Which opened earlier, the East Library or the Oak Theater?",
+      "answer": "Oak Theater", "supporting_facts": [["East Library", 0], ["Oak Theater", 1]] },
+    { "_id": "fixture-7", "question": "Are Pier Yard and the East Library in the same city?",
+      "answer": "yes", "supporting_facts": [["Pier Yard", 0], ["East Library", 1]] }
+  ]
+}

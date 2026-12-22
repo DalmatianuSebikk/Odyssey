@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "m0-advisory-v1",
+  "synthetic": true,
+  "advisoryId": "SYN-CVE-2026-0003C",
+  "advisoryRevision": "1.0",
+  "summary": "Synthetic advisory against upstream semver range >=1.0.0 and <1.5.0.",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "affected": [
+    {
+      "vendor": "acme",
+      "product": "gateway-parser",
+      "ecosystem": "npm",
+      "ranges": [
+        {
+          "versionSemantics": "semver-m0-v1",
+          "comparators": [
+            { "op": ">=", "version": "1.0.0" },
+            { "op": "<", "version": "1.5.0" }
+          ],
+          "fixedVersions": ["1.5.0"],
+          "excludedVersions": [],
+          "verifiedBackportIds": []
+        }
+      ],
+      "prerequisites": []
+    }
+  ]
+}

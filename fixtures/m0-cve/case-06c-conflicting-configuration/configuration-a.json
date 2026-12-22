@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "m0-configuration-v1",
+  "synthetic": true,
+  "componentVendor": "acme",
+  "componentProduct": "gateway-parser",
+  "settings": {
+    "legacyXmlParser": true
+  },
+  "notes": "Synthetic configuration snapshot A enabling legacyXmlParser.",
+  "capturedAt": "2026-12-01T09:30:00Z"
+}
