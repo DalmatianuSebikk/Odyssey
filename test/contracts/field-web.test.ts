@@ -4,7 +4,7 @@ import {
   isFieldWebEvidenceItem, isFieldWebParameters, isSensitiveFieldPath, normalizeFieldWebOrigin, parseFieldWebAcquisition,
   parseFieldWebParameters, parseFieldWebScope, resolveFieldWebTarget,
 } from "../../src/contracts/field-web.ts";
-import { FIELD_WEB_PYTHON_CAPABILITIES } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_PROBE_PATHS, FIELD_WEB_PYTHON_CAPABILITIES } from "../../src/contracts/field-web.ts";
 import { parseEngagementRevision } from "../../src/contracts/engagement.ts";
 import { hashCanonicalValue, sha256Digest } from "../../src/contracts/canonical.ts";
 
@@ -181,6 +181,11 @@ describe("field web acquisition", () => {
     expect(isSensitiveFieldPath("/about")).toBe(false);
     expect(isSensitiveFieldPath("/environment")).toBe(false);
     expect(isSensitiveFieldPath("/.gitignore")).toBe(false);
+  });
+
+  test("fixes the standard probe paths every survey offers", () => {
+    expect(FIELD_WEB_PROBE_PATHS).toEqual(["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"]);
+    for (const path of FIELD_WEB_PROBE_PATHS) expect(isSensitiveFieldPath(path)).toBe(true);
   });
 });
 

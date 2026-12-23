@@ -10,6 +10,10 @@ export type FieldWebCapability = typeof FIELD_WEB_CAPABILITIES[number];
 
 /** Isolated local Python analysis of the redacted observations: offered together and pinned to a qualified worker. */
 export const FIELD_WEB_PYTHON_CAPABILITIES = ["script.create", "script.revise", "python.run"] as const;
+/** Standard sensitive locations the host offers on every declared origin, whatever the model would think of.
+ * They are ordinary read-only offers: exclusions and observed robots rules still apply, and the list is
+ * named to the operator before a mission is confirmed. */
+export const FIELD_WEB_PROBE_PATHS = ["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"] as const;
 /** Largest worker stdin payload (script plus pinned acquisitions) a field script may carry. It mirrors
  * the qualified worker's own bound so an oversized pin set is refused before any reservation exists. */
 export const FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
