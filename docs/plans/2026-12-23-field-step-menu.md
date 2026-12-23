@@ -130,16 +130,17 @@ System text, exact:
 - `Allowed choice IDs: <allowedIds(request).join(", ")>.`
 - 'Return exactly {"choice":"<listed choice ID>","source":"<complete Python for create or repair; otherwise empty>","reason":"<short justification>"}.'
 
-- [ ] Write failing tests in `test/hal/field-web-step.test.ts` (new describe "HAL field web menu"):
+- [x] Write failing tests in `test/hal/field-web-step.test.ts` (new describe "HAL field web menu"):
   1. Messages: system contains "FIELD-WEB: responses come from a live target", `Allowed choice IDs: offer-0, review` style line and the allowed ids of the request; the operator message starts with `FIELD_WEB_MENU_` and parses to `availableActions` with the offered path and reason.
   2. With an authoring choice the system contains `import json, sys` and `response["headers"]`; without one it contains neither.
   3. `parseAssessmentMenuResponse`: a listed web id with empty source passes; `{"choice":"done",...}` before verification fails with "Assessment choice was not offered."; an unlisted id fails the same way; a listed web id with non-empty source fails with "Source is required only for script authoring choices."
   4. Menu with zero choices: `assessmentMenuSchema` has `properties.choice.enum` equal to `["review"]`.
   5. A repair source listed in `state.python.attemptedSources` fails with "The proposed source has already been attempted with these inputs. Supply a changed program."
-- [ ] Run `bun test test/hal/field-web-step.test.ts`. Expect FAIL (no field menu prompt; `buildAssessmentMenuMessages` renders laboratory wording).
-- [ ] Implement. Move `FIELD_WEB_DATA_BOUNDARY_NOTICE` to `src/contracts/field-web.ts`; `src/harness/field-web-workflow.ts` keeps `export { FIELD_WEB_DATA_BOUNDARY_NOTICE } from "../contracts/field-web.ts";`.
-- [ ] Run `bun test test/hal/field-web-step.test.ts`. Expect PASS.
-- [ ] Commit: `Render field survey steps as an action menu`.
+- [x] Run `bun test test/hal/field-web-step.test.ts`. Expect FAIL (no field menu prompt; `buildAssessmentMenuMessages` renders laboratory wording). (Actual: 12 pass, 2 fail: the two render tests received the laboratory "synthetic, local assessment" wording; the parser and schema tests already passed on the generic menu path.)
+- [x] Implement. Move `FIELD_WEB_DATA_BOUNDARY_NOTICE` to `src/contracts/field-web.ts`; `src/harness/field-web-workflow.ts` keeps `export { FIELD_WEB_DATA_BOUNDARY_NOTICE } from "../contracts/field-web.ts";`.
+- [x] Run `bun test test/hal/field-web-step.test.ts`. Expect PASS. (Actual: 14 pass.)
+- [x] Commit: `Render field survey steps as an action menu`.
+- Deviations while building: `buildFieldWebMenuMessages(request, state, allowed)` takes the allowed ids as a third argument instead of importing `allowedIds` back from `assessment-menu.ts`, which would make the two modules import each other. DATA carries `observations` as `{ evidenceId, observation }` with the acquisition decoded once; the model never writes input pins in menu mode, so a second raw copy would only double the prompt. `fieldMenu` leaves offers whose observed robots rule is `disallowed` out of the menu: the host would refuse them, and a listed refusal is a trap for a small model. The paths stay visible in `state.offers` (test in `test/harness/field-web-workflow.test.ts`).
 
 ### Task 4: Remove the unreachable free-form field prompt
 

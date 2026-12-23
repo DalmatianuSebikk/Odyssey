@@ -299,6 +299,15 @@ describe("field step menu", () => {
     } finally { store.close(); }
   });
 
+  test("never lists an action an observed robots rule disallows, so the model cannot pick a refusal", () => withSetup({ excludePaths: ["/.git/"] }, setup => {
+    const robots = fieldAcquisition({ path: "/robots.txt", text: "User-agent: *\nDisallow: /.env\n" });
+    const receipts = [receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots")];
+    const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [robots] });
+    expect(labels(offers)).toContain("web.fetch /.env disallowed");
+    const menu = fieldMenu({ runId: "r", offers, python: null, verified: false });
+    expect(menu.choices.map(choice => choice.parameters.path)).toEqual(["/", "/sitemap.xml", "/.htaccess", "/.DS_Store"]);
+  }));
+
   test("puts script choices first: create pins every committed acquisition, then the web offers follow", () => {
     const menu = fieldMenu({ runId: "r", offers: freshOffers(), python: python([]), verified: false });
     expect(ids(menu)).toEqual(["create", "offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);

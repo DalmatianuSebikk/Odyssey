@@ -4,6 +4,7 @@ import { metadataVisibility, profileInterpretationChoices } from "./assessment-p
 import { strictJson } from "../../extensions/defensive-import.ts";
 import { ASSESSMENT_REPLY_BYTES, validateAssessmentStepOutput } from "../runtime.ts";
 import type { HalAssessmentChoice, HalDomainReasoningRequest, HalMessage, HalUntrustedOutput } from "../types.ts";
+import { buildFieldWebMenuMessages } from "./field-web-menu.ts";
 
 function authorsSource(choice: HalAssessmentChoice): boolean {
   return choice.capabilityId === "script.create" || choice.capabilityId === "script.revise";
@@ -47,6 +48,7 @@ export function buildAssessmentMenuMessages(request: HalDomainReasoningRequest):
   const { menu, state: encoded } = request.assessmentStep!;
   const state = JSON.parse(encoded) as Record<string, unknown>;
   const records = (value: unknown) => Array.isArray(value) ? value.filter(item => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
+  if (state.mode === "field-web") return buildFieldWebMenuMessages(request, state, allowedIds(request));
   const context = state.cognitionContext as Record<string, unknown> | undefined;
   const compactContext = context ? {
     reasoningResults: records(context.reasoningResults).map(item => ({ resultId: item.resultId, algorithmId: item.algorithmId,
