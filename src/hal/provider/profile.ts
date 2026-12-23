@@ -73,7 +73,9 @@ export const DEFAULT_PROVIDER_TIMEOUT_MS = 60_000;
 export const DEFAULT_PROVIDER_MAX_RETRIES = 0;
 export const MAX_PROVIDER_RETRIES = 5;
 export const MIN_PROVIDER_TIMEOUT_MS = 1_000;
-export const MAX_PROVIDER_TIMEOUT_MS = 300_000;
+export const MAX_PROVIDER_TIMEOUT_MS = 900_000;
+// A step is cut only when the provider sends nothing for this long; see ADR 0083.
+export const PROVIDER_IDLE_TIMEOUT_MS = 120_000;
 
 /**
  * Built-in non-secret provider presets.
@@ -128,9 +130,9 @@ export const BUILTIN_PROVIDER_PROFILES: Readonly<Record<string, ProviderProfile>
     baseUrl: "http://127.0.0.1:11434/v1",
     model: "llama3.2",
     apiKeyEnv: null,
-    includeStreamUsage: false,
+    includeStreamUsage: true,
     maxRetries: 0,
-    timeoutMs: 120_000,
+    timeoutMs: 900_000,
     notes:
       "Loopback OpenAI-compatible inference server (e.g. Ollama, LM Studio, vLLM); no external egress.",
   },

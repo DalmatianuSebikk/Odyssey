@@ -405,11 +405,11 @@ export class EngagementDesk {
         allowedCapabilities: allowed, limits, maxRetries: 0,
       }) : createDefaultM0Policy({ missionId, allowedFixtureRoots: [], allowedCapabilities: allowed, limits }));
     const provider = engagement.localModel ? createProviderHalRuntime({
-      profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localModel, timeoutMs: 120000, maxRetries: 0, extraBody: { temperature: 0, max_tokens: 1536 } },
+      profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localModel, maxRetries: 0, extraBody: { temperature: 0, max_tokens: 1536 } },
       supervisor, env: {}, store: this.store,
     }) : null;
     const halRuntime = provider && engagement.localModel ? this.assessmentRuntime(provider.adapter, provider.transport, engagement.localModel) : createLabAssessmentMock();
-    const reviewerProvider = engagement.localReviewer ? createProviderHalRuntime({ profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localReviewer, timeoutMs: 120000, maxRetries: 0, extraBody: {temperature:0,max_tokens:1536} }, supervisor, env: {}, store: this.store }) : null;
+    const reviewerProvider = engagement.localReviewer ? createProviderHalRuntime({ profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localReviewer, maxRetries: 0, extraBody: {temperature:0,max_tokens:1536} }, supervisor, env: {}, store: this.store }) : null;
     const webReviewer = reviewerProvider && engagement.localReviewer ? createAdapterSalCritic(localAssessmentAdapter(reviewerProvider.adapter, reviewerProvider.transport, engagement.localReviewer, true)) : null;
     return new OdysseyHarness({ store: this.store, supervisor, registry: this.registry, halRuntime, ...(webReviewer ? { engagementWebReviewer: webReviewer } : {}), ...(worker ? { engagementWorker: worker } : {}), ...(isWebLaboratory(engagement.profile) ? { engagementWebAcquirer: this.webAcquirer } : {}),
       ...(field ? { engagementFieldWebAcquirer: this.fieldOptions.acquirer ?? createFieldWebAcquirer } : {}),

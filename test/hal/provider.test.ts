@@ -9,6 +9,7 @@ import {
   ProviderHalAdapter,
   buildAnthropicMessagesBody,
   buildEffectiveProviderSnapshot,
+  PROVIDER_IDLE_TIMEOUT_MS,
   buildOpenAiChatBody,
   listAvailableProfiles,
   listProviderModels,
@@ -639,4 +640,11 @@ test("CTX-08 absent or contradictory cache counters never manufacture a hit or s
     expect(usage?.uncachedInput).toBeNull();
   }
   expect(extractOpenAiUsage({prompt_tokens:10,prompt_tokens_details:{cached_tokens:0}}).usage?.uncachedInput).toBe(10);
+});
+
+test("the loopback profile waits fifteen minutes in total and counts streamed usage", () => {
+  const messages = [{ role: "system", content: "s" }, { role: "operator", content: "o" }] as const;
+  expect(BUILTIN_PROVIDER_PROFILES["local-openai"]).toMatchObject({ timeoutMs: 900_000, includeStreamUsage: true });
+  expect(PROVIDER_IDLE_TIMEOUT_MS).toBe(120_000);
+  expect(JSON.parse(buildOpenAiChatBody({ profile: BUILTIN_PROVIDER_PROFILES["local-openai"]!, messages, stream: true })).stream_options).toEqual({ include_usage: true });
 });

@@ -5,6 +5,7 @@ export {
   HalConfigError,
   MAX_PROVIDER_RETRIES,
   MAX_PROVIDER_TIMEOUT_MS,
+  PROVIDER_IDLE_TIMEOUT_MS,
   MIN_PROVIDER_TIMEOUT_MS,
   buildEffectiveProviderSnapshot,
   extractProviderHost,

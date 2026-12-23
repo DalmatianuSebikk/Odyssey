@@ -57,7 +57,7 @@
 **Interfaces:**
 - Produces: `HalHttpRequest.idleTimeoutMs?: number`; `bindResponseBody(body, signal, cleanup, onChunk?: () => void): ReadableStream<Uint8Array>`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 function chunkedResponse(chunks: readonly string[], delays: readonly number[]): Response {
@@ -97,21 +97,21 @@ test("without an idle timeout only the total cap applies", async () => {
 
 `request(overrides)` merges the overrides into the existing request helper (idle 100 ms, total 5000 ms here).
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails** (Actual: 71 pass, 2 fail.)
 
 Run: `bun test test/hal/provider-stream-lifecycle.test.ts`
 Expected: FAIL, first test resolves `ok: true`; `bun check` reports `idleTimeoutMs` missing from `HalHttpRequest`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `transport.ts`: add `idleTimeoutMs?: number` to `HalHttpRequest` (abort when no response bytes arrive for this long; `timeoutMs` stays the total cap). `bindResponseBody` takes `onChunk?: () => void` and calls it after every read that is not `done`. In `createFetchHalTransport`: `let stalled = false;` an idle timer armed at request start when `request.idleTimeoutMs !== undefined`, cleared in `cleanup`, re-armed by passing the arming function as `onChunk`; when it fires set `stalled = true` and abort the controller with `Error(\`Provider HTTP stream stalled: no data for ${request.idleTimeoutMs} ms.\`)`. In the error mapping treat `timedOut || stalled` as `errorCode: "timeout"` with the stalled message when `stalled`.
 
-- [ ] **Step 4: Run it and confirm it passes**
+- [x] **Step 4: Run it and confirm it passes** (Actual: 73 pass.)
 
 Run: `bun test test/hal/provider-stream-lifecycle.test.ts && bun check`
 Expected: PASS, all tests in the file; no type errors.
 
-- [ ] **Step 5: Commit** — `git add -A && git -c user.name="Odyssey contributors" -c user.email="70603934+DalmatianuSebikk@users.noreply.github.com" commit -m "Abort stalled provider streams on an idle timeout"`
+- [x] **Step 5: Commit** — `git add -A && git -c user.name="Odyssey contributors" -c user.email="70603934+DalmatianuSebikk@users.noreply.github.com" commit -m "Abort stalled provider streams on an idle timeout"` (Actual: 485396e.)
 
 ### Task A2: loopback cap and streamed usage
 
