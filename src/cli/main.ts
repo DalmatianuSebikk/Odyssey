@@ -41,6 +41,7 @@ import type {
   PlannedArtifactRef,
 } from "../contracts/index.ts";
 import { MISSION_FAMILIES, type MissionFamily } from "../contracts/index.ts";
+import { FIELD_WEB_PROBE_PATHS } from "../contracts/field-web.ts";
 import { createDefaultDomainRegistry, createReasoningRegistry, StaticDomainRegistry } from "../discovery/index.ts";
 import {
   buildEffectiveProviderSnapshot,
@@ -1511,8 +1512,11 @@ export async function runCli(
         const discovered = (create && fieldWeb !== undefined) || command === "verify-report"
           ? await (deps?.discoverChatWorker ?? (deps ? async () => undefined : DockerPythonWorker.discover))() : undefined;
         const fieldWorker = reviewedToolWorker(discovered);
-        if (fieldWeb !== undefined) io.stderr(fieldWorker ? `Isolated Python analysis pinned to the qualified local worker ${fieldWorker.qualification.imageId}.\n`
-          : "Isolated Python analysis unavailable: no reviewed local Docker worker. The mission proceeds without it.\n");
+        if (fieldWeb !== undefined) {
+          io.stderr(fieldWorker ? `Isolated Python analysis pinned to the qualified local worker ${fieldWorker.qualification.imageId}.\n`
+            : "Isolated Python analysis unavailable: no reviewed local Docker worker. The mission proceeds without it.\n");
+          io.stderr(`Standard sensitive locations offered on every origin: ${FIELD_WEB_PROBE_PATHS.join(", ")}.\n`);
+        }
         const desk = new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
           { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(fieldWorker ? { worker: fieldWorker } : {}) });
         let result: unknown;

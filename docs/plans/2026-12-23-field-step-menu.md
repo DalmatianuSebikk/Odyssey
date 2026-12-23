@@ -162,17 +162,17 @@ System text, exact:
 
 - [x] Run `bun test test/harness/engagement-workflow-field.test.ts test/harness/engagement-desk-field.test.ts test/cli/engagement-field.test.ts`. Record which tests fail with "Assessment proposal did not match an exact offered action." (Actual: five failed — two desk tests with free-form script proposals and three workflow tests.)
 - [x] Add `fieldMenuChoice`; update the failing scripts. Keep each test's assertion unchanged except the requested path. (Actual: also added `fieldChoiceFor`/`fieldChoice` finders and `unvalidatedFieldModel`, a runtime that skips HAL output validation, so the CHANDRA scope gate and the workflow robots rule keep their end-to-end coverage now that the menu never lists such paths. The scope test became two tests; the repeated-run desk test now shows the run choice disappears and an insisted repeat is refused by HAL before any reservation.)
-- [ ] Run the three files. Expect PASS, same test count as before.
-- [ ] Commit: `Drive field tests through offered menu choices`.
+- [x] Run the three files. Expect PASS, same test count as before. (Actual: 23 pass; one more than before because the scope test is now two tests.)
+- [x] Commit: `Drive field tests through offered menu choices`. (Actual: `c8138d7`.)
 
 ### Task 6: Name the probes in the operator notice
 
 **Files:** Modify `src/cli/main.ts` (field creation stderr notice, after the isolated Python notice), `src/web/static/workflow-proposals.js` (field-web note); Test `test/cli/engagement-field.test.ts`.
 
-- [ ] Write the failing test: field creation stderr contains `Standard sensitive locations offered on every origin: /.env, /.git/HEAD, /.htaccess, /.DS_Store.`
-- [ ] Run `bun test test/cli/engagement-field.test.ts`. Expect FAIL on that assertion.
-- [ ] Print the notice from `FIELD_WEB_PROBE_PATHS.join(", ")`; append the same list to the web proposal note.
-- [ ] Run the file and `bun test test/web`. Expect PASS.
+- [x] Write the failing test: field creation stderr contains `Standard sensitive locations offered on every origin: /.env, /.git/HEAD, /.htaccess, /.DS_Store.`
+- [x] Run `bun test test/cli/engagement-field.test.ts`. Expect FAIL on that assertion. (Actual: FAIL, received only the isolated Python notice.)
+- [x] Print the notice from `FIELD_WEB_PROBE_PATHS.join(", ")`; append the same list to the web proposal note. (Actual: printed for every command that carries `--field-web`, like the Python notice; the static page cannot import the constant, so the list is written out there.)
+- [x] Run the file and `bun test test/web`. Expect PASS. (Actual: 209 pass / 0 fail across 19 files; `bun check` clean.)
 - [ ] Commit: `Name the standard probes in the field creation notice`.
 
 ### Task 7: Qualification with the real worker and the real model

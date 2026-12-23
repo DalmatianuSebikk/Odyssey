@@ -180,6 +180,16 @@ async function createWithWorker(name: string, worker: PythonWorker | undefined) 
   return { ...space, exitCode: result.exitCode, out, err };
 }
 
+test("field creation names the standard probe locations before the operator relies on the scope", async () => {
+  const created = await createWithWorker("probe-notice", undefined);
+  try {
+    expect(created.exitCode).toBe(0);
+    expect(created.err).toContain("Standard sensitive locations offered on every origin: /.env, /.git/HEAD, /.htaccess, /.DS_Store.");
+  } finally {
+    rmSync(created.dir, { recursive: true, force: true });
+  }
+});
+
 test("isolated Python joins a field engagement only when a reviewed qualified local worker is discovered", async () => {
   const trio = ["script.create", "script.revise", "python.run"];
   const pinned = await createWithWorker("python", discoveredWorker());
