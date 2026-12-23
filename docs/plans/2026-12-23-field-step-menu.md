@@ -59,21 +59,21 @@ Run #2 (qwen 7B, free-form prompt, 7 steps): the model saved a function-only scr
 
 **Files:** Modify `src/contracts/field-web.ts` (after `FIELD_WEB_PYTHON_CAPABILITIES`, line 12); Test `test/contracts/field-web.test.ts`.
 
-- [ ] Write the failing test in `test/contracts/field-web.test.ts`:
+- [x] Write the failing test in `test/contracts/field-web.test.ts`:
   ```ts
   test("names the standard sensitive locations offered on every origin", () => {
     expect(FIELD_WEB_PROBE_PATHS).toEqual(["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"]);
     for (const path of FIELD_WEB_PROBE_PATHS) expect(isSensitiveFieldPath(path)).toBe(true);
   });
   ```
-- [ ] Run `bun test test/contracts/field-web.test.ts`. Expect FAIL: `FIELD_WEB_PROBE_PATHS is not defined`.
-- [ ] Add to `src/contracts/field-web.ts`:
+- [x] Run `bun test test/contracts/field-web.test.ts`. Expect FAIL: `FIELD_WEB_PROBE_PATHS is not defined`. (Actual: 0 pass / 1 fail, "Export named 'FIELD_WEB_PROBE_PATHS' not found".)
+- [x] Add to `src/contracts/field-web.ts`:
   ```ts
   /** Standard sensitive locations the host offers on every origin as ordinary read-only survey actions. */
   export const FIELD_WEB_PROBE_PATHS = ["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"] as const;
   ```
-- [ ] Run the test. Expect PASS.
-- [ ] Commit: `Add standard field probe paths`.
+- [x] Run the test. Expect PASS. (Actual: 15 pass / 0 fail.)
+- [x] Commit: `Add standard field probe paths`. (Actual: `32e1cb3`.)
 
 ### Task 2: Offers and menu in the compiled field step
 
@@ -81,22 +81,22 @@ Run #2 (qwen 7B, free-form prompt, 7 steps): the model saved a function-only scr
 
 **Interfaces produced:**
 - `export const FIELD_WEB_MENU_MAX_CHOICES = 16;`
-- `export function fieldMenu(input: { readonly offers: readonly FieldWebOffer[]; readonly python: FieldPythonState | null; readonly verified: boolean }): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean }`
+- `export function fieldMenu(input: { readonly runId: string; readonly offers: readonly FieldWebOffer[]; readonly python: FieldPythonState | null; readonly verified: boolean }): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean }` (`runId` was added for the input pins.)
 - `FieldPythonState` gains `readonly attemptedSources: readonly string[]` (SHA-256 of each saved script source).
 
-**Rules.** Web offers: add probes after the `robots.txt`/`sitemap.xml` loop, before in-scope links, with reason `"Standard sensitive location."`. Script choices mirror the laboratory: `create` (`script.create`, `{ scriptId: "response-analysis", revision: 1, previousDigest: null, inputs }`, inputs = pins of every `python.evidence` item with the run id) when `python` is set, `!verified` and no script is saved; `run-<i+1>` (`python.run`, `{ scriptId, scriptDigest, environmentDigest }`) for each saved script with `runs === 0` when `!verified`; `repair-<i+1>` (`script.revise`, `{ scriptId, revision: revision + 1, previousDigest: digest, inputs }`) for each saved script with `runs > 0` and `revision < 3`. `completionVerified` is `fieldPhaseVerified(phase, receipts)`. Web choices take the remaining slots up to `FIELD_WEB_MENU_MAX_CHOICES`.
+**Rules.** Web offers: add probes after the `robots.txt`/`sitemap.xml` loop, before in-scope links, with reason `"Standard sensitive location."`. Script choices mirror the laboratory: `create` (`script.create`, `{ scriptId: "response-analysis", revision: 1, previousDigest: null, inputs }`, inputs = pins of every `python.evidence` item with the run id) when `python` is set and no script is saved; `run-<i+1>` (`python.run`, `{ scriptId, scriptDigest, environmentDigest }`) for each saved script with `runs === 0`; `repair-<i+1>` (`script.revise`, `{ scriptId, revision: revision + 1, previousDigest: digest, inputs }`) for each saved script with `runs > 0` and `revision < 3`. **Deviation found while testing:** script choices are offered for the whole survey, not only while `!verified`: a single origin is verified as soon as its root is acquired, which would have hidden the analysis. The branch is still bounded (each revision runs once, repairs stop at the third). `completionVerified` is `fieldPhaseVerified(phase, receipts)`. Web choices take the remaining slots up to `FIELD_WEB_MENU_MAX_CHOICES`.
 
-- [ ] Write failing tests in `test/harness/field-web-workflow.test.ts`:
+- [x] Write failing tests in `test/harness/field-web-workflow.test.ts`:
   1. One origin, no acquisitions: offer paths are `["/", "/robots.txt", "/sitemap.xml", "/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"]`; the four probes carry `"Standard sensitive location."`.
   2. Scope with `excludePaths: ["/.git/"]` and an observed `robots.txt` with `Disallow: /.env`: `/.git/HEAD` is absent and the `/.env` offer has `robots: "disallowed"`.
   3. `compileFieldStep` returns `assessmentStep.menu.choices` ids `["offer-0", …, "offer-6"]`, `completionVerified: false`, and `allowedCapabilities` equal to the sorted distinct capabilities of the choices.
   4. Four origins, no acquisitions: 12 web choices; after the root of each origin is acquired, probes appear.
   5. Python enabled, one acquisition: `create` is first; with one saved unattempted script `run-1` is first and `create` is absent; with one attempted script at revision 1 `repair-1` is offered.
   6. A saved script source appears in `state.python.attemptedSources`.
-- [ ] Run `bun test test/harness/field-web-workflow.test.ts`. Expect FAIL on the new tests (no `menu`, no probes).
-- [ ] Implement the rules above. In `compileFieldStep` set `assessmentStep: { step, phaseId, state, menu }` and `allowedCapabilities` to the sorted distinct choice capabilities; estimate the budget with `buildAssessmentMenuMessages(request)` instead of `buildAssessmentStepMessages` (keep the four compact candidates and the error text).
-- [ ] Run `bun test test/harness/field-web-workflow.test.ts`. Expect PASS.
-- [ ] Commit: `Offer field probes and compile field steps with an action menu`.
+- [x] Run `bun test test/harness/field-web-workflow.test.ts`. Expect FAIL on the new tests (no `menu`, no probes). (Actual: 0 pass / 1 fail, export not found.)
+- [x] Implement the rules above. In `compileFieldStep` set `assessmentStep: { step, phaseId, state, menu }` and `allowedCapabilities` to the sorted distinct choice capabilities; estimate the budget with `buildAssessmentMenuMessages(request)` instead of `buildAssessmentStepMessages` (keep the four compact candidates and the error text). The menu is built from the same (possibly compact) Python surface the state carries, so every choice validates against it.
+- [x] Run `bun test test/harness/field-web-workflow.test.ts`. Expect PASS. (Actual: 20 pass / 0 fail, 83 expect() calls; `bun check` clean.)
+- [x] Commit: `Offer field probes and compile field steps with an action menu`.
 
 ### Task 3: Field menu prompt and reply validation
 

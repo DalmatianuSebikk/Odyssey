@@ -1,14 +1,18 @@
-import {sha256Digest} from "../../src/contracts/index.ts";
+import {sha256Digest, deriveStableId} from "../../src/contracts/index.ts";
 import { describe, expect, test } from "bun:test";
-import { FIELD_WEB_MAX_OFFERS, compileFieldStep, fieldMethodTopics, fieldPhaseVerified, fieldWebOffers, type FieldWebOffer } from "../../src/harness/field-web-workflow.ts";
+import { FIELD_WEB_MAX_OFFERS, FIELD_WEB_MENU_MAX_CHOICES, compileFieldStep, fieldMenu, fieldMethodTopics, fieldPhaseVerified, fieldWebOffers, type FieldPythonState,
+  type FieldWebOffer } from "../../src/harness/field-web-workflow.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 import { assessmentActionDigest, type WebAssessmentAction } from "../../src/contracts/assessment-action.ts";
 import { authorizeAssessmentAction } from "../../src/chandra/assessment-policy.ts";
+import { FIELD_WEB_PROBE_PATHS } from "../../src/contracts/field-web.ts";
+import { parseScriptRevision } from "../../src/contracts/assessment-workspace.ts";
 import type { AssessmentPhase } from "../../src/contracts/engagement.ts";
+import type { AuditRecord } from "../../src/contracts/types.ts";
 import type { AssessmentActionReceipt, AssessmentStepRecord } from "../../src/monolith/engagement.ts";
 import type { FieldWebAcquisition } from "../../src/contracts/field-web.ts";
 import { createExtensionCatalogue, resolveExtensionSourceRoots } from "../../src/extensions/catalogue.ts";
-import type { HalDomainReasoningRequest } from "../../src/hal/types.ts";
+import type { HalAssessmentChoice, HalDomainReasoningRequest } from "../../src/hal/types.ts";
 import {
   FIELD_NOW, FIELD_ORIGIN, FIELD_RESERVATION_BYTES, FIELD_UNTIL, fieldAcquisition, fieldAction, fieldEvidence, setupFieldEngagement,
 } from "../helpers/field-engagement.ts";
@@ -34,20 +38,29 @@ function receipt(setup: Setup, options: Parameters<typeof fieldAction>[1], statu
 }
 
 const labels = (offers: readonly FieldWebOffer[]) => offers.map(offer => `${offer.capabilityId} ${offer.parameters.path} ${offer.robots}`);
+const PROBES = FIELD_WEB_PROBE_PATHS.map(path => `web.fetch ${path} allowed`);
 
 describe("field web offers", () => {
-  test("offers the root, robots.txt and sitemap.xml for every origin before any discovery", () => withSetup(undefined, setup => {
+  test("offers the root, robots.txt, sitemap.xml and the standard probes for every origin before any discovery", () => withSetup(undefined, setup => {
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] });
-    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed"]);
-    expect(offers.map(offer => offer.id)).toEqual(["offer-0", "offer-1", "offer-2"]);
+    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed", ...PROBES]);
+    expect(offers.map(offer => offer.id)).toEqual(["offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);
     expect(offers[0]!.parameters).toEqual({ fixtureId: "scope-0", contentHash: setup.entries[0]!.contentHash, path: "/", method: "GET" });
     expect(offers[0]!.reason).toBe("Origin root: TLS and header posture.");
+    expect(offers.slice(3).map(offer => offer.reason)).toEqual(FIELD_WEB_PROBE_PATHS.map(() => "Standard sensitive location."));
   }));
 
   test("falls back to fetching the root when the phase does not allow web.inspect", () => withSetup(undefined, setup => {
     const phase = { ...setup.plan.phases[0]!, capabilities: ["web.fetch"] } as AssessmentPhase;
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase, receipts: [], acquisitions: [] });
-    expect(labels(offers)).toEqual(["web.fetch / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed"]);
+    expect(labels(offers)).toEqual(["web.fetch / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed", ...PROBES]);
+  }));
+
+  test("keeps excluded probes out and marks probes an observed robots.txt disallows", () => withSetup({ excludePaths: ["/.git/"] }, setup => {
+    const robots = fieldAcquisition({ path: "/robots.txt", text: "User-agent: *\nDisallow: /.env\n" });
+    const receipts = [receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots")];
+    const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [robots] });
+    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /sitemap.xml allowed", "web.fetch /.env disallowed", "web.fetch /.htaccess allowed", "web.fetch /.DS_Store allowed"]);
   }));
 
   test("offers discovered in-scope links, skips excluded or foreign links and marks robots-disallowed paths", () => withSetup({ excludePaths: ["/private"] }, setup => {
@@ -56,15 +69,15 @@ describe("field web offers", () => {
       { target: FIELD_ORIGIN + "/private/x", inScope: false, excluded: true },
       { target: "https://other.example/x", inScope: false, excluded: false },
       { target: FIELD_ORIGIN + "/contact?x=1", inScope: true, excluded: false },
-    ] });
+    ]});
     const robots = fieldAcquisition({ path: "/robots.txt", text: "User-agent: *\nDisallow: /private\nDisallow: /contact\n" });
     const receipts = [
       receipt(setup, { actionId: "root", capabilityId: "web.inspect" }, "succeeded", "ev-root"),
       receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots"),
     ];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [root, robots] });
-    expect(labels(offers)).toEqual(["web.fetch /sitemap.xml allowed", "web.fetch /about allowed", "web.fetch /contact?x=1 disallowed"]);
-    expect(offers[1]!.reason).toBe("In-scope link found on /.");
+    expect(labels(offers)).toEqual(["web.fetch /sitemap.xml allowed", ...PROBES, "web.fetch /about allowed", "web.fetch /contact?x=1 disallowed"]);
+    expect(offers[5]!.reason).toBe("In-scope link found on /.");
   }));
 
   test("stops offering a target after two attempts and never re-offers an acquired one", () => withSetup(undefined, setup => {
@@ -79,7 +92,7 @@ describe("field web offers", () => {
       receipt(setup, { actionId: "docs", path: "/docs" }, "succeeded", "ev-docs"),
     ];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [root] });
-    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", "/team"]);
+    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, "/team"]);
   }));
 
   test("caps the offer list so a link-heavy page cannot widen the menu without bound", () => withSetup(undefined, setup => {
@@ -90,7 +103,18 @@ describe("field web offers", () => {
     ];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [root] });
     expect(offers).toHaveLength(FIELD_WEB_MAX_OFFERS);
-    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...Array.from({ length: 11 }, (_, index) => `/page-${index}`)]);
+    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, ...Array.from({ length: 7 }, (_, index) => `/page-${index}`)]);
+  }));
+
+  test("four origins fill the offers with roots, robots and sitemaps before any probe appears", () => withSetup({ origins: ["https://a.example", "https://b.example", "https://c.example", "https://d.example"] }, setup => {
+    const input = { scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, acquisitions: [] };
+    const fresh = fieldWebOffers({ ...input, receipts: [] });
+    expect(fresh).toHaveLength(FIELD_WEB_MAX_OFFERS);
+    expect(fresh.some(offer => (FIELD_WEB_PROBE_PATHS as readonly string[]).includes(offer.parameters.path))).toBe(false);
+    const roots = setup.entries.map((_, index) => receipt(setup, { actionId: `root-${index}`, fixtureIndex: index }, "succeeded", `ev-root-${index}`));
+    const after = fieldWebOffers({ ...input, receipts: roots });
+    expect(after).toHaveLength(FIELD_WEB_MAX_OFFERS);
+    expect(after.slice(8).map(offer => offer.parameters.path)).toEqual(["/.env", "/.env", "/.env", "/.env"]);
   }));
 });
 
@@ -125,24 +149,24 @@ test("field routing uses API and CVE methods for its objective, withholding loca
   expect(version).toContain("method-cve-research");
 });
 
+function prepared(python?: ReturnType<typeof sha256Digest>) {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const setup = setupFieldEngagement(store, python ? { python } : undefined);
+  store.engagements.approvePlan("m", "e", setup.plan.digest, "operator", FIELD_NOW, FIELD_UNTIL);
+  store.engagements.acquireLease("m", "e", "r", setup.plan.digest, TOKEN, FIELD_NOW, 180000);
+  return { store, setup };
+}
+
+function committed(store: MonolithStore, setup: Setup, options: Parameters<typeof fieldAction>[1], acquisition: FieldWebAcquisition) {
+  const action = fieldAction(setup, options);
+  store.engagements.approveAction("m", "e", action, "operator", FIELD_NOW, FIELD_UNTIL);
+  const gate = authorizeAssessmentAction({ supervisor: setup.supervisor, engagement: setup.engagement, plan: setup.plan, action, actor: { role: "hal", id: "hal-a" }, now: FIELD_NOW });
+  store.engagements.reserveAction("m", "e", action, gate, FIELD_RESERVATION_BYTES, FIELD_NOW, TOKEN);
+  return store.engagements.commitFieldWebEvidence("m", "e", action.actionId, fieldEvidence(setup, action, acquisition), FIELD_NOW,
+    record => store.ingestEvidence("m", "r", record).record, TOKEN);
+}
+
 describe("field step compilation", () => {
-  function prepared() {
-    const store = new MonolithStore({ dbPath: ":memory:" });
-    const setup = setupFieldEngagement(store);
-    store.engagements.approvePlan("m", "e", setup.plan.digest, "operator", FIELD_NOW, FIELD_UNTIL);
-    store.engagements.acquireLease("m", "e", "r", setup.plan.digest, TOKEN, FIELD_NOW, 180000);
-    return { store, setup };
-  }
-
-  function committed(store: MonolithStore, setup: Setup, options: Parameters<typeof fieldAction>[1], acquisition: FieldWebAcquisition) {
-    const action = fieldAction(setup, options);
-    store.engagements.approveAction("m", "e", action, "operator", FIELD_NOW, FIELD_UNTIL);
-    const gate = authorizeAssessmentAction({ supervisor: setup.supervisor, engagement: setup.engagement, plan: setup.plan, action, actor: { role: "hal", id: "hal-a" }, now: FIELD_NOW });
-    store.engagements.reserveAction("m", "e", action, gate, FIELD_RESERVATION_BYTES, FIELD_NOW, TOKEN);
-    return store.engagements.commitFieldWebEvidence("m", "e", action.actionId, fieldEvidence(setup, action, acquisition), FIELD_NOW,
-      record => store.ingestEvidence("m", "r", record).record, TOKEN);
-  }
-
   test("compiles a field step with its state, boundary notice and the acquired evidence as untrusted data", () => {
     const { store, setup } = prepared();
     try {
@@ -153,15 +177,16 @@ describe("field step compilation", () => {
       const state = JSON.parse(request.assessmentStep!.state) as Record<string, unknown>;
       expect(state.mode).toBe("field-web");
       expect(state.verified).toBe(true);
-      expect((state.offers as FieldWebOffer[]).map(offer => offer.parameters.path)).toEqual(["/robots.txt", "/sitemap.xml"]);
+      expect((state.offers as FieldWebOffer[]).map(offer => offer.parameters.path)).toEqual(["/robots.txt", "/sitemap.xml", ...FIELD_WEB_PROBE_PATHS]);
       expect((state.scopeEntries as { fixtureId: string }[]).map(entry => entry.fixtureId)).toEqual(["scope-0"]);
       const fetched = state.fetched as { path: string; method: string; capabilityId: string; outcome: string; status: number; title: string; sensitive: boolean; failedChecks: string[]; evidenceId: string }[];
       expect(fetched).toEqual([{ path: "/", method: "GET", capabilityId: "web.fetch", outcome: "observed", status: 200, title: "Target", sensitive: false, failedChecks: ["hsts"], evidenceId: "ev-root" }]);
       expect(request.untrustedEvidence).toHaveLength(1);
       expect(request.untrustedEvidence[0]!.synthetic).toBe(false);
       expect(request.untrustedEvidence[0]!.basis).toBe("observed");
-      expect(request.allowedCapabilities).toEqual(["web.fetch", "web.inspect"]);
-      expect(request.assessmentStep!.menu).toBeUndefined();
+      expect(request.allowedCapabilities).toEqual(["web.fetch"]);
+      expect(request.assessmentStep!.menu?.completionVerified).toBe(true);
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5"]);
       expect(request.trustedFraming.dataBoundaryNotice.startsWith("FIELD-WEB:")).toBe(true);
       expect(request.trustedFraming.requiredEvidenceRoles).toEqual(["response"]);
     } finally { store.close(); }
@@ -248,6 +273,85 @@ describe("field step compilation", () => {
 
       catalogue.disable("knowledge-pack.odyssey-web-assessment");
       expect(ofPack("knowledge-pack.odyssey-web-assessment")(compile())).toEqual([]);
+    } finally { store.close(); }
+  });
+});
+
+describe("field step menu", () => {
+  const WORKER = sha256Digest("field-worker");
+  const evidence = { evidenceId: "ev-root", contentHash: sha256Digest("acquisition"), path: "/", method: "GET", status: 200 };
+  const pin = { evidenceId: evidence.evidenceId, runId: "r", contentHash: evidence.contentHash };
+  type Saved = FieldPythonState["scripts"][number];
+  const saved = (overrides: Partial<Saved> = {}): Saved => ({ scriptId: "response-analysis", revision: 1, digest: sha256Digest("script"), source: "print(1)", inputs: [pin], runs: 0, ...overrides });
+  const python = (scripts: readonly Saved[]): FieldPythonState => ({ workerEnvironmentDigest: WORKER, evidence: [evidence], scripts, feedback: null, attemptedSources: [] });
+  const freshOffers = () => withSetup(undefined, setup => fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] }));
+  const ids = (menu: { choices: readonly HalAssessmentChoice[] }) => menu.choices.map(choice => choice.id);
+
+  test("compiles a first field step with every open offer as a menu choice and completion unverified", () => {
+    const { store, setup } = prepared();
+    try {
+      const { request } = compileFieldStep({ store, run: setup.run, engagement: setup.engagement, plan: setup.plan, step: { sequence: 1, phaseId: "surface" } as AssessmentStepRecord, now: FIELD_NOW });
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);
+      expect(request.assessmentStep!.menu?.completionVerified).toBe(false);
+      expect(request.allowedCapabilities).toEqual(["web.fetch", "web.inspect"]);
+      expect(request.assessmentStep!.menu?.choices[0]).toEqual({ id: "offer-0", capabilityId: "web.inspect",
+        parameters: { fixtureId: "scope-0", contentHash: setup.entries[0]!.contentHash, path: "/", method: "GET" } });
+    } finally { store.close(); }
+  });
+
+  test("puts script choices first: create pins every committed acquisition, then the web offers follow", () => {
+    const menu = fieldMenu({ runId: "r", offers: freshOffers(), python: python([]), verified: false });
+    expect(ids(menu)).toEqual(["create", "offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);
+    expect(menu.choices[0]).toEqual({ id: "create", capabilityId: "script.create", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null, inputs: [pin] } });
+    expect(menu.completionVerified).toBe(false);
+  });
+
+  test("offers a run for a saved script that never ran and a repair for an attempted one, verified or not", () => {
+    const unattempted = fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved()]), verified: false });
+    expect(unattempted.choices[0]).toEqual({ id: "run-1", capabilityId: "python.run", parameters: { scriptId: "response-analysis", scriptDigest: sha256Digest("script"), environmentDigest: WORKER } });
+    expect(unattempted.choices.map(choice => choice.id)).not.toContain("create");
+
+    const attempted = (verified: boolean) => fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ runs: 2 })]), verified });
+    expect(attempted(false).choices[0]).toEqual({ id: "repair-1", capabilityId: "script.revise",
+      parameters: { scriptId: "response-analysis", revision: 2, previousDigest: sha256Digest("script"), inputs: [pin] } });
+    expect(attempted(false).choices.map(choice => choice.capabilityId)).not.toContain("python.run");
+    expect(attempted(true).choices[0]?.id).toBe("repair-1");
+    expect(attempted(true).completionVerified).toBe(true);
+    expect(attempted(false).completionVerified).toBe(false);
+
+    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 3, runs: 1 })]), verified: false }).choices.map(choice => choice.id)).not.toContain("repair-1");
+    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: null, verified: false }).choices.every(choice => choice.id.startsWith("offer-"))).toBe(true);
+  });
+
+  test("never offers more choices than the menu cap and offers no script without a committed acquisition", () => {
+    const many = withSetup({ origins: ["https://a.example", "https://b.example", "https://c.example", "https://d.example"] }, setup =>
+      [...fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] }), ...freshOffers().slice(0, 8)]);
+    expect(many.length).toBeGreaterThan(FIELD_WEB_MENU_MAX_CHOICES);
+    expect(fieldMenu({ runId: "r", offers: many, python: python([saved(), saved({ scriptId: "second", digest: sha256Digest("second") })]), verified: false }).choices).toHaveLength(FIELD_WEB_MENU_MAX_CHOICES);
+    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: { ...python([]), evidence: [] }, verified: false }).choices.map(choice => choice.id)).not.toContain("create");
+  });
+
+  test("a saved script source is an attempted source for the next authoring step", () => {
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    const setup = setupFieldEngagement(store, { python: WORKER });
+    store.engagements.approvePlan("m", "e", setup.plan.digest, "operator", FIELD_NOW, FIELD_UNTIL);
+    store.engagements.acquireLease("m", "e", "r", setup.plan.digest, TOKEN, FIELD_NOW, 180000);
+    try {
+      committed(store, setup, { actionId: "root" }, fieldAcquisition());
+      const record = store.listEvidence("m", "r").find(item => item.artifactKind === "response")!;
+      const revision = parseScriptRevision({ missionId: "m", engagementId: "e", runId: "r", engagementDigest: setup.engagement.digest, planDigest: setup.plan.digest,
+        phaseId: "surface", scriptId: "response-analysis", revision: 1, previousDigest: null, authorRole: "hal", authorId: "hal-a", purpose: "Count the committed acquisitions",
+        source: "print(1)", inputs: [{ evidenceId: record.evidenceId, runId: "r", contentHash: record.contentHash }], recordedAt: FIELD_NOW });
+      const audit: AuditRecord = { auditId: deriveStableId("aud", ["script", revision.digest]), missionId: "m", runId: "r", category: "capability",
+        action: "assessment:script.create", decision: "allow", reasonCode: "script-saved", reason: "Saved inside the approved phase.", decidedAt: FIELD_NOW,
+        metadata: { scriptDigest: revision.digest, engagementDigest: setup.engagement.digest, planDigest: setup.plan.digest } };
+      store.engagements.appendScriptRevision(revision, audit, TOKEN);
+      const { request } = compileFieldStep({ store, run: setup.run, engagement: setup.engagement, plan: setup.plan, step: { sequence: 2, phaseId: "surface" } as AssessmentStepRecord, now: FIELD_NOW });
+      const state = JSON.parse(request.assessmentStep!.state) as { python: FieldPythonState; attemptedSources: string[] };
+      expect(state.python.attemptedSources).toEqual([revision.sourceDigest]);
+      expect(state.attemptedSources).toEqual([revision.sourceDigest]);
+      expect(request.allowedCapabilities).toEqual(["python.run", "web.fetch"]);
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["run-1", "offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5"]);
     } finally { store.close(); }
   });
 });

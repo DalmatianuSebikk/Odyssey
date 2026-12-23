@@ -1,10 +1,10 @@
 import { extractAdvisoryIds, publicAdvisoryReferences } from "../knowledge/public-advisories.ts";
 import { compileContext } from "../ae35/compiler.ts";
 import { ASSESSMENT_METHOD_UNITS, methodTopicsForQuestion } from "../ae35/method-selection.ts";
-import { buildAssessmentStepMessages } from "../hal/provider/prompt.ts";
+import { buildAssessmentMenuMessages } from "../hal/provider/assessment-menu.ts";
 import { estimateStructuredUnits } from "../ae35/index.ts";
-import type { HalDomainReasoningRequest } from "../hal/types.ts";
-import { FIELD_WEB_CAPABILITIES, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PYTHON_CAPABILITIES, fieldWebAttemptKey, isFieldWebParameters, isFieldWebEvidenceItem, parseFieldWebAcquisition,
+import type { HalAssessmentChoice, HalDomainReasoningRequest } from "../hal/types.ts";
+import { FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PROBE_PATHS, fieldWebAttemptKey, isFieldWebParameters, isFieldWebEvidenceItem, parseFieldWebAcquisition,
   parseFieldWebParameters, resolveFieldWebTarget, type FieldWebAcquisition, type FieldWebCapability, type FieldWebParameters, type FieldWebScope } from "../contracts/field-web.ts";
 import { engagementMissionFamily, type AssessmentPhase, type AssessmentPlanRevision, type EngagementRevision } from "../contracts/engagement.ts";
 import type { ScriptInputPin } from "../contracts/assessment-workspace.ts";
@@ -18,6 +18,8 @@ import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/
 
 /** The model sees at most this many open actions and this much evidence per step. */
 export const FIELD_WEB_MAX_OFFERS = 12;
+/** The most choices a field step menu carries; it equals the HAL menu bound. */
+export const FIELD_WEB_MENU_MAX_CHOICES = 16;
 export const FIELD_WEB_STEP_EVIDENCE_ITEMS = 2;
 export const FIELD_WEB_STATE_FETCHED_ITEMS = 40;
 /** Isolated Python surface: newest acquisitions a script may pin, saved scripts kept in state, and receipt text kept. */
@@ -69,8 +71,9 @@ export function fieldRobotsDisallowed(scope: FieldWebScope, acquisitions: readon
   return prefixes.some(prefix => path.startsWith(prefix) || decoded.startsWith(prefix));
 }
 
-/** Open read-only actions for the next step: roots first, then robots.txt and
- * sitemap.xml per origin, then discovered in-scope links in discovery order. */
+/** Open read-only actions for the next step: roots first, then robots.txt,
+ * sitemap.xml and the standard probes per origin, then discovered in-scope links
+ * in discovery order. */
 export function fieldWebOffers(input: {
   readonly scope: FieldWebScope;
   readonly entries: readonly FieldWebScopeEntry[];
@@ -114,6 +117,9 @@ export function fieldWebOffers(input: {
   for (const path of ["/robots.txt", "/sitemap.xml"]) {
     for (const entry of input.entries) add(entry, "web.fetch", path, path === "/robots.txt" ? "Robots policy of the origin." : "Sitemap for further in-scope paths.");
   }
+  for (const path of FIELD_WEB_PROBE_PATHS) {
+    for (const entry of input.entries) add(entry, "web.fetch", path, "Standard sensitive location.");
+  }
   for (const acquisition of input.acquisitions) {
     for (const link of acquisition.links) {
       if (!link.inScope) continue;
@@ -140,6 +146,39 @@ export function fieldPhaseVerified(phase: AssessmentPhase, receipts: readonly As
     const entries = own.filter(receipt => receipt.action.parameters.fixtureId === fixtureId);
     return entries.some(receipt => receipt.status === "succeeded") || entries.length >= FIELD_WEB_MAX_ATTEMPTS;
   });
+}
+
+/** The action menu of a field step: script choices first, then the open read-only offers up to the cap.
+ * A choice is the only thing the model can pick, so nothing outside the pinned scope can be expressed. */
+export function fieldMenu(input: {
+  readonly runId: string;
+  readonly offers: readonly FieldWebOffer[];
+  readonly python: FieldPythonState | null;
+  readonly verified: boolean;
+}): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean } {
+  const { python, offers, verified } = input;
+  const choices: HalAssessmentChoice[] = [];
+  // Script choices stay available for the whole survey: each revision runs once and
+  // repairs stop at the third, so the branch is bounded without hiding the analysis.
+  if (python) {
+    if (python.evidence.length > 0 && python.scripts.length === 0) {
+      choices.push({ id: "create", capabilityId: "script.create", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null,
+        inputs: python.evidence.map(item => ({ evidenceId: item.evidenceId, runId: input.runId, contentHash: item.contentHash })) } });
+    }
+    python.scripts.forEach((script, index) => {
+      // Each saved revision runs once; a revision that ran is repaired, never rerun.
+      if (script.runs === 0) {
+        choices.push({ id: `run-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
+      } else if (script.revision < 3) {
+        choices.push({ id: `repair-${index + 1}`, capabilityId: "script.revise", parameters: { scriptId: script.scriptId, revision: script.revision + 1, previousDigest: script.digest, inputs: script.inputs } });
+      }
+    });
+  }
+  for (const offer of offers) {
+    if (choices.length >= FIELD_WEB_MENU_MAX_CHOICES) break;
+    choices.push({ id: offer.id, capabilityId: offer.capabilityId, parameters: { ...offer.parameters } });
+  }
+  return { choices, completionVerified: verified };
 }
 
 /** Route from scoped observations, not arbitrary instructions from target text. */
@@ -177,6 +216,8 @@ export interface FieldPythonState {
   readonly scripts: readonly { readonly scriptId: string; readonly revision: number; readonly digest: string; readonly source: string;
     readonly inputs: readonly ScriptInputPin[]; readonly runs: number }[];
   readonly feedback: { readonly scriptDigest: string; readonly status: string; readonly exitCode: number | null; readonly stdout: string; readonly stderr: string } | null;
+  /** Digests of every saved script source: the same program cannot be authored twice. */
+  readonly attemptedSources: readonly string[];
 }
 
 /** Isolated Python analysis exists in a field run only when the engagement, the phase and the run all pin
@@ -219,6 +260,7 @@ export function fieldPythonState(input: {
     scripts: latest.slice(-FIELD_WEB_PYTHON_SCRIPT_ITEMS).map(item => ({ scriptId: item.scriptId, revision: item.revision, digest: item.digest,
       source: item.source.slice(0, FIELD_WEB_PYTHON_OUTPUT_CHARS), inputs: item.inputs, runs: pythonRuns.filter(receipt => receipt.action.parameters.scriptDigest === item.digest).length })),
     feedback,
+    attemptedSources: latest.map(item => item.sourceDigest),
   };
 }
 
@@ -253,15 +295,18 @@ export function compileFieldStep(input: {
   const offers = fieldWebOffers({ scope, entries: engagement.fixtures, phase, receipts: phaseReceipts,
     acquisitions: acquired.map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent))) });
   const python = fieldPythonState({ store, engagement, run, plan, phase, receipts, acquired });
-  // The compact variant drops script sources and older pins when the full surface would exceed the step budget.
-  const pythonFor = (compact: boolean) => python && {
+  const verified = fieldPhaseVerified(phase, receipts);
+  // The compact variant drops older pins that no saved script reads and shortens
+  // receipt text when the full surface would exceed the step budget. The menu is
+  // built from the same surface the state carries, so every choice validates against it.
+  const pythonFor = (compact: boolean): FieldPythonState | null => python && {
     workerEnvironmentDigest: python.workerEnvironmentDigest,
-    evidence: compact ? python.evidence.slice(-4) : python.evidence,
-    scripts: python.scripts.map(script => compact
-      ? { scriptId: script.scriptId, revision: script.revision, digest: script.digest, inputs: script.inputs, runs: script.runs } : script),
+    evidence: compact ? python.evidence.filter((item, index) => index >= python.evidence.length - 4 || python.scripts.some(script => script.inputs.some(pin => pin.evidenceId === item.evidenceId))) : python.evidence,
+    scripts: python.scripts.map(script => compact ? { ...script, source: script.source.slice(0, 256) } : script),
     feedback: python.feedback && (compact ? { ...python.feedback, stdout: python.feedback.stdout.slice(0, 256), stderr: python.feedback.stderr.slice(-256) } : python.feedback),
+    attemptedSources: python.attemptedSources,
   };
-  const stateFor = (surface: ReturnType<typeof pythonFor>) => JSON.stringify({
+  const stateFor = (surface: FieldPythonState | null) => JSON.stringify({
     mode: "field-web",
     scope: { origins: scope.origins, excludePaths: scope.excludePaths, respectRobots: scope.respectRobots },
     scopeEntries: engagement.fixtures.map(fixture => ({ fixtureId: fixture.fixtureId, contentHash: fixture.contentHash })),
@@ -276,7 +321,8 @@ export function compileFieldStep(input: {
     previousSteps: previousSteps.slice(-5).map(item => ({ sequence: item.sequence, status: item.status, intent: item.intent, reason: item.reason?.slice(0, 300) ?? null })),
     raisedReviews: previousSteps.filter(item => item.intent === "seek-review").slice(-8).map(item => ({ sequence: item.sequence, status: item.status,
       rationale: item.rationale?.slice(0, 500) ?? "", concern: concerns.find(concern => concern.step === item.sequence && concern.kind === "review")?.state ?? "none" })),
-    verified: fieldPhaseVerified(phase, receipts),
+    verified,
+    attemptedSources: surface?.attemptedSources ?? [],
     ...(surface ? { python: surface } : {}),
   });
   const source = createCatalogueKnowledgeSource({ listExtensions: () => store.listExtensions() });
@@ -304,6 +350,8 @@ export function compileFieldStep(input: {
   };
   const requestFor = (compiled: Compiled, compact: boolean): HalDomainReasoningRequest => {
     const observations=compiled.request.untrustedEvidence.map(item=>parseFieldWebAcquisition(JSON.parse(item.rawContent)));
+    const surface = pythonFor(compact);
+    const menu = fieldMenu({ runId: run.runId, offers, python: surface, verified });
     const rules=[...compiled.request.trustedFraming];
     if(compiled.request.knowledgeReferences?.some(ref=>ref.extensionId==="knowledge-pack.odyssey-public-advisory-cache")){
       rules.push("Use the cached public advisory as reference data: mention its CVE ID and stated fix or affected-range fact when available. Record target applicability as unknown without matching inventory and patch evidence.");
@@ -317,7 +365,7 @@ export function compileFieldStep(input: {
     return {
     mode: "domain-reasoning", missionId, runId: run.runId,
     domainId: run.pinned.domainId, domainRevision: run.pinned.domainRevision, dcsVersion: run.pinned.dcsVersion, questionId: run.pinned.questionId,
-    assessmentStep: { step: step.sequence, phaseId: phase.phaseId, state: stateFor(pythonFor(compact)) },
+    assessmentStep: { step: step.sequence, phaseId: phase.phaseId, state: stateFor(surface), menu },
     trustedFraming: { objective: engagement.objective, domainId: run.pinned.domainId, domainRevision: run.pinned.domainRevision,
       dcsVersion: run.pinned.dcsVersion, questionId: run.pinned.questionId, questionDescription: phase.objective,
       nonGoals: compiled.request.domain.nonGoals, allowedLabels: null, requiredEvidenceRoles: ["response"],
@@ -327,14 +375,13 @@ export function compileFieldStep(input: {
     // AE-35 selected the approved method references for this step; they reach
     // the model only if the request carries them (reference DATA, never instructions).
     knowledgeReferences: compiled.request.knowledgeReferences ?? [],
-    // Python is offered only as the pinned isolated analysis surface; every other capability stays read-only web.
-    allowedCapabilities: phase.capabilities.filter(capability => FIELD_WEB_CAPABILITIES.some(offered => offered === capability) ||
-      (python !== null && FIELD_WEB_PYTHON_CAPABILITIES.some(offered => offered === capability))),
+    // The menu is the whole action surface: only capabilities with an offered choice are allowed.
+    allowedCapabilities: [...new Set(menu.choices.map(choice => choice.capabilityId))].sort(),
     };
   };
   const fits = ([compiled, compact]: readonly [Compiled | null, boolean]) => {
     if (!compiled || compiled.metrics.requiredContextBlocked) return false;
-    return estimateStructuredUnits(buildAssessmentStepMessages(requestFor(compiled, compact))) <= Math.min(run.pinned.limits.hardLimit, run.pinned.limits.modelContextCapacity);
+    return estimateStructuredUnits(buildAssessmentMenuMessages(requestFor(compiled, compact))) <= Math.min(run.pinned.limits.hardLimit, run.pinned.limits.modelContextCapacity);
   };
   const latest = compile(observed.slice(-FIELD_WEB_STEP_EVIDENCE_ITEMS));
   const single = compile(observed.slice(-1));
