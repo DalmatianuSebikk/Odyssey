@@ -12,7 +12,7 @@ First public source MVP, incorporating the previously verified private baseline 
 - CHANDRA authorization and audit, MONOLITH persistence, AE-35 budgeted evidence and method routing, HAL reasoning and selective SAL review.
 - Mission learning (LEARN-01–12), including prospective forecast scores, correction and usage metrics, calculation worksheets and operator-approved chronological holdout comparisons; local context management (CTX-01–09), reviewed MCP resources/report tools (MCP-01–15) and local diagnostics (MAINT-01–12).
 - Qualified owned laboratory assessments and bounded local Python, command and MCP analysis. Reviewed evidence, remediation, retest, team workflows, diagnostics and recovery.
-- Authorized field-web GET/HEAD acquisition with scope checks, private data flow, DNS peer pinning and restricted local model review, plus isolated Python analysis of committed observations when a reviewed qualified worker is pinned.
+- Authorized field-web GET/HEAD acquisition with scope checks, private data flow, DNS peer pinning and restricted local model review, plus isolated Python analysis of committed observations when a reviewed qualified worker is pinned. Field steps select from a listed action menu that always offers the standard sensitive locations on every origin.
 - P0 operational, P1 specialist and P2 extended analysis methods. Exact typed investigation and CVE operations through CLI, with deterministic results and no provider calls.
 - Matching package and runtime product versions, `odyssey --version`, release metadata and standalone compiled-version verification.
 

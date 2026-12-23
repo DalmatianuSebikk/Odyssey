@@ -2743,22 +2743,22 @@ Two surveys were created with `odyssey engagement create --confirm-live --field-
 | 1 | 8,370 / 8,266 / 104 | 979 | 13.5–18.0 s |
 | 2 | 16,524 / 16,400 / 124 | 2,693 | 9.9–22.3 s |
 
-The model never proposed `python.run` in either run, although every step offered it and both objectives requested it. The one revision it saved in run 2 defines a function and neither reads input nor prints; the model then raised a review request instead of running it. Whether this model uses isolated Python in a field mission is therefore not shown; the host path was qualified with a scripted model instead.
+The model never proposed `python.run` in either run, although every step offered it and both objectives requested it. The one revision it saved in run 2 defines a function and neither reads input nor prints; the model then raised a review request instead of running it. Whether this model uses isolated Python in a field mission was therefore not shown by these free-form runs; the host path was qualified with a scripted model instead. The [menu rounds](#field-survey-step-menu) below recorded the first real-model field Python job.
 
 ### Scripted model, real worker
 
-`scripts/verify-field-python.ts` runs the normal field desk against an owned loopback target with a scripted host model (no inference) and the discovered reviewed worker. The model proposes `web.inspect /`, `web.fetch /about`, `script.create` (counts missing `strict-transport-security`, `x-frame-options` and `referrer-policy` across the standard input), `python.run` and `done`.
+`scripts/verify-field-python.ts` runs the normal field desk against an owned loopback target with a scripted host model (no inference) and the discovered reviewed worker. The model selects `web.inspect /`, `web.fetch /robots.txt`, `script.create` (counts missing `strict-transport-security`, `x-frame-options` and `referrer-policy` across the standard input), `python.run` and `done` from the offered menu.
 
 | Measure | Value |
 |---|---:|
-| Worker discovery and qualification | 10,352 ms |
-| Engagement creation | 4 ms |
-| `advance`: five steps, two requests, one Python job | 349 ms |
-| Python job inside the container | 268 ms |
+| Worker discovery and qualification | 10,364 ms |
+| Engagement creation | 5 ms |
+| `advance`: five steps, two requests, one Python job | 343 ms |
+| Python job inside the container | 261 ms |
 | Provider tokens | 0 |
 | Worker containers before / after | none / none |
 
-The run completed with three succeeded actions. The job received the two committed acquisitions and exited 0 with verified cleanup, printing `{"missing": {"referrer-policy": 1, "strict-transport-security": 2, "x-frame-options": 2}, "observations": 2}`, which matches the two pages served. The result was stored as non-synthetic evidence linked to both acquisitions and listed as one local analysis with `verifiedAgainstFixture` null. All five steps offered `web.fetch`, `web.inspect`, `script.create`, `script.revise` and `python.run`. The target received exactly `GET /` and `GET /about`. A first attempt failed only because the script compared the raw output text with compact JSON; it now compares parsed values. [Receipt](results/eng15-field-python.json).
+The run completed with three succeeded actions. The job received the two committed acquisitions and exited 0 with verified cleanup, printing `{"missing": {"referrer-policy": 1, "strict-transport-security": 2, "x-frame-options": 2}, "observations": 2}`, which matches the two pages served. The result was stored as non-synthetic evidence linked to both acquisitions and listed as one local analysis with `verifiedAgainstFixture` null. Every step carried a menu: seven web offers at first, then `create` with six or five offers, `run-1` with five and `repair-1` with five. The target received exactly `GET /` and `GET /robots.txt`. An earlier attempt of the script failed only because it compared the raw output text with compact JSON; it now compares parsed values. [Receipt](results/eng15-field-python.json).
 
 ### Report verification from the terminal
 
@@ -2768,7 +2768,7 @@ The run completed with three succeeded actions. The job received the two committ
 
 The owned target logged seven requests in the real-model exercise: three manual checks with curl (`GET /`, `HEAD /api/status`, `GET /robots.txt`) and four by the product with the assessment user agent (`GET /` and `GET /about` in each run). Only read-only GET requests were sent. Neither real-model run requested `/robots.txt` although the scope respected robots rules, while the [P1](#p1-specialist-methods-peer-pinning-and-checked-investigations) and [P2](#p2-methods-direct-investigations-and-cve-applicability) field runs did: acquiring `robots.txt` is an offer the model may skip, and the rule applies only to an observed file. The scripted run and a browser check used separate temporary loopback servers. The browser check served a seeded database with `odyssey serve` and rendered the mission page: Python execution `qualified`, the coverage line, the Local Python analyses collection with one row, the script revision, the result evidence and the `script.create` and `python.run` steps.
 
-No real-model-authored field Python has executed, and the only target was loopback. A larger local model or a different objective has not been tried.
+At this point no real-model-authored field Python had executed; the [next section](#field-survey-step-menu) changed that. The only target was loopback. A larger local model has not been tried.
 
 Reproduce the scripted run with the reviewed worker installed:
 
@@ -2776,4 +2776,65 @@ Reproduce the scripted run with the reviewed worker installed:
 bun --no-env-file run scripts/verify-field-python.ts --owned-loopback /tmp/field-python.json
 ```
 
-Validation: `bun check` (592 files); `bun test` (2,108 passed, 26,138 assertions across 213 files).
+Validation at that point: `bun check` (592 files); `bun test` (2,108 passed, 26,138 assertions across 213 files).
+
+## Field survey step menu
+
+23 December 2026. Same host, worker image, owned loopback target and model as [the previous section](#isolated-python-in-field-missions), and the same two objectives, so the change between the free-form runs and the menu rounds is the step interface ([ADR 0082](adr/0082-field-step-menu.md)). A field step now offers at most 16 choices: the script choices, then the web offers (origin root, `robots.txt`, `sitemap.xml`, the four standard sensitive locations, in-scope links), and the reply is one listed ID. The menu also always offers `/.env`, `/.git/HEAD`, `/.htaccess` and `/.DS_Store` on every origin; none of the menu runs requested them. [Receipt](results/eng15-field-menu-model.json).
+
+### Real model: free-form replies compared with the menu
+
+| Run | Step interface and host rules | Final state | Steps | Failed steps | Product requests | Scripts saved | Python jobs |
+|---|---|---|---:|---:|---|---:|---:|
+| 1 | free form | completed | 3 | 0 | 2 | 0 | 0 |
+| 2 | free form | suspended, one review request open | 7 | 2 | 2 | 1 | 0 |
+| 1 | menu | completed | 4 | 0 | 2 | 1 | 0 |
+| 2 | menu | suspended, one review request open | 4 | 0 | 2 | 1 | 0 |
+| 3 | single-quote example, fence stripping, `done` rule | partial | 7 | 3 | 2 | 1 | 1 |
+| 4 | same | partial | 7 | 3 | 4 | 0 | 0 |
+| 5 | stray `source` ignored | completed | 5 | 0 | 2 | 1 | 1 |
+| 6 | same | completed | 5 | 0 | 4 | 0 | 0 |
+
+| Run | Provider input / uncached input / cache read | Provider output | Step latency range | `create` / `advance` wall time |
+|---|---:|---:|---:|---|
+| free form 1 | 8,370 / 8,266 / 104 | 979 | 13.5–18.0 s | — / 59 s |
+| free form 2 | 16,524 / 16,400 / 124 | 2,693 | 9.9–22.3 s | — |
+| menu 1 | 10,732 / 9,918 / 814 | 213 | 7.9–10.8 s | 10 s / 46 s |
+| menu 2 | 10,581 / 9,433 / 1,148 | 375 | 3.4–13.4 s | 10 s / 45 s |
+| menu 3 | 16,926 / 15,590 / 1,336 | 722 | 3.7–14.4 s | 11 s / 72 s |
+| menu 4 | 18,648 / 16,885 / 1,763 | 372 | 3.6–10.5 s | 11 s / 68 s |
+| menu 5 | 12,844 / 11,516 / 1,328 | 475 | 3.7–14.0 s | 10 s / 55 s |
+| menu 6 | 14,567 / 12,812 / 1,755 | 159 | 3.6–10.4 s | 10 s / 51 s |
+
+Each `create` and `advance` process qualifies the worker image again, which accounts for about 10 s of each wall time.
+
+### Three rounds, two host changes
+
+**Menu, first round.** With the menu alone the model saved a program in both runs, where the free-form runs saved one in two, and no step was refused for repeating an acquired target. It did not run either program. In run 1 the saved source stops at its first inner double quote: JSON-constrained decoding ended the string there. In run 2 the source is complete but wrapped in a Markdown fence and checks each header against a list of objects, so it would not have counted anything. Run 1 ended with `done` while the saved program had never run.
+
+**First host change.** The authoring example now uses single quotes only and the contract says why; `unfencedSource` strips a Markdown fence from an authored program; and `done` is not offered while a saved program is waiting for its first run.
+
+**Second round.** Run 3 saved a complete, correct program, selected `run-1` and the job exited 0, the first real-model-authored field Python executed inside the qualified worker. It printed the missing headers for `/` and `/about`, which matches the pages served. Both runs then failed three steps in a row with `Source is required only for script authoring choices.` and ended partial: the model paired a non-authoring choice with a program in the `source` field. The raw replies are not stored, so which choice it selected is unknown.
+
+**Second host change.** In a field survey a stray `source` beside a non-authoring choice is now ignored: the step proceeds with exactly the offered choice and the stray text is neither stored nor executed. The laboratory menu keeps refusing such a reply.
+
+**Third round.** Both runs completed in five steps without a failed step. Run 5 saved a correct program, ran it (334 ms, exit 0) and listed the missing headers for both pages. Run 6 surveyed four pages and selected `done` without saving a program, although its objective said to finish only after the script had run. A host cannot force that choice without authoring the step itself; the `done` rule only stops a survey over a saved program that never ran.
+
+### What this does not show
+
+Only the installed 7B model and one loopback target were tried. Across the three menu rounds two runs in six saved and ran a correct program, two saved one and did not run it, and two did not save one at all. A larger local model has not been tried.
+
+### Scripted model, real worker
+
+After the first host change `scripts/verify-field-python.ts` was run again and passed; its measurements are in [the previous section](#isolated-python-in-field-missions). The second host change does not alter that path, because a scripted reply never carries a stray `source`.
+
+Reproduce the real-model runs with the reviewed worker installed and an owned loopback target:
+
+```sh
+odyssey engagement create --db <fresh sqlite> --mission <id> --operator <operator recorded at creation> --confirm-live --field-web http://127.0.0.1:<port> --objective "<text>" --authorization "<written authorization>" --local-model qwen2.5:7b-instruct-q4_K_M --allow-private-addresses --max-actions 12
+odyssey engagement advance --db <fresh sqlite> --mission <id> --engagement field
+```
+
+All sixteen target requests of the menu rounds were read-only GET with the assessment user agent.
+
+Validation: `bun check` (593 files); `bun test` (2,123 passed, 26,214 assertions across 213 files).
