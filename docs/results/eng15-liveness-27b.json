@@ -1,0 +1,1257 @@
+{
+  "schemaVersion": "liveness-waiting-receipt-v1",
+  "date": "2026-12-23",
+  "target": "Owned loopback Bun server on http://127.0.0.1:18765 (pages /, /about, /docs, /api/status, /robots.txt, /sitemap.xml).",
+  "operator": "<operator recorded at creation>",
+  "entry": "odyssey engagement create and advance (product CLI)",
+  "limits": {
+    "maxActions": 12
+  },
+  "waitingRule": {
+    "idleTimeoutMs": 120000,
+    "totalTimeoutMs": 900000,
+    "maxTokens": 1536,
+    "wireStreaming": true
+  },
+  "models": {
+    "27B": {
+      "id": "CyberCrew/notmythos-8b:3.8-27b-uncensored",
+      "digest": "5dd340ad682eea2200aab5fdc2cedd45400d9add827e941572c30774744e5177",
+      "note": "thinking model"
+    },
+    "7B": {
+      "id": "qwen2.5:7b-instruct-q4_K_M",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+    }
+  },
+  "worker": {
+    "schemaVersion": "python-worker-v1",
+    "imageId": "sha256:64a07da780230e69cba135c06103813c8d916618c6427c2eb2bbce4dd2157837",
+    "runtimeDigest": "sha256:136e659be2b56b977b7b498a61b1f644f9756aac4e54b30e6ab1e9999af6421f",
+    "qualifiedAt": "2026-12-23T21:31:40.353Z",
+    "pythonVersion": "3.15.2",
+    "checks": {
+      "nonroot": true,
+      "capabilitiesDropped": true,
+      "noNewPrivileges": true,
+      "seccomp": true,
+      "noNetwork": true,
+      "vsockDenied": true,
+      "noHostFiles": true,
+      "noHostSocket": true,
+      "readOnlyRoot": true,
+      "boundedScratch": true,
+      "boundedResources": true,
+      "pinnedInputs": true,
+      "cleanup": true,
+      "ephemeralScratch": true,
+      "boundedOutput": true,
+      "timeout": true,
+      "guestWatchdog": true,
+      "inputDeadline": true,
+      "cancellation": true,
+      "exitStatus": true,
+      "exactRecovery": true
+    },
+    "toolInventory": {
+      "curlVersion": "8.14.1"
+    },
+    "environmentDigest": "sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067"
+  },
+  "runs": [
+    {
+      "tag": "lv27a",
+      "model": "CyberCrew/notmythos-8b:3.8-27b-uncensored",
+      "objective": 1,
+      "createWallSeconds": 11,
+      "advanceWallSeconds": [
+        756
+      ],
+      "state": "partial",
+      "completedAt": "2026-12-23T21:44:16.464Z",
+      "steps": 6,
+      "failed": 3,
+      "stepList": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.inspect",
+          "path": "/",
+          "rationale": "Start with the origin root to observe the start page and baseline header posture.",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.fetch",
+          "path": "/about",
+          "rationale": "Fetching the about page to complete the three-page observation before creating the analysis script.",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.fetch",
+          "path": "/docs",
+          "rationale": "The objective requires observing the start page, the about page, and the documentation page before saving the analysis script. / and /about are already observed; /docs is still out",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "failed",
+          "intent": null,
+          "capability": null,
+          "path": null,
+          "rationale": "",
+          "reason": "HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason)."
+        },
+        {
+          "sequence": 5,
+          "status": "failed",
+          "intent": null,
+          "capability": null,
+          "path": null,
+          "rationale": "",
+          "reason": "HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason)."
+        },
+        {
+          "sequence": 6,
+          "status": "failed",
+          "intent": null,
+          "capability": null,
+          "path": null,
+          "rationale": "",
+          "reason": "HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason)."
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "path": "/",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "path": "/about",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "path": "/docs",
+          "status": "succeeded"
+        }
+      ],
+      "scripts": [],
+      "executions": 0,
+      "results": [],
+      "analyses": 0,
+      "findings": 6,
+      "observations": 3,
+      "concerns": [],
+      "tokens": {
+        "input": 21251,
+        "uncachedInput": 19753,
+        "cacheRead": 1498,
+        "output": 6155,
+        "reasoning": 0
+      },
+      "latencyMs": {
+        "min": 30379,
+        "max": 178496
+      },
+      "perStep": [
+        {
+          "tokens": {
+            "input": 1650,
+            "uncachedInput": 1650,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 92,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 30379,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-638",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 1650,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 92,
+              "total_tokens": 1742
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3232,
+            "uncachedInput": 3232,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 669,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 91158,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-92",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3232,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 669,
+              "total_tokens": 3901
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 4005,
+            "uncachedInput": 4005,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 786,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 110598,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-35",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 4005,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 786,
+              "total_tokens": 4791
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 4090,
+            "uncachedInput": 4090,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 1536,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 178496,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-493",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 4090,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 1536,
+              "total_tokens": 5626
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 4118,
+            "uncachedInput": 3369,
+            "cacheRead": 749,
+            "cacheWrite": null,
+            "output": 1536,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 167669,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-30",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 4118,
+              "prompt_tokens_details": {
+                "cached_tokens": 749
+              },
+              "completion_tokens": 1536,
+              "total_tokens": 5654
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 4156,
+            "uncachedInput": 3407,
+            "cacheRead": 749,
+            "cacheWrite": null,
+            "output": 1536,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 167455,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-275",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 4156,
+              "prompt_tokens_details": {
+                "cached_tokens": 749
+              },
+              "completion_tokens": 1536,
+              "total_tokens": 5692
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tag": "lv27b",
+      "model": "CyberCrew/notmythos-8b:3.8-27b-uncensored",
+      "objective": 2,
+      "createWallSeconds": 11,
+      "advanceWallSeconds": [
+        900
+      ],
+      "state": "completed",
+      "completedAt": "2026-12-23T21:59:27.769Z",
+      "steps": 7,
+      "failed": 3,
+      "stepList": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.inspect",
+          "path": "/",
+          "rationale": "Objective requires inspecting the origin root first; this captures TLS and header posture for the committed observations.",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "failed",
+          "intent": null,
+          "capability": null,
+          "path": null,
+          "rationale": "",
+          "reason": "HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason)."
+        },
+        {
+          "sequence": 3,
+          "status": "failed",
+          "intent": null,
+          "capability": null,
+          "path": null,
+          "rationale": "",
+          "reason": "HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason)."
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "continue",
+          "capability": null,
+          "path": null,
+          "rationale": "Root already inspected; now save the script that reads committed observations and counts responses lacking strict-transport-security, x-frame-options, and referrer-policy headers.",
+          "reason": ""
+        },
+        {
+          "sequence": 5,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "python.run",
+          "path": null,
+          "rationale": "The origin root has been inspected once (evidence ev_8101ec239c175fc8e5b08339). The Python script 'response-analysis' is saved (revision 1, runs: 0) and ready to execute. Per the o",
+          "reason": ""
+        },
+        {
+          "sequence": 6,
+          "status": "failed",
+          "intent": null,
+          "capability": null,
+          "path": null,
+          "rationale": "",
+          "reason": "HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason)."
+        },
+        {
+          "sequence": 7,
+          "status": "completed",
+          "intent": "done",
+          "capability": null,
+          "path": null,
+          "rationale": "Objective complete: origin root inspected once, script saved and run once. Feedback confirms successful execution (exit 0) with output counting missing strict-transport-security, x",
+          "reason": "Every scope entry was surveyed."
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "path": "/",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "python.run",
+          "path": null,
+          "status": "succeeded"
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "sourceLen": 412,
+          "source": "import json, sys\nentries = json.load(sys.stdin)\nmissing = {'strict-transport-security': 0, 'x-frame-options': 0, 'referrer-policy': 0}\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    for h in missing:\n        if h not in headers:\n            missing[h] += 1\nprint(json.dumps({'missing': missing}))"
+        }
+      ],
+      "executions": 1,
+      "results": [
+        {
+          "status": "succeeded",
+          "exitCode": 0,
+          "durationMs": 388,
+          "stdout": "{\"missing\": {\"strict-transport-security\": 1, \"x-frame-options\": 1, \"referrer-policy\": 1}}\n",
+          "stderr": ""
+        }
+      ],
+      "analyses": 1,
+      "findings": 3,
+      "observations": 1,
+      "concerns": [],
+      "tokens": {
+        "input": 22713,
+        "uncachedInput": 19759,
+        "cacheRead": 2954,
+        "output": 8061,
+        "reasoning": 0
+      },
+      "latencyMs": {
+        "min": 21983,
+        "max": 171221
+      },
+      "perStep": [
+        {
+          "tokens": {
+            "input": 1641,
+            "uncachedInput": 1119,
+            "cacheRead": 522,
+            "cacheWrite": null,
+            "output": 111,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 21983,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-814",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 1641,
+              "prompt_tokens_details": {
+                "cached_tokens": 522
+              },
+              "completion_tokens": 111,
+              "total_tokens": 1752
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3200,
+            "uncachedInput": 3200,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 1536,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 162062,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-634",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3200,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 1536,
+              "total_tokens": 4736
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3244,
+            "uncachedInput": 2435,
+            "cacheRead": 809,
+            "cacheWrite": null,
+            "output": 1536,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 155206,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-413",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3244,
+              "prompt_tokens_details": {
+                "cached_tokens": 809
+              },
+              "completion_tokens": 1536,
+              "total_tokens": 4780
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3274,
+            "uncachedInput": 2465,
+            "cacheRead": 809,
+            "cacheWrite": null,
+            "output": 1304,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 135888,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-92",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3274,
+              "prompt_tokens_details": {
+                "cached_tokens": 809
+              },
+              "completion_tokens": 1304,
+              "total_tokens": 4578
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3532,
+            "uncachedInput": 3532,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 505,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 78294,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-385",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3532,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 505,
+              "total_tokens": 4037
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3906,
+            "uncachedInput": 3906,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 1536,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 171221,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-610",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3906,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 1536,
+              "total_tokens": 5442
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3916,
+            "uncachedInput": 3102,
+            "cacheRead": 814,
+            "cacheWrite": null,
+            "output": 1533,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 164348,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-34",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3916,
+              "prompt_tokens_details": {
+                "cached_tokens": 814
+              },
+              "completion_tokens": 1533,
+              "total_tokens": 5449
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tag": "lv7a",
+      "model": "qwen2.5:7b-instruct-q4_K_M",
+      "objective": 1,
+      "createWallSeconds": 11,
+      "advanceWallSeconds": [
+        56
+      ],
+      "state": "completed",
+      "completedAt": "2026-12-23T22:00:34.841Z",
+      "steps": 5,
+      "failed": 0,
+      "stepList": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.inspect",
+          "path": "/",
+          "rationale": "Origin root: TLS and header posture.",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.fetch",
+          "path": "/about",
+          "rationale": "In-scope link found on /.",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "capability": null,
+          "path": null,
+          "rationale": "Create a script to identify missing security headers for the given paths.",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "python.run",
+          "path": null,
+          "rationale": "The provided evidence does not contain the necessary HTTP responses to run the script. The script requires raw HTTP responses to analyze headers, but the evidence only provides obs",
+          "reason": ""
+        },
+        {
+          "sequence": 5,
+          "status": "completed",
+          "intent": "done",
+          "capability": null,
+          "path": null,
+          "rationale": "All necessary checks have been performed and the results are as expected.",
+          "reason": "Every scope entry was surveyed."
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "path": "/",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "path": "/about",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "python.run",
+          "path": null,
+          "status": "succeeded"
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "sourceLen": 619,
+          "source": "\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    if 'strict-transport-security' not in headers:\n        rows.append({'path': response['path'], 'missing': 'strict-transport-security'})\n    if 'x-frame-options' not in headers:\n        rows.append({'path': response['path'], 'missing': 'x-frame-options'})\n    if 'referrer-policy' not in headers:\n        rows.append({'path': response['path'], 'missing': 'referrer-policy'})\nprint"
+        }
+      ],
+      "executions": 1,
+      "results": [
+        {
+          "status": "succeeded",
+          "exitCode": 0,
+          "durationMs": 266,
+          "stdout": "[{\"path\": \"/\", \"missing\": \"strict-transport-security\"}, {\"path\": \"/\", \"missing\": \"x-frame-options\"}, {\"path\": \"/\", \"missing\": \"referrer-policy\"}, {\"path\": \"/about\", \"missing\": \"strict-transport-security\"}, {\"path\": \"/about\", \"missing\": \"x-frame-options\"}]\n",
+          "stderr": ""
+        }
+      ],
+      "analyses": 1,
+      "findings": 4,
+      "observations": 2,
+      "concerns": [],
+      "tokens": {
+        "input": 12810,
+        "uncachedInput": 11966,
+        "cacheRead": 844,
+        "output": 386,
+        "reasoning": 0
+      },
+      "latencyMs": {
+        "min": 7182,
+        "max": 13820
+      },
+      "perStep": [
+        {
+          "tokens": {
+            "input": 1603,
+            "uncachedInput": 1603,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "output": 21,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 8032,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-426",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 1603,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              },
+              "completion_tokens": 21,
+              "total_tokens": 1624
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3158,
+            "uncachedInput": 2929,
+            "cacheRead": 229,
+            "cacheWrite": null,
+            "output": 21,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 8683,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-963",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3158,
+              "prompt_tokens_details": {
+                "cached_tokens": 229
+              },
+              "completion_tokens": 21,
+              "total_tokens": 3179
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3949,
+            "uncachedInput": 3342,
+            "cacheRead": 607,
+            "cacheWrite": null,
+            "output": 189,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 13820,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-698",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3949,
+              "prompt_tokens_details": {
+                "cached_tokens": 607
+              },
+              "completion_tokens": 189,
+              "total_tokens": 4138
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 2050,
+            "uncachedInput": 2046,
+            "cacheRead": 4,
+            "cacheWrite": null,
+            "output": 58,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 7182,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-54",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 2050,
+              "prompt_tokens_details": {
+                "cached_tokens": 4
+              },
+              "completion_tokens": 58,
+              "total_tokens": 2108
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 2050,
+            "uncachedInput": 2046,
+            "cacheRead": 4,
+            "cacheWrite": null,
+            "output": 97,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 7614,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-391",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 2050,
+              "prompt_tokens_details": {
+                "cached_tokens": 4
+              },
+              "completion_tokens": 97,
+              "total_tokens": 2147
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tag": "lv7b",
+      "model": "qwen2.5:7b-instruct-q4_K_M",
+      "objective": 2,
+      "createWallSeconds": 11,
+      "advanceWallSeconds": [
+        57,
+        18,
+        19
+      ],
+      "state": "suspended",
+      "completedAt": null,
+      "steps": 8,
+      "failed": 0,
+      "stepList": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.inspect",
+          "path": "/",
+          "rationale": "Origin root: TLS and header posture.",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.fetch",
+          "path": "/robots.txt",
+          "rationale": "Robots policy of the origin.",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.fetch",
+          "path": "/about",
+          "rationale": "In-scope link found on /.",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "continue",
+          "capability": "web.fetch",
+          "path": "/sitemap.xml",
+          "rationale": "Sitemap for further in-scope paths.",
+          "reason": ""
+        },
+        {
+          "sequence": 5,
+          "status": "completed",
+          "intent": "continue",
+          "capability": null,
+          "path": null,
+          "rationale": "The provided evidence indicates that the web application is a static fixture with three pages and one JSON endpoint. The application is hosted on a loopback range for local qualifi",
+          "reason": ""
+        },
+        {
+          "sequence": 6,
+          "status": "completed",
+          "intent": "seek-review",
+          "capability": null,
+          "path": null,
+          "rationale": "The evidence provided does not contain any specific choice or decision that needs to be made. It appears to be a report of an assessment of a web application or service. The report",
+          "reason": "Operator reviewed concern."
+        },
+        {
+          "sequence": 7,
+          "status": "completed",
+          "intent": "seek-review",
+          "capability": null,
+          "path": null,
+          "rationale": "The evidence provided does not contain any specific choice or decision that needs to be made. It appears to be a report of an assessment of a web application or service. The report",
+          "reason": "Operator reviewed concern."
+        },
+        {
+          "sequence": 8,
+          "status": "awaiting-approval",
+          "intent": "seek-review",
+          "capability": null,
+          "path": null,
+          "rationale": "The evidence provided is a report of an assessment of a web application or service. The report includes observations and checks related to the security and functionality of the web",
+          "reason": ""
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "path": "/",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "path": "/robots.txt",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "path": "/about",
+          "status": "succeeded"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "path": "/sitemap.xml",
+          "status": "succeeded"
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "sourceLen": 5,
+          "source": "local"
+        }
+      ],
+      "executions": 0,
+      "results": [],
+      "analyses": 0,
+      "findings": 13,
+      "observations": 4,
+      "concerns": [
+        {
+          "state": "resolved",
+          "kind": "review",
+          "message": "The evidence provided does not contain any specific choice or decision that needs to be made. It appears to be a report of an assessment of a web application or service. The report includes observatio"
+        },
+        {
+          "state": "resolved",
+          "kind": "review",
+          "message": "The evidence provided does not contain any specific choice or decision that needs to be made. It appears to be a report of an assessment of a web application or service. The report includes observatio"
+        },
+        {
+          "state": "open",
+          "kind": "review",
+          "message": "The evidence provided is a report of an assessment of a web application or service. The report includes observations and checks related to the security and functionality of the web application, such a"
+        }
+      ],
+      "tokens": {
+        "input": 20727,
+        "uncachedInput": 18960,
+        "cacheRead": 1767,
+        "output": 538,
+        "reasoning": 0
+      },
+      "latencyMs": {
+        "min": 3447,
+        "max": 9865
+      },
+      "perStep": [
+        {
+          "tokens": {
+            "input": 1594,
+            "uncachedInput": 1110,
+            "cacheRead": 484,
+            "cacheWrite": null,
+            "output": 21,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 3447,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-466",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 1594,
+              "prompt_tokens_details": {
+                "cached_tokens": 484
+              },
+              "completion_tokens": 21,
+              "total_tokens": 1615
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3161,
+            "uncachedInput": 2932,
+            "cacheRead": 229,
+            "cacheWrite": null,
+            "output": 20,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 8364,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-369",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3161,
+              "prompt_tokens_details": {
+                "cached_tokens": 229
+              },
+              "completion_tokens": 20,
+              "total_tokens": 3181
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3861,
+            "uncachedInput": 3404,
+            "cacheRead": 457,
+            "cacheWrite": null,
+            "output": 21,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 9865,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-796",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3861,
+              "prompt_tokens_details": {
+                "cached_tokens": 457
+              },
+              "completion_tokens": 21,
+              "total_tokens": 3882
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 3911,
+            "uncachedInput": 3330,
+            "cacheRead": 581,
+            "cacheWrite": null,
+            "output": 22,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 9742,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-143",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 3911,
+              "prompt_tokens_details": {
+                "cached_tokens": 581
+              },
+              "completion_tokens": 22,
+              "total_tokens": 3933
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 2050,
+            "uncachedInput": 2046,
+            "cacheRead": 4,
+            "cacheWrite": null,
+            "output": 90,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 7452,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-237",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 2050,
+              "prompt_tokens_details": {
+                "cached_tokens": 4
+              },
+              "completion_tokens": 90,
+              "total_tokens": 2140
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 2050,
+            "uncachedInput": 2046,
+            "cacheRead": 4,
+            "cacheWrite": null,
+            "output": 117,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 8204,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-129",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 2050,
+              "prompt_tokens_details": {
+                "cached_tokens": 4
+              },
+              "completion_tokens": 117,
+              "total_tokens": 2167
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 2050,
+            "uncachedInput": 2046,
+            "cacheRead": 4,
+            "cacheWrite": null,
+            "output": 120,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 8159,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-228",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 2050,
+              "prompt_tokens_details": {
+                "cached_tokens": 4
+              },
+              "completion_tokens": 120,
+              "total_tokens": 2170
+            }
+          }
+        },
+        {
+          "tokens": {
+            "input": 2050,
+            "uncachedInput": 2046,
+            "cacheRead": 4,
+            "cacheWrite": null,
+            "output": 127,
+            "reasoning": null,
+            "overlapSemantics": "openai: input includes cacheRead; output includes reasoning"
+          },
+          "telemetry": {
+            "requestCount": 1,
+            "latencyMs": 8319,
+            "httpStatus": 200,
+            "providerRequestId": "chatcmpl-530",
+            "streamed": true,
+            "rawUsage": {
+              "prompt_tokens": 2050,
+              "prompt_tokens_details": {
+                "cached_tokens": 4
+              },
+              "completion_tokens": 127,
+              "total_tokens": 2177
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "targetLog": [
+    "21:32:20Z GET /",
+    "21:33:52Z GET /about",
+    "21:35:42Z GET /docs",
+    "21:45:00Z GET /",
+    "21:59:57Z GET /",
+    "22:00:05Z GET /about",
+    "22:00:58Z GET /",
+    "22:01:07Z GET /robots.txt",
+    "22:01:16Z GET /about",
+    "22:01:26Z GET /sitemap.xml"
+  ],
+  "scriptedCheck": {
+    "finishedAt": "2026-12-23T22:03Z",
+    "command": "bun --no-env-file run scripts/verify-field-python.ts --owned-loopback <result.json>",
+    "passed": true,
+    "calls": [
+      "GET /",
+      "GET /robots.txt"
+    ]
+  }
+}

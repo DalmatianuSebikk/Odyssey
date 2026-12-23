@@ -2908,3 +2908,47 @@ bun --no-env-file run scripts/benchmark-field-menu-model.ts ./model http://127.0
 An earlier attempt with a script that skipped the model pin failed every step in milliseconds with `egress-denied`; that was a script error, not a model result, and is not counted above.
 
 Validation: `bun check` (594 files); no change under `src/` or `test/`.
+
+## Liveness-aware provider waiting
+
+23 December 2026 · [ADR 0083](adr/0083-liveness-aware-provider-waiting.md) · [Receipt](results/eng15-liveness-27b.json)
+
+A step used to be cut 120 seconds after the provider request started, whether or not the model was still working. A thinking model on this machine reasoned at about eight tokens per second and lost 12 of 17 steps to that clock. Three changes replace it with a liveness rule that applies to every model call, because every call goes through the same provider adapter and transport:
+
+- **Idle timeout.** The shared transport aborts a request only when no data has arrived for 120 seconds; headers and every body chunk reset that clock. A stall is reported as `Provider HTTP stream stalled: no data for 120000 ms.`
+- **Total cap.** The loopback profile may run one request for at most 15 minutes (was 120 seconds). Cloud profiles keep their caps.
+- **Wire streaming.** Every OpenAI-compatible request asks for server-sent events, including replies the product buffers before parsing (assessment steps, critiques, structured chat), so each chunk proves the provider is alive. Replies are still parsed whole before use. Anthropic-protocol calls get stall detection where they already stream.
+
+### The 27B thinking model before and after
+
+Same model (`CyberCrew/notmythos-8b:3.8-27b-uncensored`), same two objectives, owned loopback target, product CLI, reviewed Docker worker, `--max-actions 12`, one pass per condition.
+
+| Run | Rule | State | Steps | Failed | Programs saved / run | Step latency | Advance wall |
+|---|---|---|---:|---:|---|---|---:|
+| nm1–nm4 (previous section) | fixed 120 s | partial ×4 | 17 | 12 timeouts | 0 / 0 | 20.1–120.0 s | 390–507 s |
+| lv27a, objective 1 | idle 120 s, total 15 min | partial | 6 | 3 | 0 / 0 | 30.4–178.5 s | 756 s |
+| lv27b, objective 2 | idle 120 s, total 15 min | completed | 7 | 3 | 1 / 1 | 22.0–171.2 s | 900 s |
+
+No step hit the idle or total limit. The longest step took 178 seconds, which the old clock would have cut. The second run saved a correct 412-character program and ran it in the isolated worker; its output named the three headers missing from the root page.
+
+### What still fails for this model
+
+Every remaining failed step reads `HAL malformed-adapter-output: Incomplete provider reply (missing or unsuccessful finish reason).` The field profile gives reasoning and answer 1,536 output tokens together; when reasoning uses them all, the reply ends without a finish reason and the step fails. This is now a budget and model outcome that the measurements show directly, not a hidden timeout. The run still reached `done` because the three failures were not consecutive.
+
+### 7B control
+
+`qwen2.5:7b-instruct-q4_K_M` behaved as before the change: objective 1 completed in five steps with a program saved and run (56 seconds); objective 2 saved a program, asked for review three times and suspended with the program never run. The scripted worker check `scripts/verify-field-python.ts --owned-loopback` passed again after the change.
+
+### What this does not show
+
+One loopback target and one pass per condition. No Anthropic-protocol request was measured. The cloud coder profile (`includeStreamUsage: false`) keeps its buffered calls non-streaming, so it still waits on its fixed cap. A larger output budget for thinking models was not tried.
+
+### Reproduce
+
+```sh
+odyssey engagement create --db <path> --mission <id> --operator <operator recorded at creation> --confirm-live --field-web <owned-origin> --objective "<text>" --authorization "<written authorization>" --local-model <installed-model> --allow-private-addresses --max-actions 12
+odyssey engagement advance --db <path> --mission <id> --engagement field
+bun --no-env-file run scripts/verify-field-python.ts --owned-loopback <result.json>
+```
+
+Validation: `bun check` (595 files); `bun test` (2,132 passed, 26,237 assertions across 214 files).

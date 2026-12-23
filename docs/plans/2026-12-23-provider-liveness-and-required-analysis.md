@@ -123,7 +123,7 @@ Expected: PASS, all tests in the file; no type errors.
 **Interfaces:**
 - Produces: `PROVIDER_IDLE_TIMEOUT_MS` (profile.ts), consumed by A3.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 test("the loopback profile waits fifteen minutes in total and counts streamed usage", () => {
@@ -133,18 +133,18 @@ test("the loopback profile waits fifteen minutes in total and counts streamed us
 });
 ```
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
 Run: `bun test <that file>`
 Expected: FAIL, `timeoutMs: 120000` received.
 
-- [ ] **Step 3: Implement** the three edits above (the desk inherits the builtin timeout).
+- [x] **Step 3: Implement** the three edits above (the desk inherits the builtin timeout).
 
-- [ ] **Step 4: Run `bun test test/hal test/cli test/harness && bun check`**
+- [x] **Step 4: Run `bun test test/hal test/cli test/harness && bun check`**
 
 Expected: PASS. Fix only expectations that pin the old 120000 ms value for the loopback profile.
 
-- [ ] **Step 5: Commit** — "Raise the loopback provider cap to fifteen minutes and count streamed usage"
+- [x] **Step 5: Commit** — "Raise the loopback provider cap to fifteen minutes and count streamed usage"
 
 ### Task A3: wire streaming and idle timeout in the adapter
 
@@ -155,9 +155,9 @@ Expected: PASS. Fix only expectations that pin the old 120000 ms value for the l
 **Interfaces:**
 - Consumes: `PROVIDER_IDLE_TIMEOUT_MS` (A2), `idleTimeoutMs` (A1).
 
-- [ ] **Step 1: Real check** — one request to Ollama with `stream: true` and the menu `response_format: json_schema` on the 7B model. Expected: `data:` chunks whose `delta.content` joins into the JSON reply and a final usage chunk. Record the outcome under this checkbox.
+- [x] **Step 1: Real check** — one request to Ollama with `stream: true` and the menu `response_format: json_schema` on the 7B model. Expected: `data:` chunks whose `delta.content` joins into the JSON reply and a final usage chunk. Record the outcome under this checkbox.
 
-- [ ] **Step 2: Write the failing tests** (fake transport; SSE body built from `data: {...}\n\n` lines)
+- [x] **Step 2: Write the failing tests** (fake transport; SSE body built from `data: {...}\n\n` lines)
 
 ```ts
 test("a buffered assessment step streams on the wire and is parsed whole", async () => {
@@ -180,12 +180,12 @@ test("every inference request carries the idle timeout and Anthropic bodies stay
 });
 ```
 
-- [ ] **Step 3: Run it and confirm it fails**
+- [x] **Step 3: Run it and confirm it fails**
 
 Run: `bun test test/hal/provider-wire-stream.test.ts`
 Expected: FAIL, first test sees `stream === false` in the captured body.
 
-- [ ] **Step 4: Implement**
+- [x] **Step 4: Implement**
 
 ```ts
 const wireStream = this.profile.protocol === "openai-compatible" && !offer
@@ -194,17 +194,17 @@ const wireStream = this.profile.protocol === "openai-compatible" && !offer
 
 Use `wireStream` for the OpenAI body `stream` and for `isSseResponse`; the Anthropic body keeps `isStreaming`; set `idleTimeoutMs: PROVIDER_IDLE_TIMEOUT_MS` on `httpRequest`. Deltas still reach handlers only through the existing `onDelta`. Known limit, recorded in the ADR: buffered calls on an OpenAI-compatible profile with `includeStreamUsage: false` (the cloud coder profile) stay non-streaming until that endpoint is shown to accept `stream_options`.
 
-- [ ] **Step 5: Run `bun test test/hal && bun check`** — Expected: PASS.
+- [x] **Step 5: Run `bun test test/hal && bun check`** — Expected: PASS.
 
-- [ ] **Step 6: Commit** — "Stream buffered OpenAI-compatible replies on the wire and wait on liveness"
+- [x] **Step 6: Commit** — "Stream buffered OpenAI-compatible replies on the wire and wait on liveness"
 
 ### Task A4: qualification with the thinking model
 
 **Files:** use `scripts/verify-field-python.ts`; Create `docs/results/eng15-liveness-27b.json`; Modify `docs/BENCHMARKS.md` (new final section `## Liveness-aware provider waiting`)
 
-- [ ] Start the owned loopback target (`bun <scratch>/target.ts`, port 18765, long timeout). Run the product CLI with `CyberCrew/notmythos-8b:3.8-27b-uncensored` for both objectives once each (`engagement create … --local-model … --allow-private-addresses --max-actions 12`, then `advance`; approve and advance again if suspended). Expected: no step ends with `HAL timeout: … 120000 ms`; steps either complete or fail on empty or malformed replies.
-- [ ] One 7B run per objective as a regression check; `bun --no-env-file run scripts/verify-field-python.ts --owned-loopback <result.json>` still passes. Stop the target.
-- [ ] Record states, steps, failed reasons, tokens, latency and request log in the receipt and the BENCHMARKS section (reproduce commands use `--operator <operator recorded at creation>`).
+- [x] Start the owned loopback target (`bun <scratch>/target.ts`, port 18765, long timeout). Run the product CLI with `CyberCrew/notmythos-8b:3.8-27b-uncensored` for both objectives once each (`engagement create … --local-model … --allow-private-addresses --max-actions 12`, then `advance`; approve and advance again if suspended). Expected: no step ends with `HAL timeout: … 120000 ms`; steps either complete or fail on empty or malformed replies.
+- [x] One 7B run per objective as a regression check; `bun --no-env-file run scripts/verify-field-python.ts --owned-loopback <result.json>` still passes. Stop the target.
+- [x] Record states, steps, failed reasons, tokens, latency and request log in the receipt and the BENCHMARKS section (reproduce commands use `--operator <operator recorded at creation>`).
 - [ ] Commit — "Measure thinking model steps under liveness-aware waiting"
 
 ### Task A5: decision and documents
