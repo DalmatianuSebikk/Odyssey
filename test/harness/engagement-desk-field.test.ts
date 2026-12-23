@@ -11,7 +11,7 @@ import type { PythonWorker, PythonWorkerJob, PythonWorkerResult } from "../../sr
 import { REVIEWED_TOOL_WORKER_CHECKS } from "../../src/execution/tool-registry.ts";
 import { expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST, verifyFieldReportReview } from "../../src/execution/field-report-verifier.ts";
 import { fieldAcquisition, FIELD_ORIGIN } from "../helpers/field-engagement.ts";
-import { fakeFieldWebTransport, fieldBase, fieldDone, fieldFactory, fieldRequestAction, recordingOriginalStore, scriptedFieldModel, type FieldScript } from "../helpers/field-rig.ts";
+import { fakeFieldWebTransport, fieldBase, fieldChoice, fieldChoiceFor, fieldDone, fieldFactory, fieldMenuChoice, fieldRequestAction, recordingOriginalStore, scriptedFieldModel, type FieldScript } from "../helpers/field-rig.ts";
 
 const INPUT = {
   missionId: "field-mission", operator: "operator", objective: "Survey the approved web surface of the target.",
@@ -60,17 +60,7 @@ const SCRIPT_SOURCE = "import json, sys\nacquisitions = json.load(sys.stdin)\npr
 const SCRIPT_OUTPUT = JSON.stringify({ read: 1, status: 200 });
 const SUCCEEDED = (): PythonWorkerResult => ({ status: "succeeded", stdout: SCRIPT_OUTPUT, stderr: "", exitCode: 0, durationMs: 1, cleanupVerified: true });
 
-/** The model saves one analysis over the acquisitions that the host pinned into the step state. */
-const fieldCreateScript: FieldScript = request => {
-  const python = pythonOf(request);
-  if (!python?.evidence.length) throw new Error("Expected pinned acquisitions.");
-  return { ...fieldBase(), assessmentIntent: "continue", assessmentRationale: "Count the observed status locally.",
-    capabilityProposals: [{ proposalId: "proposal-" + String(request.assessmentStep!.step), capabilityId: "script.create", missionId: request.missionId, runId: request.runId,
-      rationale: "Count the observed status locally.", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null, purpose: "Count the observed status.",
-        source: SCRIPT_SOURCE, inputs: python.evidence.map(item => ({ evidenceId: item.evidenceId, runId: request.runId, contentHash: item.contentHash })) } }] };
-};
-
-/** The model runs the saved revision inside the worker digest pinned into the step state. */
+/** A reply that ignores the menu and re-proposes the first saved revision although no run choice is listed. */
 const fieldRunScript: FieldScript = request => {
   const python = pythonOf(request);
   const script = python?.scripts[0];
@@ -79,7 +69,8 @@ const fieldRunScript: FieldScript = request => {
     capabilityProposals: [{ proposalId: "proposal-" + String(request.assessmentStep!.step), capabilityId: "python.run", missionId: request.missionId, runId: request.runId,
       rationale: "Analyse the committed acquisition inside the isolated worker.", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } }] };
 };
-const PYTHON_STEPS = [fieldRequestAction("web.inspect", "/"), fieldCreateScript, fieldRunScript, fieldDone] as const;
+const PYTHON_STEPS = [fieldMenuChoice(fieldChoiceFor("/")), fieldMenuChoice(fieldChoice("create"), { source: SCRIPT_SOURCE, reason: "Count the observed status." }),
+  fieldMenuChoice(fieldChoice("run-1"), { reason: "Analyse the committed acquisition inside the isolated worker." }), fieldDone] as const;
 
 test("an approved stored field report can verify only minimized totals inside the isolated worker", async () => {
   const digest=sha256Digest("field-worker");
@@ -94,7 +85,7 @@ test("an approved stored field report can verify only minimized totals inside th
       executions++;
       return {status:"succeeded",stdout:JSON.stringify(expectedFieldReportReview(input)),stderr:"",exitCode:0,durationMs:3,cleanupVerified:true};
     }};
-  const {store,desk,fetches}=rig([fieldRequestAction("web.inspect","/"),fieldDone],worker);
+  const {store,desk,fetches}=rig([fieldMenuChoice(fieldChoiceFor("/")),fieldDone],worker);
   try{
     const created=await desk.createField(INPUT);
     await expect(desk.verifyFieldReport(INPUT.missionId,"field",created.fieldReport!.digest,"operator")).rejects.toThrow(/pause or finish/i);
@@ -113,7 +104,7 @@ test("an approved stored field report can verify only minimized totals inside th
 });
 
 test("the desk creates, runs and reports a field web engagement", async () => {
-  const { store, desk, fetches, originals, seen } = rig([fieldRequestAction("web.inspect", "/"), fieldRequestAction("web.fetch", "/robots.txt"), fieldDone]);
+  const { store, desk, fetches, originals, seen } = rig([fieldMenuChoice(fieldChoiceFor("/")), fieldMenuChoice(fieldChoiceFor("/robots.txt")), fieldDone]);
   try {
     const created = await desk.createField(INPUT);
     expect(created.engagement.engagementId).toBe("field");
@@ -148,7 +139,7 @@ test("the desk creates, runs and reports a field web engagement", async () => {
 });
 
 test("a sensitive exposure suspends the run until the operator approves", async () => {
-  const { store, desk, fetches, seen } = rig([fieldRequestAction("web.fetch", "/.env"), fieldRequestAction("web.inspect", "/"), fieldDone]);
+  const { store, desk, fetches, seen } = rig([fieldMenuChoice(fieldChoiceFor("/.env")), fieldMenuChoice(fieldChoiceFor("/")), fieldDone]);
   try {
     await desk.createField(INPUT);
     const suspended = await desk.advance(INPUT.missionId, "field");
@@ -280,7 +271,9 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
     expect(status.coverage.pythonVerified).toBe(false);
     // The model reasons over the derived output as data; the report labels it as interpretation.
     expect(pythonOf(seen[3]!)!.feedback).toMatchObject({ scriptDigest: job.scriptDigest, status: "succeeded", exitCode: 0, stdout: SCRIPT_OUTPUT });
-    expect(seen.slice(1).every(request => request.allowedCapabilities?.includes("python.run"))).toBe(true);
+    // Each step offers the next script action exactly once: author, run, then only a repair.
+    expect(seen.slice(1, 4).map(request => request.allowedCapabilities?.filter(cap => cap.startsWith("script.") || cap === "python.run")))
+      .toEqual([["script.create"], ["python.run"], ["script.revise"]]);
     expect(seen.every(request => !request.assessmentStep!.state.includes("<html") && request.untrustedEvidence.every(item => !item.rawContent.includes("<html")))).toBe(true);
     expect(status.fieldReport?.analyses).toMatchObject([{ scriptId: "response-analysis", scriptDigest: job.scriptDigest, status: "succeeded", exitCode: 0,
       stdout: SCRIPT_OUTPUT, inputs: [pinned.evidenceId] }]);
@@ -290,7 +283,7 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
   } finally { store.close(); }
 });
 
-test("a repeated field Python run fails its step, is audited and never executes twice", async () => {
+test("a saved field script is offered to run once and an insisted repeat fails its step without executing", async () => {
   let executions = 0;
   const worker = reviewedWorker(sha256Digest("field-python-worker"), async () => { executions++; return SUCCEEDED(); });
   const { store, desk, seen } = rig([...PYTHON_STEPS.slice(0, 3), fieldRunScript, fieldDone], worker);
@@ -299,12 +292,17 @@ test("a repeated field Python run fails its step, is audited and never executes 
     const status = await desk.advance(INPUT.missionId, "field");
     expect(status.runs.at(-1)?.state).toBe("completed");
     expect(executions).toBe(1);
+    // The menu offers a repair of the saved revision, never a second run of it.
+    const offered = seen[3]!.assessmentStep!.menu!.choices;
+    expect(offered.filter(choice => choice.capabilityId.startsWith("script.") || choice.capabilityId === "python.run").map(choice => choice.id)).toEqual(["repair-1"]);
+    expect(seen[3]!.allowedCapabilities).not.toContain("python.run");
+    // A reply that insists on the repeat is refused by HAL before any reservation exists.
     const failed = status.steps.filter(step => step.status === "failed");
-    expect(failed.map(step => step.reason)).toEqual(["Proposal refused: This source and evidence input combination has already been attempted."]);
+    expect(failed.map(step => step.reason)).toEqual(["HAL malformed-adapter-output: Assessment proposal capability was not offered."]);
     expect(status.concerns).toEqual([]);
-    expect(store.listAudit(INPUT.missionId, status.runs.at(-1)!.runId).filter(audit => audit.reasonCode === "field-python-reservation-denied")).toHaveLength(1);
+    expect(store.listAudit(INPUT.missionId, status.runs.at(-1)!.runId).filter(audit => audit.reasonCode === "field-python-reservation-denied")).toEqual([]);
     // The next step still shows the single run and its output; nothing is offered twice.
-    const surface = pythonOf(seen[3]!)!;
+    const surface = pythonOf(seen[4]!)!;
     expect(surface.scripts[0]?.runs).toBe(1);
     expect(surface.feedback?.status).toBe("succeeded");
     expect(status.fieldReport?.analyses).toHaveLength(1);

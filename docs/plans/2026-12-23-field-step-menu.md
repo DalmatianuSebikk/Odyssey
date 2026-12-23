@@ -160,8 +160,8 @@ System text, exact:
 
 **Rule.** A scripted action is accepted only when its parameters equal an offered choice. `/about` is not offered unless the page links it: switch such scripts to `/robots.txt`, `/sitemap.xml` or a probe, or link the path from `FIELD_PAGE`.
 
-- [ ] Run `bun test test/harness/engagement-workflow-field.test.ts test/harness/engagement-desk-field.test.ts test/cli/engagement-field.test.ts`. Record which tests fail with "Assessment proposal did not match an exact offered action."
-- [ ] Add `fieldMenuChoice`; update the failing scripts. Keep each test's assertion unchanged except the requested path.
+- [x] Run `bun test test/harness/engagement-workflow-field.test.ts test/harness/engagement-desk-field.test.ts test/cli/engagement-field.test.ts`. Record which tests fail with "Assessment proposal did not match an exact offered action." (Actual: five failed — two desk tests with free-form script proposals and three workflow tests.)
+- [x] Add `fieldMenuChoice`; update the failing scripts. Keep each test's assertion unchanged except the requested path. (Actual: also added `fieldChoiceFor`/`fieldChoice` finders and `unvalidatedFieldModel`, a runtime that skips HAL output validation, so the CHANDRA scope gate and the workflow robots rule keep their end-to-end coverage now that the menu never lists such paths. The scope test became two tests; the repeated-run desk test now shows the run choice disappears and an insisted repeat is refused by HAL before any reservation.)
 - [ ] Run the three files. Expect PASS, same test count as before.
 - [ ] Commit: `Drive field tests through offered menu choices`.
 

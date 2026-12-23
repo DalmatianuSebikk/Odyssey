@@ -11,7 +11,7 @@ import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { EngagementDesk } from "../../src/harness/engagement-desk.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 import { expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST } from "../../src/execution/field-report-verifier.ts";
-import { fakeFieldWebTransport, fieldDone, fieldFactory, fieldRequestAction, recordingOriginalStore, scriptedFieldModel } from "../helpers/field-rig.ts";
+import { fakeFieldWebTransport, fieldChoiceFor, fieldDone, fieldFactory, fieldMenuChoice, recordingOriginalStore, scriptedFieldModel } from "../helpers/field-rig.ts";
 
 /** Answers the loopback Ollama inventory with the given installed model names. */
 function inventoryTransport(models: readonly string[], calls: string[] = []): HalTransport {
@@ -215,7 +215,7 @@ test("isolated Python joins a field engagement only when a reviewed qualified lo
 async function completedFieldSurvey(db: string): Promise<string> {
   const store = new MonolithStore({ dbPath: db });
   const { transport } = fakeFieldWebTransport();
-  const scripts = [fieldRequestAction("web.inspect", "/"), fieldDone];
+  const scripts = [fieldMenuChoice(fieldChoiceFor("/")), fieldDone];
   try {
     const desk = new EngagementDesk(store, createDefaultDomainRegistry(), undefined, undefined, undefined, undefined,
       () => scriptedFieldModel(scripts, []).hal, undefined, undefined, undefined, undefined,
