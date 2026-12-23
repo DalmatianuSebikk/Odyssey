@@ -4,6 +4,8 @@ import {
   isFieldWebEvidenceItem, isFieldWebParameters, isSensitiveFieldPath, normalizeFieldWebOrigin, parseFieldWebAcquisition,
   parseFieldWebParameters, parseFieldWebScope, resolveFieldWebTarget,
 } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_PYTHON_CAPABILITIES } from "../../src/contracts/field-web.ts";
+import { parseEngagementRevision } from "../../src/contracts/engagement.ts";
 import { hashCanonicalValue, sha256Digest } from "../../src/contracts/canonical.ts";
 
 const scope = parseFieldWebScope({ origins: ["HTTPS://Example.COM:443", "http://10.0.0.5:8080"], excludePaths: ["/logout", "/admin/"], respectRobots: true, allowPrivateAddresses: true });
@@ -179,5 +181,39 @@ describe("field web acquisition", () => {
     expect(isSensitiveFieldPath("/about")).toBe(false);
     expect(isSensitiveFieldPath("/environment")).toBe(false);
     expect(isSensitiveFieldPath("/.gitignore")).toBe(false);
+  });
+});
+
+describe("field web isolated Python scope", () => {
+  const worker = sha256Digest("worker");
+  const draft = (allowedCapabilities: readonly string[], workerEnvironmentDigest?: string) => ({
+    schemaVersion: "engagement-v1", missionId: "field", engagementId: "field", revision: 1, previousDigest: null,
+    recordedAt: "2026-12-23T10:00:00.000Z", operatorIdentity: "op", kind: "penetration-testing", objective: "Survey owned origins",
+    authorization: { reference: "written", validFrom: "2026-12-23T10:00:00.000Z", validUntil: "2026-12-23T12:00:00.000Z" },
+    profile: "field-web", fieldScope: scope, fixtures: fieldScopeEntries(scope), allowedCapabilities, automation: "phase",
+    limits: { actions: 20, bytes: 20 * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: 60, wallMs: 3600000 }, providerData: "local-only", localModel: "test-model",
+    ...(workerEnvironmentDigest ? { workerEnvironmentDigest } : {}),
+  });
+  const web = ["web.fetch", "web.inspect"];
+
+  test("offers the Python trio as an all-or-nothing addition tied to a pinned worker", () => {
+    expect(FIELD_WEB_PYTHON_CAPABILITIES).toEqual(["script.create", "script.revise", "python.run"]);
+    expect(parseEngagementRevision(draft(web)).allowedCapabilities).toEqual(web);
+    expect(parseEngagementRevision(draft(web)).workerEnvironmentDigest).toBeUndefined();
+    const pinned = parseEngagementRevision(draft([...web, ...FIELD_WEB_PYTHON_CAPABILITIES], worker));
+    expect(pinned.allowedCapabilities).toEqual([...web, ...FIELD_WEB_PYTHON_CAPABILITIES]);
+    expect(pinned.workerEnvironmentDigest).toBe(worker);
+
+    // A partial trio is never a valid scope, with or without the worker pin.
+    expect(() => parseEngagementRevision(draft(["web.fetch", "python.run"], worker))).toThrow("Field web requires a local model");
+    expect(() => parseEngagementRevision(draft(["web.fetch", "web.inspect", "script.create", "script.revise"], worker))).toThrow("Unused worker environment pin");
+    expect(() => parseEngagementRevision(draft(["web.fetch", "web.inspect", "script.create", "script.revise"]))).toThrow("Field web requires a local model");
+    expect(() => parseEngagementRevision(draft(["web.fetch", "python.run"]))).toThrow("pinned qualified worker environment");
+    expect(() => parseEngagementRevision(draft(web, worker))).toThrow("Unused worker environment pin");
+
+    // Python never widens the profile to other laboratory capabilities, and the web capabilities stay mandatory.
+    expect(() => parseEngagementRevision(draft([...web, ...FIELD_WEB_PYTHON_CAPABILITIES, "command.run"], worker))).toThrow("read-only web capabilities");
+    expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], worker))).toThrow("Field web requires a local model");
+    expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], "not-a-digest"))).toThrow("Invalid worker environment");
   });
 });

@@ -2,7 +2,7 @@ import { parseAssessmentAccountGrant, type AssessmentAccountGrant } from "./asse
 import { CONTROL_EVIDENCE_DIGEST, isAssessmentProfile, profileGovernance, type AssessmentProfile } from "./assessment-profile.ts";
 import type { MissionFamily } from "./reasoning.ts";
 import { hashCanonicalValue } from "./canonical.ts";
-import { fieldScopeEntries, parseFieldWebScope, type FieldWebScope } from "./field-web.ts";
+import { FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, parseFieldWebScope, type FieldWebScope } from "./field-web.ts";
 import { WEB_OPERATIONS, isWebOperation, resolveWebResource } from "./web-scope.ts";
 import type { IsoTimestamp, MissionId, RunId, Sha256Digest } from "./types.ts";
 
@@ -160,7 +160,7 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
   const capabilities = uniqueList(r.allowedCapabilities, item => oneOf(item, LAB_CAPABILITIES, "capability"), item => item, "capabilities");
   const workerEnvironmentDigest = r.workerEnvironmentDigest === undefined ? undefined : engagementHash(r.workerEnvironmentDigest, "worker environment");
   if (capabilities.includes("python.run") && (!workerEnvironmentDigest || profile === "laboratory-fixture")) {
-    throw new Error("Python execution requires a pinned laboratory worker environment.");
+    throw new Error("Python execution requires a pinned qualified worker environment.");
   }
   if (workerEnvironmentDigest && !capabilities.includes("python.run")) throw new Error("Unused worker environment pin.");
   if (profile === "laboratory-fixture" && capabilities.some(c => c !== "fixture.fetch")) {
@@ -175,7 +175,10 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
   if (fieldScope) {
     const entries = fieldScopeEntries(fieldScope);
     // Live target data never reaches a remote provider: reasoning runs on a local model.
-    if (!r.localModel || !capabilities.includes("web.fetch") || capabilities.some(cap => cap !== "web.fetch" && cap !== "web.inspect") ||
+    // Isolated Python analysis is an all-or-nothing addition; the worker pin above is part of the approved scope.
+    const analysis = FIELD_WEB_PYTHON_CAPABILITIES.filter(cap => capabilities.includes(cap)).length;
+    if (!r.localModel || !capabilities.includes("web.fetch") || (analysis !== 0 && analysis !== FIELD_WEB_PYTHON_CAPABILITIES.length) ||
+        capabilities.some(cap => cap !== "web.fetch" && cap !== "web.inspect" && !FIELD_WEB_PYTHON_CAPABILITIES.some(offered => offered === cap)) ||
         fixtures.length !== entries.length || !fixtures.every((fixture, index) => fixture.fixtureId === entries[index]!.fixtureId && fixture.contentHash === entries[index]!.contentHash))
       throw new Error("Field web requires a local model, read-only web capabilities and scope entries pinned to the declared origins.");
   } else if (isWebLaboratory(profile)) {

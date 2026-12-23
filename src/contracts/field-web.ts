@@ -7,6 +7,12 @@ import type { Sha256Digest } from "./types.ts";
 export const FIELD_WEB_SERVICE = "odyssey-field-web-v1" as const;
 export const FIELD_WEB_CAPABILITIES = ["web.fetch", "web.inspect"] as const;
 export type FieldWebCapability = typeof FIELD_WEB_CAPABILITIES[number];
+
+/** Isolated local Python analysis of the redacted observations: offered together and pinned to a qualified worker. */
+export const FIELD_WEB_PYTHON_CAPABILITIES = ["script.create", "script.revise", "python.run"] as const;
+/** Largest worker stdin payload (script plus pinned acquisitions) a field script may carry. It mirrors
+ * the qualified worker's own bound so an oversized pin set is refused before any reservation exists. */
+export const FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
 export const FIELD_WEB_METHODS = ["GET", "HEAD"] as const;
 export type FieldWebMethod = typeof FIELD_WEB_METHODS[number];
 export const FIELD_WEB_MAX_ORIGINS = 4;

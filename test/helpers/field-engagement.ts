@@ -1,8 +1,8 @@
-import { hashCanonicalValue, sha256Digest, type RunRecord } from "../../src/contracts/index.ts";
+import { hashCanonicalValue, sha256Digest, type RunRecord, type Sha256Digest } from "../../src/contracts/index.ts";
 import { parseAssessmentPlan, parseEngagementRevision } from "../../src/contracts/engagement.ts";
 import { assessmentActionDigest, parseAssessmentAction } from "../../src/contracts/assessment-action.ts";
 import {
-  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, fieldScopeEntries,
+  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, fieldScopeEntries,
   parseFieldWebAcquisition, parseFieldWebScope, type FieldWebAcquisition, type FieldWebCapability, type FieldWebMethod,
   type FieldWebScope,
 } from "../../src/contracts/field-web.ts";
@@ -29,6 +29,8 @@ export function setupFieldEngagement(store: MonolithStore, options: {
   excludePaths?: readonly string[];
   allowPrivateAddresses?: boolean;
   automation?: "action" | "phase";
+  /** Digest of a reviewed qualified worker: pins isolated Python into the engagement, the phase and the run. */
+  python?: Sha256Digest;
 } = {}): FieldSetup {
   const scope = parseFieldWebScope({
     origins: [...(options.origins ?? [FIELD_ORIGIN])], excludePaths: [...(options.excludePaths ?? [])],
@@ -40,14 +42,16 @@ export function setupFieldEngagement(store: MonolithStore, options: {
     targetHosts: scope.origins.map(origin => new URL(origin).host), allowPrivateAddresses: scope.allowPrivateAddresses,
     allowedSchemes: [...new Set(scope.origins.map(origin => new URL(origin).protocol.slice(0, -1) as "http" | "https"))],
     providerHosts: ["127.0.0.1:11434"],
-    extraCapabilities: [],
+    extraCapabilities: options.python ? ["python.run"] : [],
   }));
   const entries = fieldScopeEntries(scope);
+  const capabilities = ["web.fetch", "web.inspect", ...(options.python ? FIELD_WEB_PYTHON_CAPABILITIES : [])];
   const engagement = store.engagements.appendEngagement(parseEngagementRevision({
     schemaVersion: "engagement-v1", missionId: "m", engagementId: "e", revision: 1, previousDigest: null,
     recordedAt: FIELD_NOW, operatorIdentity: "operator", kind: "penetration-testing", objective: options.objective ?? "Assess target",
     authorization: { reference: "written-test-authorization", validFrom: FIELD_NOW, validUntil: FIELD_UNTIL },
-    profile: "field-web", fieldScope: scope, fixtures: entries, allowedCapabilities: ["web.fetch", "web.inspect"],
+    profile: "field-web", fieldScope: scope, fixtures: entries, allowedCapabilities: capabilities,
+    ...(options.python ? { workerEnvironmentDigest: options.python } : {}),
     automation: options.automation ?? "action",
     limits: { actions: 6, bytes: 6 * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: 8, wallMs: 600000 },
     providerData: "local-only", localModel: "test-model",
@@ -56,12 +60,12 @@ export function setupFieldEngagement(store: MonolithStore, options: {
     schemaVersion: "assessment-plan-v1", missionId: "m", engagementId: "e", engagementDigest: engagement.digest,
     planId: "p", revision: 1, previousDigest: null, recordedAt: FIELD_NOW,
     phases: [{ phaseId: "surface", objective: "Map the surface", fixtureIds: entries.map(entry => entry.fixtureId),
-      capabilities: ["web.fetch", "web.inspect"], maxActions: 6 }],
+      capabilities, maxActions: 6 }],
   }));
   const run: RunRecord = store.createRun({
     runId: "r", missionId: "m", parentRunId: null, state: "pending",
     pinned: { domainId: "field-web", domainRevision: "1.0", dcsVersion: "1.0", questionId: "field-web-surface",
-      limits: supervisor.getPolicy().limits, allowedCapabilities: ["network.fetch", "persistence.local"],
+      limits: supervisor.getPolicy().limits, allowedCapabilities: ["network.fetch", "persistence.local", ...(options.python ? ["python.run"] : [])],
       effectiveSettingsHash: hashCanonicalValue({ engagement: engagement.digest, plan: plan.digest }) },
     createdAt: FIELD_NOW, updatedAt: FIELD_NOW, completedAt: null, failure: null,
     cancellationRequestedAt: null, cancellationReason: null,

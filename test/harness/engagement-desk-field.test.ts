@@ -1,38 +1,85 @@
 import { expect, test } from "bun:test";
-import { sha256Digest } from "../../src/contracts/index.ts";
+import { sha256Digest, type Sha256Digest } from "../../src/contracts/index.ts";
+import { parseFieldWebAcquisition } from "../../src/contracts/field-web.ts";
 import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { EngagementDesk, localAssessmentRuntime } from "../../src/harness/engagement-desk.ts";
 import type { HalDomainReasoningRequest, HalEvidenceItem, HalModelAdapter, HalTransport } from "../../src/hal/index.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 import type { FieldWebAcquirerFactory } from "../../src/execution/field-web-executor.ts";
 import type { FieldWebOriginalStore } from "../../src/execution/field-web-originals.ts";
-import type { PythonWorker } from "../../src/execution/python-worker.ts";
+import type { PythonWorker, PythonWorkerJob, PythonWorkerResult } from "../../src/execution/python-worker.ts";
 import { REVIEWED_TOOL_WORKER_CHECKS } from "../../src/execution/tool-registry.ts";
 import { expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST, verifyFieldReportReview } from "../../src/execution/field-report-verifier.ts";
 import { fieldAcquisition, FIELD_ORIGIN } from "../helpers/field-engagement.ts";
-import { fakeFieldWebTransport, fieldDone, fieldFactory, fieldRequestAction, recordingOriginalStore, scriptedFieldModel, type FieldScript } from "../helpers/field-rig.ts";
+import { fakeFieldWebTransport, fieldBase, fieldDone, fieldFactory, fieldRequestAction, recordingOriginalStore, scriptedFieldModel, type FieldScript } from "../helpers/field-rig.ts";
 
 const INPUT = {
   missionId: "field-mission", operator: "operator", objective: "Survey the approved web surface of the target.",
   fieldWeb: ["https://target.example"], authorization: "Written authorization ACME-2026-114", localModel: "test-model", automation: "phase",
 } as const;
 
+interface DeskOptions { acquirer?: FieldWebAcquirerFactory; originalStore: FieldWebOriginalStore; worker?: PythonWorker;
+  /** Re-qualifies the pinned image for a desk that did not create the mission (the CLI path). */
+  qualify?: ConstructorParameters<typeof EngagementDesk>[2] }
+
 /** The desk takes its collaborators positionally; keep the order in one place. */
-function fieldDesk(store: MonolithStore, options: { acquirer?: FieldWebAcquirerFactory; originalStore: FieldWebOriginalStore; reportWorker?: PythonWorker },
-  runtime: typeof localAssessmentRuntime = localAssessmentRuntime) {
-  return new EngagementDesk(store, createDefaultDomainRegistry(), undefined, undefined, undefined, undefined, runtime,
-    undefined, undefined, undefined, undefined, options);
+function fieldDesk(store: MonolithStore, options: DeskOptions, runtime: typeof localAssessmentRuntime = localAssessmentRuntime) {
+  return new EngagementDesk(store, createDefaultDomainRegistry(), options.qualify, undefined, undefined, undefined, runtime,
+    undefined, undefined, undefined, undefined, { originalStore: options.originalStore, ...(options.acquirer ? { acquirer: options.acquirer } : {}),
+      ...(options.worker ? { worker: options.worker } : {}) });
 }
 
 /** A desk whose model is scripted and whose target answers from a fake transport. */
-function rig(scripts: readonly FieldScript[], reportWorker?: PythonWorker) {
+function rig(scripts: readonly FieldScript[], worker?: PythonWorker) {
   const store = new MonolithStore({ dbPath: ":memory:" });
   const { transport, fetches } = fakeFieldWebTransport();
   const { store: originalStore, originals } = recordingOriginalStore();
   const seen: HalDomainReasoningRequest[] = [];
-  const desk = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore, ...(reportWorker ? { reportWorker } : {}) }, () => scriptedFieldModel(scripts, seen).hal);
-  return { store, desk, fetches, originals, seen };
+  const model = () => scriptedFieldModel(scripts, seen).hal;
+  const options: DeskOptions = { acquirer: fieldFactory(transport), originalStore, ...(worker ? { worker } : {}) };
+  return { store, desk: fieldDesk(store, options, model), fetches, originals, seen, options, model };
 }
+
+/** A reviewed worker for the live path: every qualification check passes unless `unreviewed`. */
+function reviewedWorker(environmentDigest: Sha256Digest, execute: PythonWorker["execute"], unreviewed = false): PythonWorker {
+  return { qualification: { schemaVersion: "python-worker-v1", imageId: environmentDigest, runtimeDigest: environmentDigest, environmentDigest,
+    qualifiedAt: "2026-12-23T10:00:00.000Z", pythonVersion: "3.12.0",
+    checks: Object.fromEntries(REVIEWED_TOOL_WORKER_CHECKS.map(key => [key, !(unreviewed && key === REVIEWED_TOOL_WORKER_CHECKS[0])])) }, execute };
+}
+
+/** The isolated Python surface that the host pins into a field step state. */
+interface PythonSurface {
+  readonly workerEnvironmentDigest: string;
+  readonly evidence: readonly { readonly evidenceId: string; readonly contentHash: string }[];
+  readonly scripts: readonly { readonly scriptId: string; readonly revision: number; readonly digest: string; readonly runs: number }[];
+  readonly feedback: { readonly scriptDigest: string; readonly status: string; readonly exitCode: number | null; readonly stdout: string } | null;
+}
+const pythonOf = (request: HalDomainReasoningRequest): PythonSurface | undefined =>
+  (JSON.parse(request.assessmentStep!.state) as { python?: PythonSurface }).python;
+const SCRIPT_SOURCE = "import json, sys\nacquisitions = json.load(sys.stdin)\nprint(json.dumps({'read': len(acquisitions), 'status': acquisitions[0]['status']}))\n";
+const SCRIPT_OUTPUT = JSON.stringify({ read: 1, status: 200 });
+const SUCCEEDED = (): PythonWorkerResult => ({ status: "succeeded", stdout: SCRIPT_OUTPUT, stderr: "", exitCode: 0, durationMs: 1, cleanupVerified: true });
+
+/** The model saves one analysis over the acquisitions that the host pinned into the step state. */
+const fieldCreateScript: FieldScript = request => {
+  const python = pythonOf(request);
+  if (!python?.evidence.length) throw new Error("Expected pinned acquisitions.");
+  return { ...fieldBase(), assessmentIntent: "continue", assessmentRationale: "Count the observed status locally.",
+    capabilityProposals: [{ proposalId: "proposal-" + String(request.assessmentStep!.step), capabilityId: "script.create", missionId: request.missionId, runId: request.runId,
+      rationale: "Count the observed status locally.", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null, purpose: "Count the observed status.",
+        source: SCRIPT_SOURCE, inputs: python.evidence.map(item => ({ evidenceId: item.evidenceId, runId: request.runId, contentHash: item.contentHash })) } }] };
+};
+
+/** The model runs the saved revision inside the worker digest pinned into the step state. */
+const fieldRunScript: FieldScript = request => {
+  const python = pythonOf(request);
+  const script = python?.scripts[0];
+  if (!python || !script) throw new Error("Expected a saved revision.");
+  return { ...fieldBase(), assessmentIntent: "continue", assessmentRationale: "Analyse the committed acquisition inside the isolated worker.",
+    capabilityProposals: [{ proposalId: "proposal-" + String(request.assessmentStep!.step), capabilityId: "python.run", missionId: request.missionId, runId: request.runId,
+      rationale: "Analyse the committed acquisition inside the isolated worker.", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } }] };
+};
+const PYTHON_STEPS = [fieldRequestAction("web.inspect", "/"), fieldCreateScript, fieldRunScript, fieldDone] as const;
 
 test("an approved stored field report can verify only minimized totals inside the isolated worker", async () => {
   const digest=sha256Digest("field-worker");
@@ -183,4 +230,118 @@ test("the local model adapter forwards field-derived evidence and still refuses 
     expect(result.ok ? "accepted" : result.errorCode).not.toBe("accepted");
   }
   expect(calls).toBe(1);
+});
+
+test("field HAL analyses committed acquisitions with isolated Python inside the pinned qualified worker", async () => {
+  const environment = sha256Digest("field-python-worker");
+  const jobs: PythonWorkerJob[] = [];
+  let checks = 0;
+  const worker = reviewedWorker(environment, async (job, _signal, authorized) => {
+    expect(authorized?.()).toBe(true);
+    checks++;
+    jobs.push(job);
+    const acquisitions = job.inputs.map(input => parseFieldWebAcquisition(JSON.parse(input.rawContent)));
+    return { status: "succeeded", stdout: JSON.stringify({ read: acquisitions.length, status: acquisitions[0]!.status }), stderr: "", exitCode: 0, durationMs: 2, cleanupVerified: true };
+  });
+  const { store, desk, fetches, seen, options, model } = rig(PYTHON_STEPS, worker);
+  // A later operator session (the CLI path) builds a fresh desk: the pinned image is re-qualified before any step.
+  const later = fieldDesk(store, { ...options, qualify: async () => worker }, model);
+  try {
+    const created = await desk.createField(INPUT);
+    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", "script.create", "script.revise", "python.run"]);
+    expect(created.engagement.workerEnvironmentDigest).toBe(environment);
+    expect(created.plan?.phases[0]?.capabilities).toEqual(created.engagement.allowedCapabilities);
+    expect(created.pythonExecution).toBe("qualified");
+    expect(created.coverage.limitations.at(-1)).toContain("inside the qualified worker");
+
+    const status = await later.advance(INPUT.missionId, "field");
+    expect(status.runs.at(-1)?.state).toBe("completed");
+    expect(status.steps.filter(step => step.status === "failed")).toEqual([]);
+    expect(fetches).toEqual([FIELD_ORIGIN + "/"]);
+    // Exactly one job read exactly the committed redacted acquisition, never the original response.
+    expect(jobs).toHaveLength(1);
+    const job = jobs[0]!;
+    const pinned = pythonOf(seen[1]!)!.evidence[0]!;
+    expect(job.inputs.map(input => [input.evidenceId, input.contentHash])).toEqual([[pinned.evidenceId, pinned.contentHash]]);
+    expect(parseFieldWebAcquisition(JSON.parse(job.inputs[0]!.rawContent)).path).toBe("/");
+    expect(job.inputs[0]!.rawContent).not.toContain("<html");
+    expect(job.source).toBe(SCRIPT_SOURCE);
+    expect(job.sourceDigest).toBe(sha256Digest(SCRIPT_SOURCE));
+    expect(job.scriptDigest).toBe(pythonOf(seen[2]!)!.scripts[0]!.digest);
+    expect(job.maxOutputBytes).toBe(8192);
+    // Dispatch stays behind the CHANDRA capability check polled while the job runs.
+    expect(checks).toBeGreaterThan(0);
+    const runId = status.runs.at(-1)!.runId;
+    const result = store.listEvidence(INPUT.missionId, runId).find(item => item.artifactKind === "python-result");
+    expect(result?.synthetic).toBe(false);
+    expect(result?.provenance.derivationLinks).toEqual([pinned.evidenceId]);
+    expect(status.executionResults[0]).toMatchObject({ evidenceId: result?.evidenceId, verifiedAgainstFixture: null,
+      observed: { status: "succeeded", exitCode: 0, cleanupVerified: true, environmentDigest: environment, scriptDigest: job.scriptDigest, sourceDigest: job.sourceDigest } });
+    expect(status.coverage.pythonVerified).toBe(false);
+    // The model reasons over the derived output as data; the report labels it as interpretation.
+    expect(pythonOf(seen[3]!)!.feedback).toMatchObject({ scriptDigest: job.scriptDigest, status: "succeeded", exitCode: 0, stdout: SCRIPT_OUTPUT });
+    expect(seen.slice(1).every(request => request.allowedCapabilities?.includes("python.run"))).toBe(true);
+    expect(seen.every(request => !request.assessmentStep!.state.includes("<html") && request.untrustedEvidence.every(item => !item.rawContent.includes("<html")))).toBe(true);
+    expect(status.fieldReport?.analyses).toMatchObject([{ scriptId: "response-analysis", scriptDigest: job.scriptDigest, status: "succeeded", exitCode: 0,
+      stdout: SCRIPT_OUTPUT, inputs: [pinned.evidenceId] }]);
+    expect(status.fieldReport?.limitations.at(-1)).toContain("not verification");
+    expect(status.fieldReportPreview).toContain("## Local Python analyses");
+    expect(store.listAudit(INPUT.missionId, runId).filter(audit => audit.action === "assessment:python.run").map(audit => audit.decision)).toEqual(["allow"]);
+  } finally { store.close(); }
+});
+
+test("a repeated field Python run fails its step, is audited and never executes twice", async () => {
+  let executions = 0;
+  const worker = reviewedWorker(sha256Digest("field-python-worker"), async () => { executions++; return SUCCEEDED(); });
+  const { store, desk, seen } = rig([...PYTHON_STEPS.slice(0, 3), fieldRunScript, fieldDone], worker);
+  try {
+    await desk.createField(INPUT);
+    const status = await desk.advance(INPUT.missionId, "field");
+    expect(status.runs.at(-1)?.state).toBe("completed");
+    expect(executions).toBe(1);
+    const failed = status.steps.filter(step => step.status === "failed");
+    expect(failed.map(step => step.reason)).toEqual(["Proposal refused: This source and evidence input combination has already been attempted."]);
+    expect(status.concerns).toEqual([]);
+    expect(store.listAudit(INPUT.missionId, status.runs.at(-1)!.runId).filter(audit => audit.reasonCode === "field-python-reservation-denied")).toHaveLength(1);
+    // The next step still shows the single run and its output; nothing is offered twice.
+    const surface = pythonOf(seen[3]!)!;
+    expect(surface.scripts[0]?.runs).toBe(1);
+    expect(surface.feedback?.status).toBe("succeeded");
+    expect(status.fieldReport?.analyses).toHaveLength(1);
+  } finally { store.close(); }
+});
+
+test("an unreviewed worker leaves isolated Python out of the field engagement", async () => {
+  let executions = 0;
+  const worker = reviewedWorker(sha256Digest("field-python-worker"), async () => { executions++; return SUCCEEDED(); }, true);
+  const { store, desk, seen } = rig(PYTHON_STEPS.slice(0, 1).concat(fieldDone), worker);
+  try {
+    const created = await desk.createField(INPUT);
+    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect"]);
+    expect(created.engagement.workerEnvironmentDigest).toBeUndefined();
+    expect(created.plan?.phases[0]?.capabilities).toEqual(["web.fetch", "web.inspect"]);
+    expect(created.pythonExecution).toBe("unavailable");
+    expect(created.coverage.limitations.at(-1)).toContain("unavailable");
+    const status = await desk.advance(INPUT.missionId, "field");
+    expect(status.runs.at(-1)?.state).toBe("completed");
+    expect(executions).toBe(0);
+    expect(seen.every(request => pythonOf(request) === undefined && !request.allowedCapabilities?.includes("python.run"))).toBe(true);
+    expect(status.fieldReport?.analyses).toEqual([]);
+    expect(status.fieldReportPreview).not.toContain("## Local Python analyses");
+  } finally { store.close(); }
+});
+
+test("a field mission that pins Python refuses to advance on a changed worker environment", async () => {
+  let executions = 0;
+  const result = async () => { executions++; return SUCCEEDED(); };
+  const worker = reviewedWorker(sha256Digest("field-python-worker"), result);
+  const { store, desk, fetches, options, model } = rig(PYTHON_STEPS, worker);
+  const later = fieldDesk(store, { originalStore: options.originalStore, ...(options.acquirer ? { acquirer: options.acquirer } : {}),
+    qualify: async () => reviewedWorker(sha256Digest("replaced-worker"), result) }, model);
+  try {
+    await desk.createField(INPUT);
+    await expect(later.advance(INPUT.missionId, "field")).rejects.toThrow(/Worker environment changed/);
+    expect(fetches).toEqual([]);
+    expect(executions).toBe(0);
+  } finally { store.close(); }
 });

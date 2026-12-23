@@ -121,6 +121,11 @@ export function classifyRequestDataClass(request: HalModelRequest): ProviderEgre
     if (!isFieldWebEvidenceItem(item)) return "non-synthetic-evidence";
     fieldDerived = true;
   }
+  // A field step's state carries target-derived text (page titles, script output), so the whole step is
+  // target-derived even when no acquisition rides along.
+  if (!fieldDerived && request.assessmentStep !== undefined) {
+    try { fieldDerived = (JSON.parse(request.assessmentStep.state) as { mode?: unknown } | null)?.mode === "field-web"; } catch { /* not a field step */ }
+  }
   return fieldDerived ? "derived-target-evidence" : "synthetic-evidence";
 }
 

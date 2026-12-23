@@ -20,8 +20,10 @@ export const FIELD_WEB_ENGAGEMENT_DECLARATION: DcsDeclaration = {
   implementedQuestionIds: [FIELD_WEB_QUESTION.questionId], questions: [FIELD_WEB_QUESTION],
   supportedArtifactKinds: ["response"], supportedMediaTypes: ["application/json"],
   requiredEvidenceRoles: ["response"], optionalEvidenceRoles: [],
-  allowedOperations: ["web.fetch", "web.inspect", "network.fetch", "persistence.local"],
-  forbiddenOperations: ["shell.exec", "subprocess.exec", "exploit.exec", "credential.collect", "package.install", "python.run", "command.run", "mcp.invoke"],
+  // `python.run` is model-authored analysis of already committed, redacted acquisitions inside the
+  // qualified isolated worker (ADR 0081). It never opens network or host access.
+  allowedOperations: ["web.fetch", "web.inspect", "network.fetch", "persistence.local", "python.run"],
+  forbiddenOperations: ["shell.exec", "subprocess.exec", "exploit.exec", "credential.collect", "package.install", "command.run", "mcp.invoke"],
   contextPriorityOrder: ["response"], locatorSyntax: "json-pointer", versionSemanticsId: "not-applicable",
 };
 

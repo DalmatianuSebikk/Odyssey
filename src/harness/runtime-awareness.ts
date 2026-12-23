@@ -49,7 +49,7 @@ export const workflowGuide=[
   {task:"Research a vulnerability",route:"Public CVE tool; online lookup requires --online-advisories; offline cache is available"},
   {task:"Verify supplied detection labels",route:"Detection verification tool; actual rule execution needs its own evidence"},
   {task:"Investigate a mission, suspicious content or source evidence",route:"Select the mission in Missions; open /mission to review its brief and approve a scoped handoff"},
-  {task:"Assess live web origins",route:"Ask HAL for an authorized read-only field-web mission; approve the exact origins and local model in the workstation. GET/HEAD only. The operator may explicitly approve an owned loopback laboratory."},
+  {task:"Assess live web origins",route:"Ask HAL for an authorized read-only field-web mission; approve the exact origins and local model in the workstation. GET/HEAD only; with a reviewed Docker worker, HAL can also analyze the redacted observations with isolated Python. The operator may explicitly approve an owned loopback laboratory."},
   {task:"Verify stored field report totals",route:"In a paused or completed field mission, the authorized operator can verify the exact report totals in the qualified isolated Docker worker. Only numeric summary data is used."},
   {task:"Run a qualified laboratory assessment",route:"Missions / engagement workflows; choose the appropriate reviewed lab profile and approvals"},
   {task:"Review knowledge, skills, providers or permissions",route:"Settings / Integrations and AI Models; mission tool grants control effects"},

@@ -668,29 +668,48 @@ export class EngagementWorkflow {
     this.observeCommitted(this.currentRun(run), engagementId);
   }
 
+  // Returns a refusal for field missions, which ends the model step only; the laboratory keeps its fail-closed error path.
   async executePython(engagementId: string, input: unknown, actor: { role: AssessmentAction["actorRole"]; id: string },
-    leaseToken: string, signal?: AbortSignal): Promise<void> {
+    leaseToken: string, signal?: AbortSignal): Promise<string | null> {
     const action = parseAssessmentAction(input);
+    const { engagement, plan } = this.pins(engagementId);
+    const field = isFieldWeb(engagement.profile);
+    // A refused field proposal ends the model step only; the laboratory keeps its fail-closed error path.
+    const fail = (reason: string) => { if (field) return "Proposal refused: " + reason; throw new Error(reason); };
     if (action.capabilityId !== "python.run" || !this.worker ||
         action.parameters.environmentDigest !== this.worker.qualification.environmentDigest) {
-      throw new Error("Qualified pinned Python worker required.");
+      return fail("Qualified pinned Python worker required.");
     }
-    const { engagement, plan } = this.pins(engagementId);
     const script = this.store.engagements.listScriptRevisions(action.missionId, engagementId, action.parameters.scriptId).at(-1);
-    if (!script || script.digest !== action.parameters.scriptDigest || script.runId !== action.runId) throw new Error("Script revision changed.");
+    if (!script || script.digest !== action.parameters.scriptDigest || script.runId !== action.runId) return fail("Script revision changed.");
     const scoped = this.store.listEvidence(action.missionId, action.runId);
-    const inputs = script.inputs.map(pin => {
-      const match = scoped.find(e => e.evidenceId === pin.evidenceId && e.contentHash === pin.contentHash && e.synthetic);
-      if (!match) throw new Error("Python input no longer matches synthetic acquisition.");
-      return { evidenceId: match.evidenceId, contentHash: match.contentHash, rawContent: match.rawContent };
-    });
+    // Field inputs are the redacted acquisitions the model already holds as derived evidence; laboratory inputs stay synthetic.
+    const inputs: { evidenceId: string; contentHash: typeof script.inputs[number]["contentHash"]; rawContent: string }[] = [];
+    for (const pin of script.inputs) {
+      const match = scoped.find(e => e.evidenceId === pin.evidenceId && e.contentHash === pin.contentHash && (field ? isFieldWebEvidenceItem(e) : e.synthetic));
+      if (!match) return fail(field ? "Python input no longer matches a committed field acquisition." : "Python input no longer matches synthetic acquisition.");
+      inputs.push({ evidenceId: match.evidenceId, contentHash: match.contentHash, rawContent: match.rawContent });
+    }
     const now = this.now();
     const gate = authorizeAssessmentAction({ supervisor: this.supervisor, engagement, plan, action, actor, now });
-    if (!gate.allowed) { this.store.recordAudit(gate.audit); throw new Error(gate.reason); }
+    if (!gate.allowed) {
+      this.store.recordAudit(gate.audit);
+      if (field) return `Proposal refused (${gate.reasonCode}): ${gate.reason}`;
+      throw new Error(gate.reason);
+    }
     // Reserve the worst-case JSON representation of bounded worker text plus provenance metadata.
     const maxOutputBytes = 8192;
     const reservedBytes = maxOutputBytes * 6 + 4096;
-    const receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, reservedBytes, now, leaseToken);
+    let receipt: ReturnType<MonolithStore["engagements"]["reserveAction"]>;
+    if (field) {
+      try { receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, reservedBytes, now, leaseToken); }
+      catch (error) {
+        const reason = (error instanceof Error ? error.message : "The script could not be reserved.").slice(0, 512);
+        this.store.recordAudit({ ...gate.audit, auditId: deriveStableId("aud", [gate.audit.auditId, "field-python-reservation-denied"]), decidedAt: this.now(),
+          decision: "deny", reasonCode: "field-python-reservation-denied", reason });
+        return "Proposal refused: " + reason;
+      }
+    } else receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, reservedBytes, now, leaseToken);
     const run = this.store.getRun(action.missionId, action.runId)!;
     const timeoutMs = Math.min(30000, engagement.limits.wallMs - (Date.parse(now) - Date.parse(run.createdAt)),
       Date.parse(engagement.authorization.validUntil) - Date.parse(now));
@@ -727,7 +746,7 @@ export class EngagementWorkflow {
     const evidence: EvidenceRecord = {
       evidenceId: deriveStableId("ev", [action.missionId, action.runId, receipt.actionDigest]),
       missionId: action.missionId, runId: action.runId, artifactKind: "python-result", mediaType: "application/json",
-      basis: "observed", synthetic: true, trustClass: "untrusted-artifact",
+      basis: "observed", synthetic: !field, trustClass: "untrusted-artifact",
       contentHash: sha256Digest(payload), byteLength: new TextEncoder().encode(payload).length, rawContent: payload,
       provenance: { sourceId: script.scriptId, sourceRevision: receipt.actionDigest, sourcePath: null,
         acquisitionMethod: "isolated-python-execution", capturedAt: null, ingestedAt: finishedAt,
@@ -742,6 +761,7 @@ export class EngagementWorkflow {
       throw error;
     }
     this.observeCommitted(this.currentRun(run), engagementId);
+    return null;
   }
 
   private phaseVerified(run: RunRecord, phaseId: string, engagementId: string): boolean {
@@ -1340,7 +1360,7 @@ export class EngagementWorkflow {
       else if (step.action?.capabilityId === "command.run") await this.executeCommand(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (step.action?.capabilityId === "mcp.invoke") await this.executeMcp(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (step.action?.capabilityId === "account.read" || step.action?.capabilityId === "control.inspect") await this.executeProfile(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
-      else if (step.action?.capabilityId === "python.run") await this.executePython(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
+      else if (step.action?.capabilityId === "python.run") refusal = await this.executePython(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (isCognitiveCapability(step.proposal.capabilityId)) {
         const proposal = step.proposal;
         const capabilityId = proposal.capabilityId;
@@ -1369,6 +1389,10 @@ export class EngagementWorkflow {
       else if (step.proposal.capabilityId === "workspace.list" || step.proposal.capabilityId === "workspace.read") {
         this.workspace.project(step, step.proposal, this.now(), token);
         return this.currentRun(run);
+      } else if (isFieldWeb(engagement.profile)) {
+        // A rejected field script revision is refused like any other field proposal, so the model may repair it.
+        try { this.saveHalScriptProposal(engagementId, run.runId, step.phaseId, step.proposal, step.actorId, token); }
+        catch (error) { refusal = "Proposal refused: " + (error instanceof Error ? error.message : "Script revision was not saved.").slice(0, 512); }
       } else this.saveHalScriptProposal(engagementId, run.runId, step.phaseId, step.proposal, step.actorId, token);
       if (refusal) {
         // A refused proposal ends this step only: the next model step sees the refusal and may propose again.

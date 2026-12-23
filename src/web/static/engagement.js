@@ -472,7 +472,9 @@ export function createEngagementPanel(api, onMissionCreated) {
       collection("Original fixture evidence", data.fixtureEvidence, item => `${text(item?.provenance?.sourceId)} · ${text(item?.evidenceId)}`),
       collection("Deterministic observations and features", data.reasoning, item => `${text(item?.kind)} · ${text(item?.propositionKey, item?.featureId)}`),
       collection("Context and model usage", data.usage, item => `${text(item?.operation)} · ${text(item?.adapterId)}`),
-      collection("Coverage", data.coverage ? [data.coverage] : null, item => `${item?.fixturesAcquired ?? "?"}/${item?.fixtureObjectives ?? "?"} fixtures · Python ${item?.pythonVerified ? "verified" : "unverified"}`),
+      collection("Coverage", data.coverage ? [data.coverage] : null, item => engagement.profile === "field-web"
+        ? `${item?.fixturesAcquired ?? "?"}/${item?.fixtureObjectives ?? "?"} origins observed · isolated Python ${text(data.pythonExecution)}`
+        : `${item?.fixturesAcquired ?? "?"}/${item?.fixtureObjectives ?? "?"} fixtures · Python ${item?.pythonVerified ? "verified" : "unverified"}`),
       collection("Approval records", data.approvals, approval => `${text(approval?.kind)} · ${text(approval?.approvalId)}`),
       collection("Runs", data.runs, value => `${text(value?.runId)} · ${text(value?.state)}`));
     if (engagement.profile === "laboratory-terminal" || data.commandTool || rows(data.commandPreviews)?.length || rows(data.commandResults)?.length) {
@@ -681,7 +683,8 @@ export function createEngagementPanel(api, onMissionCreated) {
       const report = node("section", undefined, "engagement-collection");
       report.append(node("h3", "Read-only field assessment report"),
         note(`${data.fieldReport.requests?.observed ?? "?"} responses observed · ${data.fieldReport.requests?.failed ?? "?"} failed`),
-        collection("Configuration observations", data.fieldReport.findings, item => `${text(item?.severity)} · ${text(item?.title)}`));
+        collection("Configuration observations", data.fieldReport.findings, item => `${text(item?.severity)} · ${text(item?.title)}`),
+        collection("Local Python analyses (interpretation, not verification)", data.fieldReport.analyses, item => `${text(item?.scriptId)} · ${text(item?.status)} · read ${rows(item?.inputs)?.length ?? 0} acquisition(s)`));
       const preview = node("details", undefined, "engagement-record");
       preview.append(node("summary", "Redacted field report"), node("pre", text(data.fieldReportPreview), "engagement-record-text mono"));
       report.append(preview);

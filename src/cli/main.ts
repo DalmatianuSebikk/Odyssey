@@ -9,6 +9,7 @@ import type { ProfileGovernanceKind } from "../contracts/assessment-profile.ts";
 import {utilityCapability,type UtilityDesk} from "../mcp/utilities.ts";
 import {OperationalTools,operationalProviderProfile,publicAdvisoryPolicy,verifyDetectionCases,operationalCapabilityReport} from "../mcp/operational-tools.ts";
 import {DockerPythonWorker,type PythonWorker} from "../execution/python-worker.ts";
+import {reviewedToolWorker} from "../execution/tool-registry.ts";
 import {PUBLIC_ADVISORY_CAPABILITY,CHAT_ADVISORY_CAPABILITY} from "../chandra/policy.ts";
 import {lookupPublicAdvisory,advisoryIdPattern,type AdvisorySource} from "../knowledge/public-advisories.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
@@ -1502,8 +1503,14 @@ export async function runCli(
       }
       const store = new MonolithStore({ dbPath });
       try {
+        // Isolated field Python joins the mission only when the reviewed local worker is present; nothing is installed for it.
+        const discovered = create && fieldWeb !== undefined
+          ? await (deps?.discoverChatWorker ?? (deps ? async () => undefined : DockerPythonWorker.discover))() : undefined;
+        const fieldWorker = reviewedToolWorker(discovered);
+        if (fieldWeb !== undefined) io.stderr(fieldWorker ? `Isolated Python analysis pinned to the qualified local worker ${fieldWorker.qualification.imageId}.\n`
+          : "Isolated Python analysis unavailable: no reviewed local Docker worker. The mission proceeds without it.\n");
         const desk = new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-          { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")) });
+          { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(fieldWorker ? { worker: fieldWorker } : {}) });
         let result: unknown;
         if (command === "demo" && !workerImage && !localModel && !webLab && !localReviewer && !accountLab && !controlLab) result = await runEngagementDemo(store, mission, operator!, registry);
         else if (create && fieldWeb !== undefined) {
@@ -1915,7 +1922,7 @@ export async function runCli(
     const server = await startOdysseyWeb({
       ...(workflowDesk?{workflowDesk}:{}),
       engagementDesk: new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-        { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(configured?.options.worker ? { reportWorker: configured.options.worker } : {}) }),
+        { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(configured?.options.worker ? { worker: configured.options.worker } : {}) }),
       ...(getOne(parsed,"hal-profile")==="mock"?{}:{caveman:new Caveman()}),
       mcpDesk,
       store,

@@ -21,6 +21,13 @@ export function requireReviewedToolWorker(worker: PythonWorker): PythonWorkerQua
   return q;
 }
 
+/** The same review as an optional filter: an absent or unreviewed worker pins nothing. */
+export function reviewedToolWorker(worker: PythonWorker | undefined): PythonWorker | undefined {
+  if (!worker) return undefined;
+  try { requireReviewedToolWorker(worker); return worker; }
+  catch { return undefined; }
+}
+
 /** Host-owned source shared by the qualification probe and actual adapter.
  * It runs only in the independently qualified guest. Both binaries and data
  * are checked there before the fixed argument-vector subprocess is launched. */

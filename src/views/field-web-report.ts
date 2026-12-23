@@ -36,8 +36,22 @@ export const FIELD_WEB_REPORT_LIMITATIONS: readonly string[] = [
   "Checks are deterministic header, cookie and certificate rules; they do not replace manual testing.",
   "Links were extracted with a textual parser; script-only navigation and authenticated areas were not assessed.",
 ];
+const FIELD_WEB_PYTHON_LIMITATION = "Local Python analyses are model-authored interpretations of redacted observations from the isolated worker; they are not verification.";
 
 export type FieldWebFindingSeverity = FieldWebSeverity | "unassessed";
+/** One isolated Python analysis of the run. It interpreted redacted observations only and verifies nothing. */
+export interface FieldWebAnalysis {
+  readonly evidenceId: string;
+  readonly scriptId: string;
+  readonly scriptDigest: Sha256Digest;
+  readonly status: string;
+  readonly exitCode: number | null;
+  /** Bounded head of the isolated worker's standard output and tail of its error output. */
+  readonly stdout: string;
+  readonly stderr: string;
+  /** Evidence identifiers of the acquisitions the script read. */
+  readonly inputs: readonly string[];
+}
 export interface FieldWebFinding {
   readonly id: string;
   readonly source: "deterministic-check" | "model-review-request" | "availability";
@@ -79,6 +93,8 @@ export interface FieldWebReport {
   readonly reviewRequests: readonly { readonly concernId: string; readonly step: number; readonly state: AssessmentConcern["state"]; readonly message: string;
     readonly origin: "model" | "host" }[];
   readonly publicAdvisories?: readonly {referenceId:string;source:string;sourceDigest:string|null;content:string;applicability:"unknown"}[];
+  /** Isolated Python results of this run, oldest first. */
+  readonly analyses: readonly FieldWebAnalysis[];
   readonly limitations: readonly string[];
   readonly digest: Sha256Digest;
 }
@@ -94,6 +110,22 @@ function fieldEvidenceOf(evidence: readonly EvidenceRecord[], runId: string) {
     if (!parsed || typeof parsed !== "object" || (parsed as { schemaVersion?: unknown }).schemaVersion !== "field-web-acquisition-v1") return [];
     try { return [{ evidenceId: item.evidenceId, ingestedAt: item.provenance.ingestedAt, acquisition: parseFieldWebAcquisition(parsed) }]; } catch { return []; }
   }).sort((a, b) => a.ingestedAt.localeCompare(b.ingestedAt) || a.evidenceId.localeCompare(b.evidenceId));
+}
+
+/** Only the bounded worker receipt is read; the script source and its input acquisitions never enter the report. */
+function analysesOf(evidence: readonly EvidenceRecord[], runId: string): FieldWebAnalysis[] {
+  return evidence.filter(item => item.runId === runId && item.artifactKind === "python-result")
+    .slice().sort((a, b) => a.provenance.ingestedAt.localeCompare(b.provenance.ingestedAt) || a.evidenceId.localeCompare(b.evidenceId))
+    .flatMap(item => {
+      let parsed: unknown;
+      try { parsed = JSON.parse(item.rawContent); } catch { return []; }
+      if (!parsed || typeof parsed !== "object") return [];
+      const result = parsed as Record<string, unknown>;
+      if (typeof result.status !== "string" || typeof result.scriptDigest !== "string" || typeof result.stdout !== "string" || typeof result.stderr !== "string") return [];
+      return [{ evidenceId: item.evidenceId, scriptId: item.provenance.sourceId, scriptDigest: result.scriptDigest as Sha256Digest, status: result.status,
+        exitCode: typeof result.exitCode === "number" && Number.isSafeInteger(result.exitCode) ? result.exitCode : null,
+        stdout: result.stdout.slice(0, 256), stderr: result.stderr.slice(-256), inputs: item.provenance.derivationLinks }];
+    });
 }
 
 /** Project the field web evidence of one run into an operator report. Pure: no store, no model, no network. */
@@ -112,6 +144,7 @@ export function projectFieldWebReport(input: {
   const receipts = input.actions.filter(receipt => receipt.action.runId === run.runId && isWebOperation(receipt.action.capabilityId) &&
     isFieldWebParameters(receipt.action.parameters));
   const acquired = fieldEvidenceOf(input.evidence, run.runId);
+  const analyses = analysesOf(input.evidence, run.runId);
   const originOf = (scopeId: string) => scope.origins[Number(scopeId.slice("scope-".length))] ?? scopeId;
 
   const observations: FieldWebObservation[] = acquired.map(({ evidenceId, acquisition }) => ({
@@ -175,7 +208,7 @@ export function projectFieldWebReport(input: {
       responseBytes: acquired.reduce((sum, item) => sum + item.acquisition.bodyBytes, 0),
       sensitiveExposures: acquired.filter(item => item.acquisition.sensitive).length,
     },
-    observations, findings, reviewRequests, ...(input.publicAdvisories?.length?{publicAdvisories:input.publicAdvisories.map(ref=>({referenceId:ref.referenceId,source:ref.sourceId,sourceDigest:ref.sourceRevision,content:ref.content,applicability:"unknown" as const}))}:{}), limitations: FIELD_WEB_REPORT_LIMITATIONS,
+    observations, findings, reviewRequests, ...(input.publicAdvisories?.length?{publicAdvisories:input.publicAdvisories.map(ref=>({referenceId:ref.referenceId,source:ref.sourceId,sourceDigest:ref.sourceRevision,content:ref.content,applicability:"unknown" as const}))}:{}), analyses, limitations: analyses.length ? [...FIELD_WEB_REPORT_LIMITATIONS, FIELD_WEB_PYTHON_LIMITATION] : FIELD_WEB_REPORT_LIMITATIONS,
   };
   return { ...body, digest: hashCanonicalValue(body) };
 }
@@ -209,6 +242,14 @@ export function renderFieldWebReport(report: FieldWebReport): string {
   if(report.publicAdvisories?.length){
     lines.push("", "## Cached public advisory references", "Applicability to the assessed target is unknown without matched inventory and patch evidence.");
     for(const advisory of report.publicAdvisories)lines.push(`- ${advisory.referenceId} · ${advisory.source} · ${advisory.sourceDigest??"unknown"}`,"```json",advisory.content.replace(/\r?\n/g," "),"```");
+  }
+  if (report.analyses.length) {
+    lines.push("", "## Local Python analyses", "Model-authored scripts ran inside the isolated local worker on redacted observations. Their output is interpretation, not verification.");
+    for (const item of report.analyses) {
+      lines.push(`- \`${item.scriptId}\` (revision digest \`${item.scriptDigest}\`): ${item.status}${item.exitCode !== null ? `, exit ${item.exitCode}` : ""} · read ${item.inputs.length} acquisition(s) · evidence \`${item.evidenceId}\``);
+      const output = [item.stdout, item.stderr].filter(part => part !== "").join(" … ").replace(/\s+/g, " ").trim();
+      if (output) lines.push(`  - Output: ${output.slice(0, 512)}`);
+    }
   }
   lines.push("", "## Limitations");
   for (const limitation of report.limitations) lines.push(`- ${limitation}`);

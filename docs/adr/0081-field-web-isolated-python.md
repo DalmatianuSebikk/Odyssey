@@ -1,0 +1,14 @@
+# ADR 0081 — Isolated Python analysis in field web missions
+
+HAL can author and run bounded Python inside a live `field-web` mission to parse, compare or compute over the responses the survey already acquired. It extends [ADR 0066](0066-field-web-engagement.md) with the isolated worker of [ADR 0052](0052-isolated-python-assessment-worker.md) and the model-authored analysis protocol of [ADR 0072](0072-operational-chat-and-public-advisories.md). It adds no network, shell, exploit, credential or installation capability.
+
+- **Scope is pinned at creation, not chosen by the model.** `script.create`, `script.revise` and `python.run` join a field engagement only as one complete set tied to `workerEnvironmentDigest`, and only when a reviewed qualified local worker is available when the mission is created. The CLI reports on standard error whether isolated Python was pinned; the workstation states the condition before approval. Without such a worker the mission stays read-only.
+- **Inputs are derived observations only.** A field script may read the committed acquisitions of its run: the same redacted records the local model sees. Original response bytes never enter the worker. Input bytes plus source stay within the qualified worker's payload bound, and the existing source, count, per-input and output limits apply. CHANDRA authorizes each action against the engagement, plan, phase and pinned worker; MONOLITH rechecks the script revision, input pins, worker environment and verified cleanup before storing a result.
+- **Results are derived target data.** A Python result is stored as non-synthetic evidence linked to its input acquisitions. Every field step request is classified `derived-target-evidence`, so CHANDRA denies it to every non-loopback provider even before a response is acquired. Script output is labelled interpretation for the model and the operator; the report's findings still come only from the deterministic checks.
+- **Failure stays bounded.** A refused or invalid proposal fails one step, and three consecutive failures end the run as partial. The same source and inputs can be attempted once; a repeat is refused with an audit record. Repair uses a new revision, as in the laboratory.
+
+Consequences: a changed worker image requires a new engagement, as in the laboratory. The report lists local Python analyses with their script and input lineage.
+
+Validation: `bun test` passed 2,107 tests across 213 files. Fake reviewed workers cover the contracts, CHANDRA and MONOLITH ledger rules, HAL validation and prompt, the desk workflow from creation to report, refusals, and CLI creation with the worker discovery hook. No Docker-backed or real-model field Python run has been performed; that qualification is open.
+
+[Milestone](../milestones/ENG-15-field-web.md) · [Code map](../CODEMAP.md#field-web-engagement)

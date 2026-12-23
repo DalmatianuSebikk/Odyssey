@@ -47,6 +47,7 @@ function mock(result: unknown): HalModelAdapter {
   return { identity, async invoke() { return { ok: true, adapterIdentity: identity, providerUsage: null, output: result as HalUntrustedOutput }; } };
 }
 const accepted = (value: unknown, req = request()) => validateAssessmentStepOutput(value, req) === null;
+type Shape = { properties: { capabilityId: { const: string }; parameters: { anyOf: { properties: Record<string, { const?: string }> }[] } } };
 
 describe("HAL field web assessment step", () => {
   test("accepts field-derived evidence only in field mode and only when intact", () => {
@@ -98,7 +99,6 @@ describe("HAL field web assessment step", () => {
   });
 
   test("constrains local generation to field action shapes", () => {
-    type Shape = { properties: { capabilityId: { const: string }; parameters: { anyOf: { properties: Record<string, { const?: string }> }[] } } };
     const schema = assessmentResponseSchema(request()) as { anyOf: { properties: { capabilityProposals: { items: { anyOf: Shape[] } } } }[] };
     const shapes = schema.anyOf[0]!.properties.capabilityProposals.items.anyOf;
     const fetchShape = shapes.find(shape => shape.properties.capabilityId.const === "web.fetch")!.properties.parameters.anyOf[0]!;
@@ -114,6 +114,62 @@ describe("HAL field web assessment step", () => {
     expect(classifyRequestDataClass(request({ untrustedEvidence: [item({ synthetic: true }), item()] }))).toBe("derived-target-evidence");
     expect(classifyRequestDataClass(request({ untrustedEvidence: [item(), item({ rawContent: foreign, contentHash: sha256Digest(foreign) })] }))).toBe("non-synthetic-evidence");
     expect(classifyRequestDataClass(laboratory())).toBe("synthetic-evidence");
-    expect(classifyRequestDataClass(request({ untrustedEvidence: [] }))).toBe("synthetic-evidence");
+    // A field step always carries target-derived scope and offers, even before the first acquisition.
+    expect(classifyRequestDataClass(request({ untrustedEvidence: [] }))).toBe("derived-target-evidence");
+  });
+});
+
+describe("HAL field web Python analysis", () => {
+  const worker = sha256Digest("field-worker-environment");
+  const sourceDigest = sha256Digest("import json, sys\nprint(json.dumps({'n': len(json.load(sys.stdin))}))\n");
+  const pythonState = JSON.stringify({ mode: "field-web", scopeEntries: entries, offers: [], fetched: [], verified: false,
+    python: { workerEnvironmentDigest: worker, evidence: [{ evidenceId: "ev-a", contentHash: digest }],
+      scripts: [{ scriptId: "response-analysis", revision: 1, digest: sourceDigest }] } });
+  const capabilities = ["web.fetch", "web.inspect", "script.create", "script.revise", "python.run"];
+  const stepRequest = () => request({ assessmentStep: { step: 2, phaseId: "surface", state: pythonState }, allowedCapabilities: capabilities });
+  const pin = { evidenceId: "ev-a", runId: "r", contentHash: digest };
+  const create = (scriptId: string, inputs: unknown[] = [pin]) =>
+    proposal({ scriptId, revision: 1, previousDigest: null, purpose: "Count inputs", source: "import json, sys\n", inputs }, "script.create");
+  const revise = (previousDigest: string) =>
+    proposal({ scriptId: "response-analysis", revision: 2, previousDigest, purpose: "Repair", source: "import json, sys\n", inputs: [pin] }, "script.revise");
+  const run = (scriptDigest = sourceDigest, environmentDigest = worker) => proposal({ scriptId: "response-analysis", scriptDigest, environmentDigest }, "python.run");
+  const error = (value: HalUntrustedOutput) => validateAssessmentStepOutput(value, stepRequest());
+
+  test("offers Python only against the qualified worker pinned in the step state", () => {
+    expect(validateAssessmentStepRequest(stepRequest())).toBeNull();
+    expect(validateAssessmentStepRequest(request({ allowedCapabilities: capabilities }))).toContain("pinned qualified worker");
+  });
+
+  test("runs only a saved revision inside the pinned worker", () => {
+    expect(error(output({ capabilityProposals: [run()] }))).toBeNull();
+    expect(error(output({ capabilityProposals: [run(sha256Digest("unsaved source"))] }))).toContain("saved script and the pinned qualified worker");
+    expect(error(output({ capabilityProposals: [run(sourceDigest, sha256Digest("other worker"))] }))).toContain("saved script and the pinned qualified worker");
+  });
+
+  test("saves field scripts only over committed acquisitions and saved revisions", () => {
+    expect(error(output({ capabilityProposals: [create("headers")] }))).toBeNull();
+    const foreign = { ...pin, evidenceId: "ev-other", contentHash: sha256Digest("other") };
+    expect(error(output({ capabilityProposals: [create("headers", [foreign])] }))).toBe("Field script inputs must be acquisitions committed by this run.");
+    expect(error(output({ capabilityProposals: [create("response-analysis")] }))).toBe("Field script revision must extend the saved revisions of this mission.");
+    expect(error(output({ capabilityProposals: [revise(sourceDigest)] }))).toBeNull();
+    expect(error(output({ capabilityProposals: [revise(sha256Digest("stale revision"))] }))).toBe("Field script revision must extend the saved revisions of this mission.");
+  });
+
+  test("explains isolated local analysis and constrains generation to the pinned scripts", () => {
+    const system = buildDomainReasoningMessages(stepRequest(), identity)[0]!.content;
+    expect(system).toContain("inside the qualified isolated worker");
+    expect(system).toContain("json.load(sys.stdin)");
+    expect(buildDomainReasoningMessages(request(), identity)[0]!.content).not.toContain("json.load(sys.stdin)");
+    const shapes = (assessmentResponseSchema(stepRequest()) as { anyOf: { properties: { capabilityProposals: { items: { anyOf: Shape[] } } } }[] })
+      .anyOf[0]!.properties.capabilityProposals.items.anyOf;
+    const parameters = (capabilityId: string) => shapes.find(shape => shape.properties.capabilityId.const === capabilityId)!.properties.parameters as {
+      anyOf: { properties: Record<string, { const?: unknown }> & { inputs?: unknown } }[] };
+    expect(shapes.map(shape => shape.properties.capabilityId.const).sort()).toEqual([...capabilities].sort());
+    expect(parameters("python.run").anyOf[0]!.properties.environmentDigest!.const).toBe(worker);
+    expect(parameters("script.revise").anyOf[0]!.properties).toMatchObject({ scriptId: { const: "response-analysis" }, revision: { const: 2 }, previousDigest: { const: sourceDigest } });
+    const inputs = (shapes.find(shape => shape.properties.capabilityId.const === "script.create")!.properties.parameters as unknown as {
+      properties: { inputs: { maxItems: number; items: { anyOf: { properties: { evidenceId: { const: string } } }[] } } } }).properties.inputs;
+    expect(inputs.maxItems).toBe(1);
+    expect(inputs.items.anyOf.map(item => item.properties.evidenceId.const)).toEqual(["ev-a"]);
   });
 });

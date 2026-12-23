@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "../../src/cli/main.ts";
 import type { HalTransport } from "../../src/hal/provider/transport.ts";
+import type { PythonWorker } from "../../src/execution/python-worker.ts";
+import { REVIEWED_TOOL_WORKER_CHECKS } from "../../src/execution/tool-registry.ts";
+import { sha256Digest } from "../../src/contracts/canonical.ts";
 
 /** Answers the loopback Ollama inventory with the given installed model names. */
 function inventoryTransport(models: readonly string[], calls: string[] = []): HalTransport {
@@ -154,4 +157,51 @@ test("scope flags are explicit: robots policy can be ignored and private address
     // With per-action automation the phase is not pre-approved.
     expect(created.approvals.map((approval: { kind: string }) => approval.kind)).toEqual(["plan"]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** A discovered local worker for the live path; only an unreviewed qualification fails a check. */
+function discoveredWorker(unreviewed = false): PythonWorker {
+  const digest = sha256Digest("field-worker");
+  return { qualification: { schemaVersion: "python-worker-v1", imageId: digest, runtimeDigest: digest, environmentDigest: digest, qualifiedAt: "2026-12-23T10:00:00.000Z",
+    pythonVersion: "3.12.0", checks: Object.fromEntries(REVIEWED_TOOL_WORKER_CHECKS.map(key => [key, !(unreviewed && key === REVIEWED_TOOL_WORKER_CHECKS[0])])) },
+    execute: async () => { throw new Error("Creation dispatches no Python job."); } };
+}
+
+async function createWithWorker(name: string, worker: PythonWorker | undefined) {
+  const space = workspace(name);
+  let out = "", err = "";
+  const result = await runCli(["engagement", "create", "--db", space.db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD],
+    { stdout: text => { out += text; }, stderr: text => { err += text; } }, { transport: inventoryTransport(["test-model"]), discoverChatWorker: async () => worker });
+  return { ...space, exitCode: result.exitCode, out, err };
+}
+
+test("isolated Python joins a field engagement only when a reviewed qualified local worker is discovered", async () => {
+  const trio = ["script.create", "script.revise", "python.run"];
+  const pinned = await createWithWorker("python", discoveredWorker());
+  const unreviewed = await createWithWorker("python-unreviewed", discoveredWorker(true));
+  const missing = await createWithWorker("python-missing", undefined);
+  try {
+    expect(pinned.exitCode).toBe(0);
+    expect(pinned.err).toContain("Isolated Python analysis pinned to the qualified local worker");
+    const created = JSON.parse(pinned.out);
+    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", ...trio]);
+    expect(created.engagement.workerEnvironmentDigest).toBe(sha256Digest("field-worker"));
+    expect(created.plan.phases.map((phase: { capabilities: string[] }) => phase.capabilities)).toEqual([["web.fetch", "web.inspect", ...trio]]);
+    expect(created.pythonExecution).toBe("qualified");
+    expect(created.coverage.limitations.join(" ")).toContain("inside the qualified worker");
+    expect(created.fieldReport.analyses).toEqual([]);
+
+    // An unreviewed or absent worker leaves the scope read-only; nothing is pinned or installed for it.
+    for (const result of [unreviewed, missing]) {
+      expect(result.exitCode).toBe(0);
+      expect(result.err).toContain("Isolated Python analysis unavailable");
+      expect(result.err).not.toContain("pinned to the qualified local worker");
+      const created = JSON.parse(result.out);
+      expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect"]);
+      expect(created.engagement.workerEnvironmentDigest).toBeUndefined();
+      expect(created.plan.phases.map((phase: { capabilities: string[] }) => phase.capabilities)).toEqual([["web.fetch", "web.inspect"]]);
+      expect(created.pythonExecution).toBe("unavailable");
+      expect(created.coverage.limitations.join(" ")).toContain("unavailable");
+    }
+  } finally { for (const space of [pinned, unreviewed, missing]) rmSync(space.dir, { recursive: true, force: true }); }
 });

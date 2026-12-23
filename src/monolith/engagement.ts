@@ -9,8 +9,8 @@ import {
   type AssessmentPhase, type AssessmentPlanRevision, type EngagementRevision,
 } from "../contracts/engagement.ts";
 import {
-  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_SERVICE, isFieldWebParameters, parseFieldWebAcquisition,
-  parseFieldWebParameters, resolveFieldWebTarget,
+  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES, FIELD_WEB_SERVICE, isFieldWebEvidenceItem, isFieldWebParameters,
+  parseFieldWebAcquisition, parseFieldWebParameters, resolveFieldWebTarget,
 } from "../contracts/field-web.ts";
 import { ASSESSMENT_ACCOUNT_SERVICE, accountCredentialReference, accountReadScopeDigest, parseAccountReadEvidence, type AccountReadEvidence, type AccountReadScope } from "../contracts/assessment-session.ts";
 import { CONTROL_EVIDENCE_ARTIFACT_ID, parseControlEvidence } from "../contracts/assessment-profile.ts";
@@ -944,8 +944,10 @@ export class EngagementLedger {
         return null;
       }
       const fieldWeb = isWebOperation(receipt.action.capabilityId) && isFieldWebParameters(receipt.action.parameters);
+      // A field engagement holds only live-derived evidence: committed acquisitions and isolated Python results over them.
+      const liveDerived = fieldWeb || engagement.profile === "field-web";
       if (evidence.missionId !== missionId || evidence.runId !== receipt.action.runId ||
-          (fieldWeb ? evidence.synthetic !== false : !evidence.synthetic) || evidence.trustClass !== "untrusted-artifact" ||
+          (liveDerived ? evidence.synthetic !== false : !evidence.synthetic) || evidence.trustClass !== "untrusted-artifact" ||
           evidence.byteLength > receipt.reservedBytes || new TextEncoder().encode(evidence.rawContent).length !== evidence.byteLength ||
           evidence.provenance.sourceRevision !== receipt.actionDigest ||
           (receipt.action.capabilityId === "fixture.fetch" && (evidence.contentHash !== receipt.action.parameters.contentHash ||
@@ -1028,7 +1030,7 @@ export class EngagementLedger {
         }
         failureReason = status === "failed" ? `Reviewed MCP execution outcome: ${result.status}${result.exitCode === 77 ? " (advertisement or identity denied before invocation)" : ""}.` : null;
       }
-      if (receipt.action.capabilityId === "python.run" && engagement.profile === "laboratory-terminal") {
+      if (receipt.action.capabilityId === "python.run" && (engagement.profile === "laboratory-terminal" || engagement.profile === "field-web")) {
         const pin = receipt.action.parameters;
         const script = this.listScripts(missionId, engagementId).find(item => item.digest === pin.scriptDigest);
         const result = JSON.parse(evidence.rawContent);
@@ -1037,7 +1039,16 @@ export class EngagementLedger {
             result.scriptDigest !== script.digest || result.sourceDigest !== script.sourceDigest || result.environmentDigest !== pin.environmentDigest ||
             result.cleanupVerified !== true || hashCanonicalValue(result.inputs) !== hashCanonicalValue(script.inputs) ||
             hashCanonicalValue(evidence.provenance.derivationLinks) !== hashCanonicalValue(script.inputs.map(input => input.evidenceId)) ||
-            ((result.status === "succeeded" && result.exitCode === 0) !== (status === "succeeded"))) throw new Error("Terminal Python result does not match the authorized reservation.");
+            ((result.status === "succeeded" && result.exitCode === 0) !== (status === "succeeded"))) {
+          throw new Error(engagement.profile === "field-web"
+            ? "Field Python result does not match the authorized reservation." : "Terminal Python result does not match the authorized reservation.");
+        }
+        if (engagement.profile === "field-web") {
+          // The result may describe only acquisitions that are still committed and unchanged in this run.
+          const committed = this.fieldInputs(missionId, engagementId, receipt.action.runId);
+          if (script.inputs.some(input => committed.find(item => item.evidenceId === input.evidenceId)?.contentHash !== input.contentHash))
+            throw new Error("Field Python source evidence changed before result delivery.");
+        }
       }
       const committed = persistEvidence(evidence);
       return this.writeActionOutcome(receipt, status, now, failureReason, committed.evidenceId);
@@ -1101,6 +1112,25 @@ export class EngagementLedger {
     });
   }
 
+  /** Acquisitions a field script may pin: successful authorized reads of this run whose committed record is
+   * still an intact field web acquisition. These are the only target-derived inputs the isolated worker receives. */
+  fieldInputs(missionId: string, engagementId: string, runId: string): { evidenceId: string; contentHash: Sha256Digest; byteLength: number }[] {
+    const inputs: { evidenceId: string; contentHash: Sha256Digest; byteLength: number }[] = [];
+    for (const receipt of this.listActions(missionId, engagementId)) {
+      if (receipt.action.runId !== runId || receipt.status !== "succeeded" || receipt.evidenceId === null ||
+          !isWebOperation(receipt.action.capabilityId) || !isFieldWebParameters(receipt.action.parameters)) continue;
+      const row = this.db.query<{ content_hash: Sha256Digest; byte_length: number; raw_content: string; synthetic: number; artifact_kind: string; media_type: string; trust_class: string }>(
+        `SELECT e.content_hash,e.byte_length,e.raw_content,e.synthetic,e.artifact_kind,e.media_type,e.trust_class FROM evidence_records e
+          JOIN evidence_run_links l ON l.mission_id=e.mission_id AND l.evidence_id=e.evidence_id WHERE e.mission_id=? AND l.run_id=? AND e.evidence_id=?`)
+        .get(missionId, runId, receipt.evidenceId);
+      if (row && isFieldWebEvidenceItem({ artifactKind: row.artifact_kind, mediaType: row.media_type, synthetic: row.synthetic === 1,
+        trustClass: row.trust_class, rawContent: row.raw_content, contentHash: row.content_hash })) {
+        inputs.push({ evidenceId: receipt.evidenceId, contentHash: row.content_hash, byteLength: row.byte_length });
+      }
+    }
+    return inputs;
+  }
+
   private verifiedCommandPin(missionId: string, engagementId: string, runId: string, phase: AssessmentPhase) {
     const expected = this.webInputPins(missionId, engagementId, runId, phase);
     const review = this.toolReview(missionId, engagementId);
@@ -1142,7 +1172,7 @@ export class EngagementLedger {
           Date.parse(recordedAt) - Date.parse(run.created_at) >= engagement.limits.wallMs ||
           (revision.authorRole === "operator" && revision.authorId !== engagement.operatorIdentity) ||
           !this.activeApproval(missionId, engagementId, planDigest, "plan", planDigest, recordedAt)) {
-        throw new Error("Script revision is outside the active laboratory workspace.");
+        throw new Error("Script revision is outside the active engagement workspace.");
       }
       const previous = this.db.query<Row>(`SELECT payload FROM assessment_script_revisions WHERE mission_id=? AND engagement_id=?
         AND script_id=? ORDER BY revision DESC LIMIT 1`).get(missionId, engagementId, revision.scriptId);
@@ -1160,14 +1190,24 @@ export class EngagementLedger {
         if (hashCanonicalValue(revision.inputs) !== hashCanonicalValue(expected))
           throw new Error("Web script inputs must match successful authorized resource acquisitions or the verified command in approved order.");
       }
-      for (const pin of revision.inputs) {
-        const match = this.db.query<{ content_hash: string; synthetic: number; acquisition_json: string | null }>(`SELECT e.content_hash,e.synthetic,l.acquisition_json
-          FROM evidence_records e JOIN evidence_run_links l ON l.mission_id=e.mission_id AND l.evidence_id=e.evidence_id
-          WHERE e.mission_id=? AND l.run_id=? AND e.evidence_id=?`).get(missionId, pin.runId, pin.evidenceId);
-        if (pin.runId !== runId || !match ||
-            (match.acquisition_json === null ? match.synthetic !== 1 : JSON.parse(match.acquisition_json).synthetic !== true) ||
-            match.content_hash !== pin.contentHash) {
-          throw new Error("Script input is outside the current synthetic evidence snapshot.");
+      if (engagement.profile === "field-web") {
+        // A field script reads only acquisitions committed by this run. The worker payload bound is checked
+        // here as well as at dispatch, so an oversized pin set never reserves an action.
+        const committed = this.fieldInputs(missionId, engagementId, runId);
+        const bytes = revision.inputs.reduce((sum, pin) => sum + (committed.find(item => item.evidenceId === pin.evidenceId && item.contentHash === pin.contentHash)?.byteLength ?? 0), 0);
+        if (revision.inputs.some(pin => pin.runId !== runId || !committed.some(item => item.evidenceId === pin.evidenceId && item.contentHash === pin.contentHash)))
+          throw new Error("Field script inputs must be acquisitions committed by this run.");
+        if (bytes + revision.byteLength > FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES) throw new Error("Field script inputs exceed the isolated worker payload budget.");
+      } else {
+        for (const pin of revision.inputs) {
+          const match = this.db.query<{ content_hash: string; synthetic: number; acquisition_json: string | null }>(`SELECT e.content_hash,e.synthetic,l.acquisition_json
+            FROM evidence_records e JOIN evidence_run_links l ON l.mission_id=e.mission_id AND l.evidence_id=e.evidence_id
+            WHERE e.mission_id=? AND l.run_id=? AND e.evidence_id=?`).get(missionId, pin.runId, pin.evidenceId);
+          if (pin.runId !== runId || !match ||
+              (match.acquisition_json === null ? match.synthetic !== 1 : JSON.parse(match.acquisition_json).synthetic !== true) ||
+              match.content_hash !== pin.contentHash) {
+            throw new Error("Script input is outside the current synthetic evidence snapshot.");
+          }
         }
       }
       this.assertBudget(engagement, plan, phase, revision.byteLength);

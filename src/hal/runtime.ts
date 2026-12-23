@@ -72,9 +72,12 @@ export function validateAssessmentStepRequest(request: HalDomainReasoningRequest
       request.trustedFraming.dcsVersion !== request.dcsVersion || request.trustedFraming.questionId !== request.questionId) {
     return "Assessment-step request requires exact mission, run and domain pins.";
   }
+  // Field Python analysis is offered only against the worker pinned inside the step state.
+  const field = fieldWebStep(request);
+  if (request.allowedCapabilities.includes("python.run") && field && !field.python?.workerEnvironmentDigest) return "Field web Python execution requires a pinned qualified worker.";
   // Field web steps additionally carry intact target-derived records; nothing else non-synthetic passes.
   if (!Array.isArray(request.untrustedEvidence) || request.untrustedEvidence.some(value =>
-    value.trustClass !== "untrusted-artifact" || (!value.synthetic && !(fieldWebStep(request) && isFieldWebEvidenceItem(value))))) {
+    value.trustClass !== "untrusted-artifact" || (!value.synthetic && !(field && isFieldWebEvidenceItem(value))))) {
     return "Assessment-step evidence must be synthetic laboratory data.";
   }
   if (step.menu !== undefined) {
@@ -100,16 +103,45 @@ export function validateAssessmentStepRequest(request: HalDomainReasoningRequest
   return null;
 }
 
+/** The isolated Python surface of a field step, as pinned by the host: the worker, the acquisitions a
+ * script may read and the saved script revisions. Absent when the run pins no worker. */
+interface FieldPythonState {
+  readonly workerEnvironmentDigest: string | null;
+  readonly evidence: readonly { readonly evidenceId: string; readonly contentHash: string }[];
+  readonly scripts: readonly { readonly scriptId: string; readonly revision: number; readonly digest: string }[];
+}
+
+function fieldPython(state: Record<string, unknown>): FieldPythonState | null {
+  const python: unknown = state.python;
+  if (python === null || typeof python !== "object" || Array.isArray(python)) return null;
+  const record = python as Record<string, unknown>;
+  // Only the pins matter here; the host may add descriptive fields (paths, sources, feedback) for the model.
+  const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+  return {
+    workerEnvironmentDigest: typeof record.workerEnvironmentDigest === "string" && digest(record.workerEnvironmentDigest) ? record.workerEnvironmentDigest : null,
+    evidence: Array.isArray(record.evidence) ? record.evidence.filter((pin): pin is { evidenceId: string; contentHash: string } =>
+      isRecord(pin) && identifier(pin.evidenceId) && digest(pin.contentHash)) : [],
+    scripts: Array.isArray(record.scripts) ? record.scripts.filter((script): script is { scriptId: string; revision: number; digest: string } =>
+      isRecord(script) && identifier(script.scriptId) && Number.isSafeInteger(script.revision) && digest(script.digest)) : [],
+  };
+}
+
 /** A field web step declares its mode inside the pinned step state. */
-function fieldWebStep(request: HalDomainReasoningRequest): { readonly scopeEntries: readonly { readonly fixtureId: string; readonly contentHash: string }[] } | null {
+function fieldWebStep(request: HalDomainReasoningRequest): {
+  readonly scopeEntries: readonly { readonly fixtureId: string; readonly contentHash: string }[];
+  readonly python: FieldPythonState | null;
+} | null {
   if (!request.assessmentStep) return null;
   try {
     const state: unknown = JSON.parse(request.assessmentStep.state);
     if (typeof state !== "object" || state === null || Array.isArray(state) || (state as { mode?: unknown }).mode !== "field-web") return null;
     const entries: unknown = (state as { scopeEntries?: unknown }).scopeEntries;
     if (!Array.isArray(entries)) return null;
-    return { scopeEntries: entries.filter((entry): entry is { fixtureId: string; contentHash: string } =>
-      exactObject(entry, ["fixtureId", "contentHash"]) && identifier(entry.fixtureId) && digest(entry.contentHash)) };
+    return {
+      scopeEntries: entries.filter((entry): entry is { fixtureId: string; contentHash: string } =>
+        exactObject(entry, ["fixtureId", "contentHash"]) && identifier(entry.fixtureId) && digest(entry.contentHash)),
+      python: fieldPython(state as Record<string, unknown>),
+    };
   } catch {
     return null;
   }
@@ -166,9 +198,16 @@ function validateAssessmentProposal(value: unknown, request: HalDomainReasoningR
       try {
         return parseCommandParameters(parameters).inputs.every(pin => pin.runId === request.runId) ? null : "Command inputs must match the current run.";
       } catch { return "Invalid reviewed command proposal."; }
-    case "python.run":
-      return exactObject(parameters, ["scriptId", "scriptDigest", "environmentDigest"]) && identifier(parameters.scriptId) &&
-        digest(parameters.scriptDigest) && digest(parameters.environmentDigest) ? null : "Invalid assessment python.run parameters.";
+    case "python.run": {
+      if (!(exactObject(parameters, ["scriptId", "scriptDigest", "environmentDigest"]) && identifier(parameters.scriptId) &&
+          digest(parameters.scriptDigest) && digest(parameters.environmentDigest))) return "Invalid assessment python.run parameters.";
+      // A field run may only execute a revision the host saved and inside the worker it pinned.
+      if (field && !(field.python?.workerEnvironmentDigest === parameters.environmentDigest &&
+          field.python?.scripts.some(script => script.scriptId === parameters.scriptId && script.digest === parameters.scriptDigest))) {
+        return "Field python.run must reference a saved script and the pinned qualified worker of this mission.";
+      }
+      return null;
+    }
     case "workspace.list":
       return exactObject(parameters, []) ? null : "Invalid assessment workspace.list parameters.";
     case "workspace.read":
@@ -195,6 +234,18 @@ function validateAssessmentProposal(value: unknown, request: HalDomainReasoningR
           return "Invalid or repeated assessment script input pin.";
         }
         evidenceIds.add(pin.evidenceId);
+      }
+      if (field) {
+        // A field script reads only acquisitions the host committed in this run, and extends the saved revisions.
+        if (parameters.inputs.some((pin: { evidenceId: string; contentHash: string }) =>
+          !field.python?.evidence.some(item => item.evidenceId === pin.evidenceId && item.contentHash === pin.contentHash))) {
+          return "Field script inputs must be acquisitions committed by this run.";
+        }
+        const python = field.python;
+        if (capabilityId === "script.create" ? python?.scripts.some(script => script.scriptId === parameters.scriptId)
+          : !python?.scripts.some(script => script.scriptId === parameters.scriptId && script.digest === parameters.previousDigest && script.revision === (parameters.revision as number) - 1)) {
+          return "Field script revision must extend the saved revisions of this mission.";
+        }
       }
       return null;
     }

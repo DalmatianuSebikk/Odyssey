@@ -6,7 +6,7 @@ import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
-import { FIELD_WEB_EVIDENCE_MAX_BYTES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope } from "../contracts/field-web.ts";
+import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope } from "../contracts/field-web.ts";
 import { projectWebReport, renderReviewedWebReport } from "../views/assessment-report.ts";
 import { projectFieldWebReport, renderFieldWebReport } from "../views/field-web-report.ts";
 import { projectDeskCognition } from "./assessment-cognition.ts";
@@ -20,7 +20,7 @@ import { parseMcpExecutionEvidence, type McpInvokeParameters } from "../contract
 import { assessMcpResult } from "../discovery/assessment-mcp.ts";
 import { readAssessmentMcpMethodReference } from "../knowledge/assessment-method.ts";
 import { projectAssessmentMcpParticipation } from "../views/participation.ts";
-import { qualifyReviewedTool, requireReviewedToolWorker } from "../execution/tool-registry.ts";
+import { qualifyReviewedTool, requireReviewedToolWorker, reviewedToolWorker } from "../execution/tool-registry.ts";
 import { executeFieldReportReview, expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST, fieldReportReviewInput, verifyFieldReportReview } from "../execution/field-report-verifier.ts";
 import { executeReviewedCommand } from "../execution/command-executor.ts";
 import { assessWebPythonResult } from "../discovery/web-engagement/index.ts";
@@ -82,6 +82,10 @@ const FIELD_WEB_DESK_LIMITATIONS = [
   "Only derived, redacted observations reach the local model; original responses stay on this machine.",
   "Checks and model review requests are observations for the operator, never confirmed vulnerabilities.",
 ] as const;
+const FIELD_WEB_PYTHON_LIMITATIONS = {
+  pinned: "Isolated Python runs only inside the qualified worker without network access; its output is derived interpretation, never verification.",
+  unavailable: "Isolated Python analysis is unavailable: no reviewed qualified worker was pinned to this mission.",
+} as const;
 
 type MockStepState = {
   fixturePins: { fixtureId: string; contentHash: string }[];
@@ -225,7 +229,8 @@ export class EngagementDesk {
     private readonly qualifyMcp: typeof qualifyAssessmentMcp = qualifyAssessmentMcp, private readonly mcpExecutor: typeof executeAssessmentMcp = executeAssessmentMcp,
     private readonly accountExecutor: typeof executeAccountRead = executeAccountRead,
     private readonly accountRecovery: typeof recoverAccountCredential = recoverAccountCredential,
-    private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore; readonly reportWorker?: PythonWorker } = {}) {}
+    /** `worker` is the reviewed qualified worker for isolated field Python and operator report verification. */
+    private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore; readonly worker?: PythonWorker } = {}) {}
 
   private engagement(missionId: string, engagementId: string): EngagementRevision {
     const record = this.store.engagements.currentEngagement(missionId, engagementId);
@@ -282,15 +287,17 @@ export class EngagementDesk {
       const command = evidence.find(record => record.artifactKind === "command-result" && item.provenance.derivationLinks.includes(record.evidenceId));
       return !!command && assessTerminalPythonResult(item, orderedOriginals(item.runId), command);
     };
+    const field = isFieldWeb(engagement.profile);
     const executionResults = evidence.filter(item => item.artifactKind === "python-result").map(item => ({
       evidenceId: item.evidenceId, runId: item.runId, contentHash: item.contentHash, observed: JSON.parse(item.rawContent),
-      verifiedAgainstFixture: terminal ? verifyTerminalPython(item) : verifyPython(item, originals.filter(original => original.runId === item.runId && item.provenance.derivationLinks.includes(original.evidenceId))),
+      // Field results interpret live observations; no fixture exists to verify them against.
+      verifiedAgainstFixture: field ? null : terminal ? verifyTerminalPython(item) : verifyPython(item, originals.filter(original => original.runId === item.runId && item.provenance.derivationLinks.includes(original.evidenceId))),
     }));
     const projections = steps.flatMap(step => step.workspaceResult ? [step.workspaceResult] : []);
     const cognitiveDecisions = steps.flatMap(step => step.cognitionDecision ? [step.cognitionDecision] : []);
     const usedBytes = actions.reduce((sum, item) => sum + item.reservedBytes, 0) + scripts.reduce((sum, item) => sum + item.byteLength, 0) +
       projections.reduce((sum, item) => sum + item.byteLength, 0) + cognitiveDecisions.reduce((sum, item) => sum + new TextEncoder().encode(JSON.stringify(item)).length, 0);
-    const pythonVerified = evidence.some(item => item.artifactKind === "python-result" &&
+    const pythonVerified = !field && evidence.some(item => item.artifactKind === "python-result" &&
       originals.filter(original => original.runId === item.runId).length === engagement.fixtures.length &&
       (terminal ? verifyTerminalPython(item) : verifyPython(item, originals.filter(original => original.runId === item.runId))));
     const reportRun = plan ? runs.find(run => run.runId === deriveStableId("engrun", [missionId, engagementId, plan.digest])) : undefined;
@@ -349,7 +356,9 @@ export class EngagementDesk {
         reservedBytes: usedBytes, byteLimit: engagement.limits.bytes, steps: steps.length, stepLimit: engagement.limits.steps },
       coverage: { fixtureObjectives: engagement.fixtures.length, fixturesAcquired: acquired.size,
         pythonVerified,
-        limitations: isFieldWeb(engagement.profile) ? [...FIELD_WEB_DESK_LIMITATIONS] : ["Synthetic laboratory data only.", "Verification covers the approved fixture and declared Python result."] },
+        limitations: field ? [...FIELD_WEB_DESK_LIMITATIONS, engagement.allowedCapabilities.includes("python.run")
+          ? FIELD_WEB_PYTHON_LIMITATIONS.pinned : FIELD_WEB_PYTHON_LIMITATIONS.unavailable]
+          : ["Synthetic laboratory data only.", "Verification covers the approved fixture and declared Python result."] },
       ...(engagement.assessmentProfile ? { profileAssessment,
         accountRevocation: this.store.engagements.accountRevocation(missionId, engagementId),
         sessionReferences: this.store.engagements.sessionReferences(missionId, engagementId),
@@ -357,7 +366,7 @@ export class EngagementDesk {
         retestLinks, retestHistory, retestComparison } : {}),
       ...(providerExecution ? { providerExecution } : {}), webCriticReview, webReport, webReportPreview: reviewedReport?.markdown ?? (webReport ? renderReviewedWebReport(webReport) : null), reviewedReport, reviewedReports,
       fieldReport, fieldReportPreview: fieldReport ? renderFieldWebReport(fieldReport) : null,
-      ...(fieldReport ? { fieldReportWorkerAvailable: !!this.fieldOptions.reportWorker, fieldReportVerification } : {}),
+      ...(fieldReport ? { fieldReportWorkerAvailable: !!this.fieldOptions.worker, fieldReportVerification } : {}),
       ...(fieldScopeDecisions ? { fieldScopeDecisions } : {}),
       pythonExecution: worker ? "qualified" as const : "unavailable" as const };
   }
@@ -384,11 +393,13 @@ export class EngagementDesk {
     const allowed = field ? ["network.fetch", "persistence.local"] : [isWebLaboratory(engagement.profile) ? "web.lab.read" : "fixture.read", "persistence.local", ...(worker ? ["python.run"] : []), ...(engagement.localReviewer ? ["sal.review"] : []), ...(engagement.toolManifestDigest && worker ? ["command.run"] : []), ...(engagement.mcpManifestDigest && worker ? ["mcp.invoke"] : []), ...(engagement.accountGrant ? ["account.read"] : []), ...(engagement.controlArtifactDigest ? ["control.inspect"] : [])];
     const limits = { softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 };
     // A field engagement may contact exactly its approved origins and may send only
-    // synthetic or derived target data to the local model.
+    // synthetic or derived target data to the local model. CHANDRA grants python.run
+    // only when the pinned qualified worker is loaded for this runtime.
     const supervisor = field ? new ChandraSupervisor(createFieldWebPolicy({ missionId, providerHosts: ["127.0.0.1:11434"],
       targetHosts: field.origins.map(origin => new URL(origin).host), allowPrivateAddresses: field.allowPrivateAddresses,
       allowedSchemes: [...new Set(field.origins.map(origin => new URL(origin).protocol.replace(/:$/, "")))] as ("http" | "https")[],
-      allowedDataClasses: ["synthetic-evidence", FIELD_WEB_DATA_CLASS], limits, maxRetries: 0 }))
+      allowedDataClasses: ["synthetic-evidence", FIELD_WEB_DATA_CLASS], limits, maxRetries: 0,
+      extraCapabilities: worker && engagement.workerEnvironmentDigest ? ["python.run"] : [] }))
       : new ChandraSupervisor(engagement.localModel || engagement.localReviewer ? createM1ProviderPolicy({
         missionId, allowedFixtureRoots: [], allowedProviderHosts: ["127.0.0.1:11434"], allowedDataClasses: ["synthetic-evidence"],
         allowedCapabilities: allowed, limits, maxRetries: 0,
@@ -418,26 +429,37 @@ export class EngagementDesk {
     const validUntil = new Date(Date.parse(now) + (input.validMinutes ?? 120) * 60 * 1000).toISOString();
     const actions = input.maxActions ?? 100;
     const fixtures = fieldScopeEntries(scope);
+    // Isolated Python joins the approved scope only when a reviewed qualified worker is present, and is then pinned to the engagement.
+    const worker = this.fieldWorker();
+    const capabilities = ["web.fetch", "web.inspect", ...(worker ? FIELD_WEB_PYTHON_CAPABILITIES : [])];
     const revision = parseEngagementRevision({
       schemaVersion: "engagement-v1", missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, revision: 1, previousDigest: null,
       recordedAt: now, operatorIdentity: input.operator, kind: "penetration-testing", objective: input.objective,
       authorization: { reference: input.authorization, validFrom: now, validUntil },
-      profile: "field-web", fixtures, allowedCapabilities: ["web.fetch", "web.inspect"], automation: input.automation ?? "phase",
+      profile: "field-web", fixtures, allowedCapabilities: capabilities, ...(worker ? { workerEnvironmentDigest: worker.qualification.environmentDigest } : {}),
+      automation: input.automation ?? "phase",
       limits: { actions, bytes: actions * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: input.maxSteps ?? 60, wallMs: 3_600_000 },
       providerData: "local-only", localModel: input.localModel, fieldScope: scope,
     });
     this.store.createMission({ missionId, title: "ENG field web assessment", objective: revision.objective, createdAt: now, updatedAt: now });
     const engagement = this.store.engagements.appendEngagement(revision);
+    if (worker) this.store.engagements.recordWorkerQualification(missionId, FIELD_WEB_ENGAGEMENT_ID, worker.qualification);
     const plan = this.store.engagements.appendPlan(parseAssessmentPlan({
       schemaVersion: "assessment-plan-v1", missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, engagementDigest: engagement.digest,
       planId: "field-plan", revision: 1, previousDigest: null, recordedAt: now,
       phases: [{ phaseId: "survey", objective: engagement.objective, fixtureIds: fixtures.map(fixture => fixture.fixtureId),
-        capabilities: ["web.fetch", "web.inspect"], maxActions: engagement.limits.actions }],
+        capabilities, maxActions: engagement.limits.actions }],
     }));
     this.store.engagements.approvePlan(missionId, FIELD_WEB_ENGAGEMENT_ID, plan.digest, input.operator, now, validUntil);
     if (revision.automation === "phase") this.store.engagements.approvePhase(missionId, FIELD_WEB_ENGAGEMENT_ID, plan.digest, "survey", input.operator, now, validUntil);
-    this.runtimeFor(engagement, undefined).startRun(FIELD_WEB_ENGAGEMENT_ID);
+    if (worker) this.workers.set(this.key(missionId, FIELD_WEB_ENGAGEMENT_ID), worker);
+    this.runtimeFor(engagement, worker ?? undefined).startRun(FIELD_WEB_ENGAGEMENT_ID);
     return this.status(missionId, FIELD_WEB_ENGAGEMENT_ID);
+  }
+
+  /** Only a reviewed qualified worker may carry field Python; any other worker leaves the capability unpinned. */
+  private fieldWorker(): PythonWorker | undefined {
+    return reviewedToolWorker(this.fieldOptions.worker);
   }
 
   async create(input: CreateLaboratoryInput) {
@@ -581,11 +603,11 @@ export class EngagementDesk {
   /** Operator-only verification of report counts. This local review has no field, shell, or provider egress grant. */
   async verifyFieldReport(missionId: string, engagementId: string, reportDigest: string, operator: string, signal?: AbortSignal) {
     const { engagement, fieldReport: report } = this.status(missionId, engagementId);
-    const worker = this.fieldOptions.reportWorker;
+    const worker = this.fieldOptions.worker;
     if (!worker || !report || report.digest !== engagementHash(reportDigest, "report digest") ||
         engagement.operatorIdentity !== operator || this.store.replayOnly(missionId)) throw new Error("An exact writable field report and its authorized operator are required.");
     const run = this.store.getRun(missionId, report.runId);
-    if (!run || !(isTerminalRunState(run.state) || run.state === "paused" || run.state === "suspended")) throw new Error("Pause or finish the survey before verifying its report.");
+    if (!run || !(isTerminalRunState(run.state) || run.state === "suspended")) throw new Error("Pause or finish the survey before verifying its report.");
     const qualification = requireReviewedToolWorker(worker);
     const input = fieldReportReviewInput(report);
     const expected = expectedFieldReportReview(input);

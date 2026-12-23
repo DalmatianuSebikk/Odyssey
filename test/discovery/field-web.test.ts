@@ -36,8 +36,8 @@ test("field web domain declares the read-only live scope and its non-goals", () 
   expect(FIELD_WEB_ENGAGEMENT_DECLARATION.domainId).toBe("field-web");
   expect(FIELD_WEB_ENGAGEMENT_DECLARATION.status).toBe("field-authorized");
   expect(FIELD_WEB_ENGAGEMENT_DECLARATION.implementedQuestionIds).toEqual([FIELD_WEB_QUESTION.questionId]);
-  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.allowedOperations).toEqual(["web.fetch", "web.inspect", "network.fetch", "persistence.local"]);
-  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.forbiddenOperations).toEqual(["shell.exec", "subprocess.exec", "exploit.exec", "credential.collect", "package.install", "python.run", "command.run", "mcp.invoke"]);
+  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.allowedOperations).toEqual(["web.fetch", "web.inspect", "network.fetch", "persistence.local", "python.run"]);
+  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.forbiddenOperations).toEqual(["shell.exec", "subprocess.exec", "exploit.exec", "credential.collect", "package.install", "command.run", "mcp.invoke"]);
   expect(FIELD_WEB_QUESTION.nonGoals).toContain("Requests outside the approved scope");
 });
 
