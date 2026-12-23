@@ -7,7 +7,7 @@ import {createExtensionCatalogue} from "../../src/extensions/catalogue.ts";
 import {MonolithStore} from "../../src/monolith/index.ts";
 import {OdysseyHarness} from "../../src/harness/index.ts";
 import {createDefaultDomainRegistry} from "../../src/discovery/index.ts";
-import {OperationalTools,verifyDetectionCases,publicAdvisoryPolicy} from "../../src/mcp/operational-tools.ts";
+import {OperationalTools,operationalCapabilityReport,verifyDetectionCases,publicAdvisoryPolicy} from "../../src/mcp/operational-tools.ts";
 import {UtilityDesk} from "../../src/mcp/utilities.ts";
 import {buildPolicyAndRuntime} from "../../src/cli/main.ts";
 import {buildEffectiveProviderSnapshot,BUILTIN_PROVIDER_PROFILES,type ProviderProfile,type HalTransport} from "../../src/hal/index.ts";
@@ -171,6 +171,33 @@ test("capability questions are answered by current scoped configuration without 
     s.replies.push(s.reply("ordinary chat"));
     expect((await harness.chat({missionId:mission,message:"Hello there"})).ok).toBe(true);
     expect(s.bodies[0].tools).toBeUndefined();
+  }finally{s.store.close();}
+});
+
+test("worker binary diagnostics are informational and grant no network capability",()=>{
+  const s=fixture();try{
+    const digest=sha256Digest("worker-environment");
+    const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true},toolInventory:{curlVersion:"8.14.1"}},async execute(){throw Error("a status query cannot execute tools");}};
+    const ops=new OperationalTools(s.store,{worker,online:false});
+    const report=operationalCapabilityReport(profile,ops,()=>"ask");
+    expect(report).toContain("curl 8.14.1 verified in the isolated image");
+    expect(report).toContain("Target-network isolation is verified");
+    expect(ops.definitions().some(tool=>tool.name==="curl")).toBe(false);
+  }finally{s.store.close();}
+});
+
+test("a Docker availability follow-up exposes read-only runtime status without granting tool execution",async()=>{
+  const s=fixture(glm);try{
+    const digest=sha256Digest("worker-environment");
+    const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true}},async execute(){throw Error("Status must not execute a worker job");}};
+    const ops=new OperationalTools(s.store,{worker,online:false,fetchImpl:s.fetchImpl});
+    s.replies.push(s.call("odyssey_harness_status",{topic:"tools"}),s.reply("The isolated worker is configured."));
+    expect((await s.chat(ops,"Try again now, Docker should be online.")).ok).toBe(true);
+    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toEqual(["odyssey_harness_status"]);
+    const response=JSON.parse(s.bodies[1].messages.find((message:any)=>message.role==="tool").content);
+    expect(response.dockerWorker).toEqual({qualified:true,networkIsolationVerified:true});
+    expect(response.liveAssessment).toContain("read-only field workflow");
+    expect(s.fetches).toEqual([]);
   }finally{s.store.close();}
 });
 
@@ -477,7 +504,26 @@ test("field workflow requires locally entered written authorization and exact or
     const approval={id:p.id,digest:p.digest,originMission:mission,approve:true,confirm:true};
     expect((await workflowProposalRequest(approvalRequest(approval),deps,approval,contextOptions,resolveFixtureDirectory,false)).status).toBe(400);expect(creates).toBe(0);expect(s.store.getMission("field-proposal-test")).toBeNull();
     const authorized={...approval,operator:"Operator",authorization:"Written test authorization",localModel:"installed",confirmLive:true};
+    const privateOutsideLoopback={...authorized,allowPrivateAddresses:true};
+    expect((await workflowProposalRequest(approvalRequest(privateOutsideLoopback),deps,privateOutsideLoopback,contextOptions,resolveFixtureDirectory,false)).status).toBe(400);expect(creates).toBe(0);
     expect((await workflowProposalRequest(approvalRequest(authorized),deps,authorized,contextOptions,resolveFixtureDirectory,false)).status).toBe(200);expect(creates).toBe(1);expect(advances).toBe(1);
+  }finally{s.store.close();}
+});
+
+test("an ordinary local security review request offers the approved workflow and requires literal loopback ownership confirmation",async()=>{
+  const s=fixture(glm),registry=createDefaultDomainRegistry();let created=false;
+  try{
+    const desk=new WorkflowProposalDesk(s.store,registry,()=>"route-1",()=>[],()=>undefined);
+    const ops=new OperationalTools(s.store,{online:false,proposals:desk,fetchImpl:s.fetchImpl});
+    s.replies.push(s.call("odyssey_propose_workflow",{missionMode:"create",missionId:"owned-local-review",objective:"Read-only security review of an owned local service",workflow:"field-web",origins:["http://127.0.0.1:3000"]}));
+    expect((await s.chat(ops,"Perform a read-only security assessment of my local application at http://127.0.0.1:3000.")).ok).toBe(true);
+    const p=desk.list(mission)[0]!;
+    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toContain("odyssey_propose_workflow");
+    const deps={store:s.store,workflowDesk:desk,registry,settingsStore:{load:()=>({limits:null,defaultSal:false})},engagementDesk:{async createField(input:any){expect(input.fieldWeb).toEqual(["http://127.0.0.1:3000"]);expect(input.allowPrivateAddresses).toBe(true);created=true;const now=new Date().toISOString();s.store.createMission({missionId:input.missionId,title:"Owned local review",objective:input.objective,createdAt:now,updatedAt:now});},async advance(){}}} as unknown as WebDeps;
+    const approval={id:p.id,digest:p.digest,originMission:mission,approve:true,confirm:true,operator:"Operator",authorization:"Owned local service",localModel:"installed",confirmLive:true};
+    expect((await workflowProposalRequest(approvalRequest(approval),deps,approval,contextOptions,resolveFixtureDirectory,false)).status).toBe(400);expect(created).toBe(false);
+    const confirmed={...approval,allowPrivateAddresses:true};
+    expect((await workflowProposalRequest(approvalRequest(confirmed),deps,confirmed,contextOptions,resolveFixtureDirectory,false)).status).toBe(200);expect(created).toBe(true);
   }finally{s.store.close();}
 });
 

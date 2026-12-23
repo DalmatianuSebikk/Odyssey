@@ -1,5 +1,6 @@
 // The desk is a local service; every mutation follows an explicit operator gesture.
 const ENGAGEMENT_ID = "laboratory";
+const FIELD_ENGAGEMENT_ID = "field";
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;
 const imagePattern = /^sha256:[0-9a-f]{64}$/;
 const nonterminal = new Set(["pending", "running", "paused", "suspended"]);
@@ -118,14 +119,14 @@ function statusScope(result, missionId, engagementId) {
 /** Reattached by the Missions view when it renders; no browser storage or automatic advancement. */
 export function createEngagementPanel(api, onMissionCreated) {
   const element = node("section", undefined, "panel-box engagement-panel");
-  const heading = node("h3", "Synthetic assessment laboratory");
+  const heading = node("h3", "Assessments");
   const availability = note("Checking local engagement service…");
   availability.setAttribute("role", "status");
   const connection = button("Check service", () => void checkService());
   const head = node("div", undefined, "panel-row");
   head.append(heading, connection);
   element.append(head, availability,
-    note("Assessment actions operate on synthetic fixtures. A pinned, qualified local worker can run isolated Python and reviewed terminal commands. External targets, host shell commands and remote model providers are outside this engagement."));
+    note("Laboratory assessments use synthetic fixtures and qualified local Docker workers. Field assessments use the authorized read-only scope displayed in the selected mission."));
 
   const createBox = node("details", undefined, "engagement-create");
   createBox.append(node("summary", "Create a laboratory engagement", "panel-summary"));
@@ -193,7 +194,7 @@ export function createEngagementPanel(api, onMissionCreated) {
   let checking = false;
   let creating = false;
   let missionId = null;
-  let currentEngagementId = ENGAGEMENT_ID;
+  let currentEngagementId = null;
   let data = null;
   let ticket = 0;
   let reading = false;
@@ -223,7 +224,7 @@ export function createEngagementPanel(api, onMissionCreated) {
   }
   form.addEventListener("input", syncCreate);
   form.addEventListener("change", syncCreate);
-  operatorField.addEventListener("input", () => { if (data?.webReport || data?.commandTool) renderStatus(); else { syncControls(); renderConcerns(); } });
+  operatorField.addEventListener("input", () => { if (data?.webReport || data?.fieldReport || data?.commandTool) renderStatus(); else { syncControls(); renderConcerns(); } });
 
   async function checkService() {
     if (checking) return;
@@ -249,7 +250,7 @@ export function createEngagementPanel(api, onMissionCreated) {
     const next = typeof id === "string" && idPattern.test(id) && id !== "general" ? id : null;
     if (next === missionId) return;
     missionId = next;
-    currentEngagementId = ENGAGEMENT_ID;
+    currentEngagementId = null;
     data = null;
     readError = "";
     actionMessage = "";
@@ -271,9 +272,12 @@ export function createEngagementPanel(api, onMissionCreated) {
     syncControls();
     renderConcerns();
     try {
-      const response = await api(`/api/engagement?missionId=${encodeURIComponent(selected)}&engagementId=${encodeURIComponent(selectedEngagement)}`);
+      const query = `missionId=${encodeURIComponent(selected)}${selectedEngagement ? `&engagementId=${encodeURIComponent(selectedEngagement)}` : ""}`;
+      const response = await api(`/api/engagement?${query}`);
       if (request !== ticket || selected !== missionId) return;
-      if (!statusScope(response?.result, selected, selectedEngagement)) throw new Error("No engagement status confirmed for this mission.");
+      const resolved = selectedEngagement ?? response?.result?.engagement?.engagementId;
+      if ((!selectedEngagement && ![ENGAGEMENT_ID, FIELD_ENGAGEMENT_ID].includes(resolved)) || !statusScope(response?.result, selected, resolved)) throw new Error("No engagement status confirmed for this mission.");
+      currentEngagementId = resolved;
       data = response.result;
     } catch (error) {
       if (request !== ticket || selected !== missionId) return;
@@ -423,7 +427,7 @@ export function createEngagementPanel(api, onMissionCreated) {
     }
     const entries = [
       ["Run", text(run?.runId)], ["Run state", text(run?.state)], ["Python execution", text(data.pythonExecution)],
-      ["Laboratory profile", text(engagement.assessmentProfile ?? engagement.profile)], ["Governance", text(engagement.kind)], ["HAL model", text(engagement.localModel, "Deterministic lab mock")], ["Automation", text(engagement.automation)], ["Authorized operator", text(engagement.operatorIdentity)],
+      ["Assessment profile", text(engagement.assessmentProfile ?? engagement.profile)], ["Governance", text(engagement.kind)], ["HAL model", text(engagement.localModel, "Deterministic lab mock")], ["Automation", text(engagement.automation)], ["Authorized operator", text(engagement.operatorIdentity)],
       ["Open concerns", rows(data.concerns) === null ? "Unknown" : String(openConcerns().length)],
       ["Actions charged", data.resources ? String(data.resources.chargedActions) + " / " + String(data.resources.actionLimit) : "Unknown"],
       ["Steps", data.resources ? String(data.resources.steps) + " / " + String(data.resources.stepLimit) : "Unknown"],
@@ -435,6 +439,23 @@ export function createEngagementPanel(api, onMissionCreated) {
       cell.append(note(name), node("strong", value)); summary.append(cell);
     }
     current.append(summary);
+    if (engagement.profile === "field-web" && engagement.fieldScope) {
+      const scope = engagement.fieldScope;
+      const boundary = node("section", undefined, "engagement-collection");
+      const decisions = rows(data.fieldScopeDecisions);
+      boundary.append(node("h3", "CHANDRA · Approved scope"),
+        note(engagement.automation === "phase" ? "Phase approval covers routine read-only actions within the recorded scope. Review requests remain visible below." : "Each action requires operator approval."),
+        note("Approved origins"), ...((rows(scope.origins) ?? []).map(origin => node("p", text(origin), "engagement-record-text mono"))),
+        note("Methods: GET and HEAD"),
+        note("Authorization valid until: " + text(engagement.authorization?.validUntil)),
+        note(scope.respectRobots ? "Robots policy: respected" : "Robots policy: operator-approved exception"),
+        note(scope.allowPrivateAddresses ? "Address scope: explicitly authorized private or loopback origins" : "Address scope: public origins"),
+        note("Path exclusions: " + ((rows(scope.excludePaths) ?? []).map(path => text(path)).join(", ") || "None")),
+        note(decisions ? `${decisions.filter(item => item.decision === "allow").length} allowed · ${decisions.filter(item => item.decision === "deny").length} denied gate decisions` : "Scope decisions are unavailable in this response."),
+        collection("Scope decisions", decisions, item => `${text(item?.decision)} · ${text(item?.reason)}`),
+        collection("Failed or interrupted steps", (rows(data.steps) ?? []).filter(step => step.status === "failed" || step.status === "interrupted"), item => `Step ${item?.sequence ?? "?"} · ${text(item?.reason, item?.status)}`));
+      current.append(boundary);
+    }
     concernsRegion = node("section", undefined, "engagement-collection");
     current.append(concernsRegion);
     renderConcerns();
@@ -656,6 +677,27 @@ export function createEngagementPanel(api, onMissionCreated) {
       }
       current.append(report);
     }
+    if (data.fieldReport) {
+      const report = node("section", undefined, "engagement-collection");
+      report.append(node("h3", "Read-only field assessment report"),
+        note(`${data.fieldReport.requests?.observed ?? "?"} responses observed · ${data.fieldReport.requests?.failed ?? "?"} failed`),
+        collection("Configuration observations", data.fieldReport.findings, item => `${text(item?.severity)} · ${text(item?.title)}`));
+      const preview = node("details", undefined, "engagement-record");
+      preview.append(node("summary", "Redacted field report"), node("pre", text(data.fieldReportPreview), "engagement-record-text mono"));
+      report.append(preview);
+      report.append(note("Docker report verification reconciles the recorded response and check totals using numeric data only."));
+      if (data.fieldReportVerification) {
+        const verification = data.fieldReportVerification;
+        report.append(note(verification.reason), recordBlock(verification.metadata));
+      }
+      if (data.fieldReportWorkerAvailable !== true) report.append(note("A qualified Docker worker is required for report verification."));
+      const verify = button("Verify report totals in Docker", () => void mutate("verify-field-report", data.fieldReport.digest), true);
+      verify.disabled = data.fieldReportWorkerAvailable !== true || !operatorReady() || reading || active.has(missionId) || activeControls.has(missionId) ||
+        !(terminal.has(run?.state) || run?.state === "paused" || run?.state === "suspended");
+      if (run?.state === "running") report.append(note("Pause or finish the survey before verifying its recorded totals."));
+      report.append(verify);
+      current.append(report);
+    }
   }
 
   async function mutate(action, concernId, fields = {}) {
@@ -670,6 +712,10 @@ export function createEngagementPanel(api, onMissionCreated) {
     if (action !== "advance") body.operator = operatorField.value.trim();
     if (action === "review-report") {
       if (data.webReport?.digest !== concernId || !imagePattern.test(concernId)) return;
+      body.reportDigest = concernId;
+    }
+    if (action === "verify-field-report") {
+      if (data.fieldReportWorkerAvailable !== true || data.fieldReport?.digest !== concernId || !imagePattern.test(concernId)) return;
       body.reportDigest = concernId;
     }
     if (action === "revoke-tool") {

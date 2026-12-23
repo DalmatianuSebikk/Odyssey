@@ -64,6 +64,43 @@ function status(previews: unknown[] = [preview], toolStatus = "approved") {
       motors: [{ motor: "DISCOVERY", status: "recorded" }], critique: { disposition: "disputes", conclusion: "conflicting", note: hostile } } };
 }
 
+test("field mission opens its persisted status and shows scope decisions and report as inert text", async () => {
+  const previous=Object.getOwnPropertyDescriptor(globalThis,"document");
+  Object.defineProperty(globalThis,"document",{configurable:true,value:{createElement:(tag:string)=>new Element(tag)}});
+  try {
+    const module=await import(resolve("src/web/static/engagement.js")) as {createEngagementPanel:(api:(url:string,request?:{body:string})=>Promise<unknown>,onCreated:(id:string)=>Promise<void>)=>{element:Element;selectMission:(id:string)=>void}};
+    const reads:string[]=[],posts:string[]=[];
+    const fieldMission="local-field-review";
+    const panel=module.createEngagementPanel(async(url,request)=>{
+      if(request){posts.push(request.body);return {result:{}};}
+      if(url==="/api/engagement")return {available:true};
+      reads.push(url);
+      return {result:{engagement:{missionId:fieldMission,engagementId:"field",profile:"field-web",automation:"phase",operatorIdentity:"Operator",authorization:{validUntil:"2026-12-23T12:00:00Z"},fieldScope:{origins:["http://127.0.0.1:3000"],excludePaths:["/private"],respectRobots:true}},
+        runs:[{runId:"field-run",state:"completed"}],steps:[{sequence:2,status:"failed",reason:"Outside approved scope"}],concerns:[],fieldScopeDecisions:[{decision:"allow",reason:"Approved read-only request"},{decision:"deny",reason:hostile}],fieldReport:{digest:IMAGE,requests:{observed:1,failed:1},findings:[{severity:"info",title:"Configuration observation"}]},fieldReportPreview:"# Field web assessment report",fieldReportWorkerAvailable:true}};
+    },async()=>{});
+    await new Promise<void>(done=>setTimeout(done,1));
+    panel.selectMission(fieldMission);
+    await new Promise<void>(done=>setTimeout(done,1));
+    expect(reads).toEqual([`/api/engagement?missionId=${fieldMission}`]);
+    expect(panel.element.textContent).toContain("CHANDRA · Approved scope");
+    expect(panel.element.textContent).toContain("Phase approval covers routine read-only actions");
+    expect(panel.element.textContent).toContain("1 allowed · 1 denied gate decisions");
+    expect(panel.element.textContent).toContain("Outside approved scope");
+    expect(panel.element.textContent).toContain("Read-only field assessment report");
+    expect(panel.element.textContent).toContain(hostile);
+    expect(panel.element.querySelectorAll("img")).toHaveLength(0);
+    expect(posts).toHaveLength(0);
+    expect(button(panel.element,"Verify report totals in Docker").disabled).toBe(true);
+    const identity=labelled(panel.element,"input","Operator for control and approval");
+    identity.value="Operator";await identity.fire("input");
+    expect(button(panel.element,"Verify report totals in Docker").disabled).toBe(false);
+    await button(panel.element,"Verify report totals in Docker").fire("click");
+    expect(JSON.parse(posts[0]!)).toEqual({action:"verify-field-report",missionId:fieldMission,engagementId:"field",confirm:true,operator:"Operator",reportDigest:IMAGE});
+  } finally {
+    if(previous)Object.defineProperty(globalThis,"document",previous);else Reflect.deleteProperty(globalThis,"document");
+  }
+});
+
 test("terminal profile requires image and exact controls; previews and results stay text-only", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: (tag: string) => new Element(tag) } });

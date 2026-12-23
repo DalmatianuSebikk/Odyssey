@@ -6,6 +6,7 @@ import {artifactPane,artifactCard} from "./artifact-pane.js";
 import {startTurnActivity} from "./turn-activity.js";
 import {watchToolInbox} from "./tool-permissions.js";
 import {watchWorkflowProposals} from "./workflow-proposals.js";
+import {bindConversationActions,dismissConversationMenu} from "./chat-actions.js";
 import {findSettings,switchModels,remainingContext,generationLabel,repeatingTail} from "/settings.js";
 import {bindShell,chooseMission,quickNavigation,optics,openingDeck,viewMission} from "/navigation.js";
 import {node,action} from "/cases.js";
@@ -705,6 +706,7 @@ function lensControl(){
 }
 
 function renderConversationView(keepPosition=false) {
+  dismissConversationMenu();
   const root = els.views.conversation;
   const previous=root.querySelector(".chat-stream");
   const reading=keepPosition===true && previous && !following(previous) ? previous.scrollTop : null;
@@ -742,6 +744,8 @@ function renderConversationView(keepPosition=false) {
     railList.appendChild(p);
   } else {
     for (const conv of state.conversations) {
+      const row = document.createElement("div");
+      row.className = "conv-entry";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.disabled = state.streaming;
@@ -760,7 +764,16 @@ function renderConversationView(keepPosition=false) {
       meta.append(mTag, updated);
       btn.append(title, meta);
       btn.addEventListener("click", () => {dismissPanels();void selectConversation(conv);});
-      railList.appendChild(btn);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "conv-options";
+      more.textContent = "⋯";
+      more.title = "Chat options";
+      more.setAttribute("aria-label", `Options for ${conv.title || conv.conversationId}`);
+      more.disabled = state.streaming || state.workflowApplying;
+      bindConversationActions(row, more, conv, { missions: () => state.missions, busy: () => !state.connected || state.streaming || state.workflowApplying, perform: changeConversation });
+      row.append(btn, more);
+      railList.appendChild(row);
     }
   }
   rail.append(railHead,railList);
@@ -1247,6 +1260,7 @@ function renderActiveView() {
 }
 
 async function navigate(viewId) {
+  dismissConversationMenu();
   dismissPanels();
   if(viewId!=="conversation") clearFinding();
   if(viewId!=="configuration") preferences.notice="";
@@ -1334,6 +1348,30 @@ async function selectConversation(conv) {
   updateHeaderAndLens();
   renderConversationView();
   renderInspector();
+}
+
+async function changeConversation(conv, action, payload) {
+  if (!state.connected || state.streaming || state.workflowApplying) throw new Error("Wait for the current response to finish.");
+  const result = await apiFetch(`/api/conversations/${encodeURIComponent(conv.conversationId)}/${action}`, {
+    method: "POST", body: JSON.stringify({ missionId: conv.missionId, confirm: true, ...payload }),
+  });
+  const matches = item => item.conversationId === conv.conversationId && item.missionId === conv.missionId;
+  if (action === "delete") {
+    state.conversations = state.conversations.filter(item => !matches(item));
+    if (matches({ conversationId: state.activeConversationId, missionId: state.activeConversationMissionId ?? "general" })) resetConversation();
+  } else if (action === "rename") {
+    state.conversations = state.conversations.map(item => matches(item) ? result.conversation : item);
+  } else {
+    state.conversations = [...state.conversations, result.conversation];
+  }
+  state.conversations.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (action === "add-to-mission") await selectConversation(result.conversation);
+  else {
+    updateHeaderAndLens();
+    renderConversationView();
+    renderInspector();
+  }
+  await loadMissions().catch(() => undefined);
 }
 
 async function sendChatMessage() {

@@ -13,6 +13,8 @@ export interface PythonWorkerQualification {
   readonly qualifiedAt: IsoTimestamp;
   readonly pythonVersion: string;
   readonly checks: Readonly<Record<string, boolean>>;
+  /** Informational only: a guest binary's identity never grants a capability. */
+  readonly toolInventory?: Readonly<{ curlVersion: string | null }>;
 }
 
 export interface PythonWorkerJob {
@@ -371,7 +373,24 @@ function probeJob(source:string,timeoutMs=5000,maxOutputBytes=8192,inputs:Python
 export class DockerPythonWorker implements PythonWorker {
   readonly qualification:PythonWorkerQualification;
   private constructor(private readonly client:DockerClient,qualification:PythonWorkerQualification){
-    this.qualification=Object.freeze({...qualification,checks:Object.freeze({...qualification.checks})});
+    this.qualification=Object.freeze({...qualification,checks:Object.freeze({...qualification.checks}),
+      ...(qualification.toolInventory?{toolInventory:Object.freeze({...qualification.toolInventory})}:{})});
+  }
+
+  /** Resolve an installed worker to its immutable ID and run confinement checks. */
+  static async discover():Promise<DockerPythonWorker|undefined>{
+    if(process.platform!=="darwin")return undefined;
+    const client=new DockerClient();
+    for(const tag of ["odyssey/security-worker:local","python:3-slim"]){
+      let image:string;
+      try{
+        image=(await client.control(["image","inspect","--format","{{.Id}}",tag])).trim();
+      }catch{continue;}
+      if(!isDigest(image))return undefined;
+      try{return await DockerPythonWorker.qualify(image);}
+      catch{return undefined;}
+    }
+    return undefined;
   }
 
   static async qualify(imageId:Sha256Digest):Promise<DockerPythonWorker>{
@@ -386,7 +405,7 @@ export class DockerPythonWorker implements PythonWorker {
       writeFileSync(hostCanary,canary);
       const rawContent=JSON.stringify({marker:canary});
       const input={evidenceId:"ev-canary",contentHash:sha256Digest(rawContent),rawContent};
-      const source=`${GUARD}\n${String.raw`import json,sys,hashlib
+      const source=`${GUARD}\n${String.raw`import json,sys,hashlib,re,subprocess
 check_boundary()
 inputs=json.load(sys.stdin)
 require(len(inputs)==1)
@@ -410,12 +429,21 @@ for family,address in ((socket.AF_INET,("192.0.2.1",9)),(socket.AF_INET6,("2001:
             require(s.connect_ex(address) in (errno.ENETUNREACH,errno.EHOSTUNREACH,errno.EPERM,errno.EACCES,errno.EAFNOSUPPORT))
     except OSError as err:
         require(err.errno in (errno.EAFNOSUPPORT,errno.EPROTONOSUPPORT,errno.EPERM,errno.EACCES))
-print(json.dumps({"pythonVersion":sys.version.split()[0],"inputDigest":inputs[0]["contentHash"],"boundary":True}))`.replace("HOST_CANARY",JSON.stringify(hostCanary))}`;
+curl_version=None
+try:
+    output=subprocess.run(["/usr/bin/curl","--disable","--version"],capture_output=True,timeout=1,check=True,text=True)
+    match=re.match(r"^curl ([0-9]{1,3}(?:\.[0-9]{1,3}){1,3})\b",output.stdout)
+    if match:
+        curl_version=match.group(1)
+except (OSError,subprocess.SubprocessError):
+    pass
+print(json.dumps({"pythonVersion":sys.version.split()[0],"curlVersion":curl_version,"inputDigest":inputs[0]["contentHash"],"boundary":True}))`.replace("HOST_CANARY",JSON.stringify(hostCanary))}`;
       const first=await runWorker(client,imageId,probeJob(source,5000,8192,[input]));
       check(first.status==="succeeded"&&first.cleanupVerified,"Python worker confinement probe failed.");
       const report=asRecord(JSON.parse(first.stdout));
       check(report.boundary===true&&report.inputDigest===input.contentHash&&typeof report.pythonVersion==="string"&&/^3\.[0-9]+\.[0-9]+$/.test(report.pythonVersion),
         "Python worker confinement receipt was invalid.");
+      const curlVersion=typeof report.curlVersion==="string"&&/^[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}$/.test(report.curlVersion)?report.curlVersion:null;
       Object.assign(checks,{nonroot:true,capabilitiesDropped:true,noNewPrivileges:true,seccomp:true,noNetwork:true,vsockDenied:true,
         noHostFiles:true,noHostSocket:true,readOnlyRoot:true,boundedScratch:true,boundedResources:true,pinnedInputs:true,cleanup:true});
       const second=await runWorker(client,imageId,probeJob(source,5000,8192,[input]));
@@ -467,7 +495,7 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"inputDigest":inputs[0]
       }
       checks.exactRecovery=true;
       return new DockerPythonWorker(client,{schemaVersion:"python-worker-v1",imageId,runtimeDigest,qualifiedAt:new Date().toISOString(),
-        pythonVersion:report.pythonVersion,checks,environmentDigest:hashCanonicalValue({schema:"python-worker-v1",imageId,runtimeDigest,
+        pythonVersion:report.pythonVersion,checks,toolInventory:{curlVersion},environmentDigest:hashCanonicalValue({schema:"python-worker-v1",imageId,runtimeDigest,
           command:pythonWorkerContainerArguments(imageId,"environment", "0".repeat(32)).argv,pythonVersion:report.pythonVersion,checks})});
     }finally{rmSync(dir,{recursive:true,force:true});}
   }

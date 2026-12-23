@@ -122,6 +122,7 @@ export interface CliRuntimeDeps {
   /** Injected fixed-argv runner for `odyssey doctor --probe-host` (tests never spawn). */
   readonly hostCommand?: HostCommandRunner;
   readonly chatWorker?: (image:Sha256Digest)=>Promise<PythonWorker>;
+  readonly discoverChatWorker?: ()=>Promise<PythonWorker|undefined>;
   readonly advisoryFetchImpl?:typeof fetch;
 }
 
@@ -699,7 +700,8 @@ async function configuredOperations(parsed:ParsedArgs,store:MonolithStore,deps?:
   const workstation=parsed.command==="serve"&&getOne(parsed,"hal-profile")!=="mock";
   if(!enabled&&!workstation){if(image||online||maxSteps!==undefined)throw Error("Use --chat-tools to grant standalone chat operational tools.");return parsed.command==="serve"?undefined:new OperationalTools(store,{online:false,awarenessOnly:true});}
   if(image&&!/^sha256:[0-9a-f]{64}$/.test(image))throw Error("Chat Python requires an immutable local worker image SHA-256 ID.");
-  const worker=image?await (deps?.chatWorker??DockerPythonWorker.qualify)(image as Sha256Digest):undefined;
+  const discover=deps?.discoverChatWorker??(deps?async()=>undefined:DockerPythonWorker.discover);
+  const worker=image?await (deps?.chatWorker??DockerPythonWorker.qualify)(image as Sha256Digest):workstation?await discover():undefined;
   return new OperationalTools(store,{online,...(maxSteps!==undefined?{maxSteps}:{}),...(workstation?{defaultAsk:true}:{}),...(worker?{worker}:{}),...(deps?.advisoryFetchImpl?{fetchImpl:deps.advisoryFetchImpl}:deps?.fetchImpl?{fetchImpl:deps.fetchImpl}:{})});
 }
 
@@ -1898,7 +1900,9 @@ export async function runCli(
     });
     const heuristicRegistry = createReasoningRegistry(registry);
     const roots=resolveExtensionSourceRoots({repositoryRoot:process.cwd(),runtimeDirectory:dirname(resolve(dbPath))});
+    if(getOne(parsed,"hal-profile")!=="mock")io.stderr("Checking local Docker worker qualification…\n");
     const configured=await configuredOperations(parsed,store,deps);
+    if(configured)io.stderr(configured.options.worker?`Docker analysis worker ready (${configured.options.worker.qualification.imageId}).\n`:"Docker analysis worker unavailable; see /capabilities.\n");
     const workflowDesk=configured?new WorkflowProposalDesk(store,registry,()=>connections.state().revision,
       ()=>configured.definitions().filter(tool=>!tool.readOnly&&!tool.draftOnly).map(tool=>tool.name),()=>configured.options.worker?.qualification.imageId):undefined;
     const operations=configured&&workflowDesk?new OperationalTools(store,{...configured.options,proposals:workflowDesk}):configured;
@@ -1911,7 +1915,7 @@ export async function runCli(
     const server = await startOdysseyWeb({
       ...(workflowDesk?{workflowDesk}:{}),
       engagementDesk: new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-        { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")) }),
+        { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(configured?.options.worker ? { reportWorker: configured.options.worker } : {}) }),
       ...(getOne(parsed,"hal-profile")==="mock"?{}:{caveman:new Caveman()}),
       mcpDesk,
       store,

@@ -82,19 +82,21 @@ export function operationalStatusQuestion(message:string){
 
 export function operationalCapabilityReport(profile:ProviderProfile|null,operations:OperationalTools|undefined,mode:(name:string)=>string){
   const local=localOperationalProfile(profile),supported=operationalProviderProfile(profile);
+  const worker=operations?.options.worker?.qualification;
   const access=(name:string)=>!operations?.definitions().some(definition=>definition.name===name)?"Unavailable in this launch":!supported?"Choose a supported HAL route":({off:"Permission off",ask:"Available after per-call approval",session:"Available for this session",remember:"Available for this mission",explicit:"Available for this CLI turn"}[mode(name)]??"Permission off");
   return [
     "## Odyssey capability status",
     `- Harness status: ${access(HARNESS_STATUS_TOOL)}. Inspect the selected scope, tools and workflow routes without changing the mission.`,
     `Current HAL route: ${profile?local?"local Ollama (installation verified at tool dispatch)":supported?"configured HTTPS model provider (execution remains local)":"unsupported provider endpoint":"offline mock"}${profile?` · ${profile.model}`:""}.`,
     `- Isolated Python: ${access("odyssey_python")}. Odyssey can execute bounded scripts in a qualified immutable worker when configured.`,
+    ...(worker?[`- Docker worker: Python ${worker.pythonVersion}. ${worker.toolInventory?.curlVersion?`curl ${worker.toolInventory.curlVersion} verified in the isolated image.`:"curl version unavailable in this worker receipt."} Target-network isolation is ${worker.checks.noNetwork===true?"verified":"unverified"}; live read-only observations use the approved field engagement.`]:[]),
     `- Public CVE intelligence: ${access("odyssey_cve_lookup")}. ${operations?.options.online?"Live exact-ID NVD/OSV lookup enabled":"Offline advisory cache only; live refresh requires --online-advisories"}. Retrieved facts can extend model training knowledge.`,
     `- Detection verification: ${access("odyssey_verify_detection")}. Checks supplied labeled cases deterministically; actual rule execution needs its own evidence.`,
     "- Authorized assessment: run a scoped field-web engagement for live GET/HEAD observations or a qualified laboratory engagement for its approved tools. CHANDRA checks each action. Local analysis of supplied data uses the local tool grants.",
     "- Findings: deterministic outputs and execution receipts validate specific observations. Applicability and conclusions still require appropriate evidence.",
     ...(!supported?["Choose an installed local Ollama model or configured HTTPS provider (including GLM) in AI Models."]:[]),
     ...(operations?[`Use /explore at the start of a standalone request to expose all granted tools and allow up to ${operations.options.maxSteps??DEFAULT_EXPLORATION_STEPS} tool actions; each has one repair attempt.`]:[]),
-    ...(!operations?.options.worker?["Start the workstation with --chat-worker-image sha256:<qualified-local-image-id> to enable isolated Python."]:[]),
+    ...(!operations?.options.worker?["No qualified local Docker image was available at launch. Start Docker Desktop and install the worker image described in the README, or pass --chat-worker-image sha256:<qualified-local-image-id>."]:[]),
     ...(!operations||operations.options.awarenessOnly?["Operational chat tools require --chat-tools for standalone CLI chat. Normal workstation launches register offline advisory and detection tools."]:[]),
     ...(operations&&supported?["Manage mission tool grants in Settings → Integrations → Tool permissions."]:[]),
   ].join("\n");
@@ -144,11 +146,12 @@ export class OperationalTools {
     const dataAnalysis=/\b(?:analy[sz](?:e|is)|investigate|triage|correlate|inspect|summari[sz]e)\b/i.test(text)&&/\b(?:data|logs?|json|records?|samples?|array|counts?|values?|events?|telemetry|csv)\b/i.test(text);
     const composite=/\b(?:compare|cross-check|correlate|then|each|multiple)\b/i.test(text);
     if(explicitPython||((!names.size||composite)&&(computation||dataAnalysis)))names.add("odyssey_python");
-    const awareness=/\b(?:current mission|selected mission|which mission|what mission|mission status|mission scope|mission context|workflow|workflows|harness|odyssey|available tools|installed skills|knowledge packs|available skills|extensions|MCP servers|which tools?|what tools|capabilities|run status|engagement status)\b/i.test(text)||/^\s*\/explore\s*$/i.test(text);
+    const awareness=/\b(?:current mission|selected mission|which mission|what mission|mission status|mission scope|mission context|workflow|workflows|harness|odyssey|odyssey_harness_status|docker|container worker|tool bridge|tool access|execution channel|execution tools|worker status|available tools|installed skills|knowledge packs|available skills|extensions|MCP servers|which tools?|what tools|capabilities|run status|engagement status)\b/i.test(text)||/^\s*\/explore\s*$/i.test(text);
     const workflowIntent=/\b(?:how (?:do|can|should) i|what (?:should|can) i|help me (?:choose|start|set up))\b/i.test(text)&&/\b(?:mission|engagement|assessment|pentest|bug bounty|red teaming|investigation|case|odyssey|harness|skills|mcp)\b/i.test(text);
     const investigateScope=request.missionId!=="general"&&!names.size&&/\b(?:investigate|triage|assess|audit|analy[sz]e|review)\b/i.test(text);
     if(awareness||workflowIntent||investigateScope)names.add(HARNESS_STATUS_TOOL);
-    const wantsPlan=!!this.options.proposals&&(/^\s*\/plan\b/i.test(text)||/\b(?:create|switch|change|set up|start|launch|plan|prepare|begin|run|choose|select)\b/i.test(text)&&/\b(?:mission|workflow|engagement|laboratory|assessment|skills and tools)\b/i.test(text));
+    const liveAssessment=/\b127\.0\.0\.1\b/.test(text)&&/\b(?:security (?:check|test|assess(?:ment)?)|assess|test|audit|inspect)\b/i.test(text);
+    const wantsPlan=!!this.options.proposals&&(/^\s*\/plan\b/i.test(text)||liveAssessment||/\b(?:create|switch|change|set up|start|launch|plan|prepare|begin|run|choose|select)\b/i.test(text)&&/\b(?:mission|workflow|engagement|laboratory|assessment|skills and tools)\b/i.test(text));
     if(wantsPlan){names.clear();names.add(WORKFLOW_PROPOSAL_TOOL);names.add(HARNESS_STATUS_TOOL);}
     if(this.options.approvedToolNames)for(const name of this.options.approvedToolNames)names.add(name);
     const definitions=this.definitions().filter(tool=>(names.has(tool.name)||(explore&&!wantsPlan&&tool.name!==HARNESS_STATUS_TOOL&&tool.name!==WORKFLOW_PROPOSAL_TOOL))&&request.allowedCapabilities?.includes(capability(tool.name))).map(tool=>tool.name===WORKFLOW_PROPOSAL_TOOL?{...tool,description:tool.description+" Eligible reviewed skills: "+JSON.stringify(eligibleWorkflowSkillHints(this.store,text))+" Configured effect tools: "+this.definitions().filter(d=>!d.readOnly&&!d.draftOnly).map(d=>d.name).join(", ")}:tool);
@@ -210,8 +213,9 @@ export class OperationalTools {
       try{result=this.options.proposals.draft(missionId,request.proposalScope,args,`${profile.model} · ${new URL(profile.baseUrl).host}`);directReply="Workflow proposal is ready for review. Approve the exact plan in the local workflow approval card to start it.";directNote="Local workflow draft recorded. No mission or workflow action has been executed.";}catch(error){result={status:"invalid-proposal",message:error instanceof Error?error.message.slice(0,200):"Invalid workflow proposal."};retry=true;unverified=true;}
     }else if(name===HARNESS_STATUS_TOOL){
       const topic=args.topic as HarnessStatusTopic;
+      const worker=this.options.worker?.qualification;
       result={topic,...(topic==="mission"||topic==="overview"?{mission:currentScope(this.store,missionId),note:"Use the selected mission; exact operator metadata is shown by /whereami or the local /mission brief."}:{}),
-        ...(topic==="tools"||topic==="overview"?{tools:operationalDefinitions.map(tool=>({name:tool.name,permission:this.definitions().some(configured=>configured.name===tool.name)?mode(tool.name):"not-configured"})),model:{route:localOperationalProfile(profile)?"local-ollama":"https-provider",model:profile.model,protocol:profile.protocol},publicAdvisoryOnline:this.options.online,explorationSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS}:{}),
+        ...(topic==="tools"||topic==="overview"?{tools:operationalDefinitions.map(tool=>({name:tool.name,permission:this.definitions().some(configured=>configured.name===tool.name)?mode(tool.name):"not-configured"})),model:{route:localOperationalProfile(profile)?"local-ollama":"https-provider",model:profile.model,protocol:profile.protocol},publicAdvisoryOnline:this.options.online,explorationSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,dockerWorker:{qualified:!!worker,networkIsolationVerified:worker?.checks.noNetwork===true},liveAssessment:"Operator-approved read-only field workflow; Docker worker executes isolated input analysis."}:{}),
         ...(topic==="workflows"?{workflows:workflowGuide}:topic==="overview"?{workflowTopics:workflowGuide.map(item=>item.task)}:{}),
         ...(topic==="extensions"||topic==="overview"?{extensions:extensionInventory(this.store),...(topic==="extensions"&&this.options.proposals?{eligibleWorkflowSkills:eligibleWorkflowSkillHints(this.store)}:{}),noteExtensions:"Installation and activation counts; actual reference or tool access still depends on review and the current request."}:{}),};
     }else if(name==="odyssey_verify_detection")result=verifyDetectionCases(args.cases);

@@ -40,6 +40,8 @@ Start the workstation from any directory:
 
 Open the **private localhost link** printed in your terminal. Keep the link private. The workstation runs locally until you press **Ctrl+C** in that terminal. You can also launch directly from the source checkout using `bun --no-env-file run odyssey serve`.
 
+Right-click a saved chat in **Recent chats**, or use its `⋯` button, to rename it, delete it with confirmation, or add a copy of a General chat to an existing mission.
+
 ### Connect a model and enable skills
 
 Odyssey starts with an offline mock adapter, which is sufficient for the synthetic demo. To use real AI:
@@ -59,7 +61,16 @@ Enable the reviewed built-in knowledge packs and check available capabilities be
 "$HOME/Odyssey/odyssey" doctor --probe-host
 ```
 
-For isolated Python, use a qualified local Docker worker image and launch with `--chat-tools --chat-worker-image` followed by its immutable SHA-256 image ID. To enable public CVE lookups, also pass `--online-advisories`. See the [operational tool setup](docs/OPERATIONS.md#local-python-and-reviewed-tools). In chat, `/capabilities` reports which tools are actually configured.
+For isolated Docker analysis on Apple Silicon, start Docker Desktop and install the worker image once. From the source checkout:
+
+```sh
+docker pull python:3-slim
+docker build -t odyssey/security-worker:local scripts/security-worker
+```
+
+A normal workstation launch discovers the local worker image (or `python:3-slim`), pins its immutable ID and qualifies it automatically. Odyssey starts a restricted, temporary worker for each execution and verifies cleanup. The worker has no target network or host filesystem access. An explicit `--chat-worker-image sha256:<image-id>` can select another qualified image. To enable public CVE lookups, also pass `--online-advisories`. In chat, `/capabilities` reports the actual configuration, grants, worker Python version and offline curl version diagnostic. Installed binaries do not confer network permission. See the [operational tool setup](docs/OPERATIONS.md#local-python-and-reviewed-tools).
+
+For an owned Docker-hosted web application, ask HAL for a read-only security review of its exact `127.0.0.1` origin. Approve the proposed field-web mission, enter the authorization and installed local Ollama model, and confirm ownership of the displayed loopback services. The existing CHANDRA-gated GET/HEAD survey runs through Missions. Phase approval covers ordinary in-scope actions. The mission displays the exact scope, authorization window, remaining action budget, review requests, gate decisions and derived field report. Docker tools perform isolated local analysis. Third-party scanner orchestration and active testing are outside this release's field tool coverage.
 
 ### Try an offline investigation
 

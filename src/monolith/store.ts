@@ -5,6 +5,7 @@ import type {WorkingCheckpoint} from "../contracts/working-context.ts";
 import { modes, type InvestigationEvent } from "../contracts/investigation.ts";
 import type { MissionDecision } from "../contracts/mission-review.ts";
 import { Database } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
 import type { CaseEvent } from "../contracts/professional.ts";
 import { isPrivateEvidenceFormat } from "../extensions/defensive-import.ts";
 import { loadTrust, nextAction, resolvePackages, PackageError, type PackageEvent, type TrustKey } from "../extensions/defensive.ts";
@@ -13,6 +14,7 @@ import { dirname } from "node:path";
 import {
   getReasoningNodeId,
   getKnowledgeRecordId,
+  deriveStableId,
   hashCanonicalValue,
   isPermittedRunTransition,
   isTerminalRunState,
@@ -439,6 +441,12 @@ CREATE TABLE IF NOT EXISTS conversations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_conversations_mission ON conversations(mission_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS deleted_conversations (
+  conversation_id TEXT PRIMARY KEY,
+  mission_id TEXT NOT NULL REFERENCES missions(mission_id),
+  deleted_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS conversation_messages (
   message_id TEXT PRIMARY KEY,
@@ -1655,6 +1663,9 @@ export class MonolithStore {
             `Conversation "${input.conversationId}" already exists.`,
           );
         }
+        if (this.db.query("SELECT 1 FROM deleted_conversations WHERE conversation_id = ?").get(input.conversationId)) {
+          throw new MonolithPersistenceError("conversation-not-found", "This conversation was deleted.");
+        }
         if (linkedRunId !== null) {
           const run = this.db
             .query<RunRow>("SELECT * FROM runs WHERE mission_id = ? AND run_id = ?")
@@ -1685,7 +1696,7 @@ export class MonolithStore {
           updatedAt: input.createdAt,
         };
       });
-      return tx();
+      return tx.immediate();
     } catch (err) {
       wrapStorageError(err, `Failed to create conversation "${input.conversationId}"`);
     }
@@ -1722,6 +1733,83 @@ export class MonolithStore {
     } catch (err) {
       wrapStorageError(err, `Failed to list conversations for mission "${missionId}"`);
     }
+  }
+
+  private writableConversation(missionId: MissionId, conversationId: ConversationId): ConversationRecord {
+    const conversation = this.getConversation(missionId, conversationId);
+    if (!conversation) throw new MonolithPersistenceError("conversation-not-found", "No such conversation in this mission.");
+    if (this.replayOnly(missionId)) throw new MonolithPersistenceError("scope-mismatch", "Replay-only conversations cannot be changed.");
+    return conversation;
+  }
+
+  private auditConversationChange(missionId: MissionId, conversationId: ConversationId, action: string, reason: string, now: IsoTimestamp, metadata: Readonly<Record<string, string | number>> = {}): void {
+    this.insertAuditInTx({ auditId: randomUUID(), missionId, runId: null, category: "validation", action,
+      decision: "allow", reasonCode: action, reason, decidedAt: now, metadata: { conversationId, ...metadata } });
+  }
+
+  renameConversation(missionId: MissionId, conversationId: ConversationId, title: string, now: IsoTimestamp): ConversationRecord {
+    this.assertOpen();
+    const normalized = title.trim();
+    if (!normalized || normalized.length > 200 || /[\u0000-\u001f\u007f]/.test(normalized)) throw new MonolithPersistenceError("integrity-violation", "Invalid conversation title.");
+    return this.db.transaction(() => {
+      const conversation = this.writableConversation(missionId, conversationId);
+      if (conversation.title === normalized) return conversation;
+      this.db.run("UPDATE conversations SET title = ?, updated_at = ? WHERE mission_id = ? AND conversation_id = ?", normalized, now, missionId, conversationId);
+      this.auditConversationChange(missionId, conversationId, "conversation.renamed", "Operator renamed a conversation.", now);
+      return { ...conversation, title: normalized, updatedAt: now };
+    }).immediate();
+  }
+
+  deleteConversation(missionId: MissionId, conversationId: ConversationId, now: IsoTimestamp): void {
+    this.assertOpen();
+    this.db.transaction(() => {
+      this.writableConversation(missionId, conversationId);
+      this.db.run("INSERT INTO deleted_conversations (conversation_id, mission_id, deleted_at) VALUES (?, ?, ?)", conversationId, missionId, now);
+      this.db.run("DELETE FROM conversation_context WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
+      this.db.run("DELETE FROM conversation_messages WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
+      this.db.run("DELETE FROM usage_records WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
+      this.db.run("DELETE FROM conversations WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
+      this.auditConversationChange(missionId, conversationId, "conversation.deleted", "Operator deleted a conversation and its chat history.", now);
+    }).immediate();
+    clearReuse(this);
+  }
+
+  /** Copy an explicitly selected General transcript into an existing writable mission.
+   * Derived context, grants, usage and mission-specific finding pins remain in their original scope. */
+  addConversationToMission(sourceMissionId: MissionId, conversationId: ConversationId, destinationMissionId: MissionId, newConversationId: ConversationId, now: IsoTimestamp): ConversationRecord {
+    this.assertOpen();
+    return this.db.transaction(() => {
+      const source = this.writableConversation(sourceMissionId, conversationId);
+      if (sourceMissionId !== "general" || source.linkedRunId !== null || destinationMissionId === "general") {
+        throw new MonolithPersistenceError("scope-mismatch", "Only a standalone General chat can be added to a mission.");
+      }
+      if (!this.getMission(destinationMissionId)) throw new MonolithPersistenceError("mission-not-found", "Destination mission not found.");
+      if (this.replayOnly(destinationMissionId)) throw new MonolithPersistenceError("scope-mismatch", "Replay-only missions cannot receive conversations.");
+      if (this.db.query("SELECT 1 FROM conversations WHERE conversation_id = ? UNION ALL SELECT 1 FROM deleted_conversations WHERE conversation_id = ?").get(newConversationId, newConversationId)) {
+        throw new MonolithPersistenceError("conversation-already-exists", "The new conversation identity is unavailable.");
+      }
+      const copied: ConversationRecord = { ...source, conversationId: newConversationId, missionId: destinationMissionId, createdAt: now, updatedAt: now };
+      this.db.run("INSERT INTO conversations (conversation_id, mission_id, title, linked_run_id, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, ?)",
+        copied.conversationId, copied.missionId, copied.title, copied.createdAt, copied.updatedAt);
+      const messages = this.listConversationMessages(sourceMissionId, conversationId);
+      const ids = new Map(messages.map(message => [message.messageId, deriveStableId("msg", [newConversationId, message.messageId])]));
+      for (const message of messages) {
+        let attribution: ConversationAttribution | null = null;
+        if (message.attribution) {
+          const { adapterId, modelIdentity, syntheticMock, artifact } = message.attribution;
+          const rootId = artifact ? ids.get(artifact.rootId) : undefined;
+          const previousId = artifact?.previousId ? ids.get(artifact.previousId) : undefined;
+          attribution = { adapterId, modelIdentity, syntheticMock,
+            ...(artifact && rootId && (!artifact.previousId || previousId) ? { artifact: { ...artifact, rootId, ...(previousId ? { previousId } : {}) } } : {}) };
+        }
+        this.db.run("INSERT INTO conversation_messages (message_id, conversation_id, mission_id, sequence, role, content, attribution_json, usage_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+          ids.get(message.messageId)!, newConversationId, destinationMissionId, message.sequence, message.role, message.content,
+          attribution ? JSON.stringify(attribution) : null, message.createdAt);
+      }
+      this.auditConversationChange(destinationMissionId, newConversationId, "conversation.copied", "Operator added a copy of a General chat to the mission.", now,
+        { sourceConversationId: conversationId, messageCount: messages.length });
+      return copied;
+    }).immediate();
   }
 
   /** Only the operator's transcript view needs the entire archive. */

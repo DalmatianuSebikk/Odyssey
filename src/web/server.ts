@@ -37,6 +37,7 @@ const OPTIONAL_STATIC_MODULES = [
   "learning.js",
   "tool-permissions.js",
   "workflow-proposals.js",
+  "chat-actions.js",
   "cases.js",
   "findings.js",
   "caveman.js",

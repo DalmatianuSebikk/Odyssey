@@ -1086,6 +1086,7 @@ export function parseKnowledgeRequest(body: Record<string, unknown>): KnowledgeR
 
 export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promise<WebResponse> {
   const activeGenerations = new Map<string, ActiveGenerationEntry>();
+  let activeNonStreamingChats = 0;
   const previews=new Map<string,OutputPreview>();
   function addPreview(entry:Omit<OutputPreview,"expires">){
     const ticket=randomBytes(24).toString("hex");
@@ -2021,6 +2022,46 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         return json(201, { ok: true, conversation });
       }
 
+      if (request.method === "POST" && segments[0] === "conversations" && segments.length === 3 &&
+          ["rename", "delete", "add-to-mission"].includes(segments[2]!)) {
+        const action = segments[2]!;
+        const conversationId = decodeSegment(segments[1] ?? "");
+        const missionId = body.missionId;
+        const fields = ["missionId", "confirm", ...(action === "rename" ? ["title"] : action === "add-to-mission" ? ["destinationMissionId"] : [])];
+        if (!conversationId || typeof missionId !== "string" || !ID_PATTERN.test(missionId) || body.confirm !== true ||
+            Object.keys(request.query).length || Object.keys(body).some(key => !fields.includes(key))) {
+          return fail(400, "invalid-conversation-request", "Choose an exact chat and confirm the requested action.");
+        }
+        if (request.headers.origin !== `http://${(request.headers.host ?? "").trim().toLowerCase()}`) return fail(403, "cross-origin-denied", "Conversation changes require the local workstation origin.");
+        if (activeGenerations.size || activeNonStreamingChats || deps.workflowDesk?.busy) return fail(409, "generating", "Wait for the current response or approved workflow to finish.");
+        const now = new Date().toISOString();
+        try {
+          if (action === "rename") {
+            const title = body.title;
+            if (typeof title !== "string" || !title.trim() || title.trim().length > 200 || /[\u0000-\u001f\u007f]/.test(title)) return fail(400, "invalid-title", "Enter a chat name between 1 and 200 characters.");
+            return json(200, { ok: true, conversation: deps.store.renameConversation(missionId, conversationId, title, now) });
+          }
+          if (action === "add-to-mission") {
+            const destination = body.destinationMissionId;
+            if (typeof destination !== "string" || !ID_PATTERN.test(destination) || destination === "general") return fail(400, "invalid-id", "Choose a destination mission.");
+            const newId = `conv-${Date.now().toString(36)}-${randomBytes(8).toString("hex")}`;
+            return json(201, { ok: true, conversation: deps.store.addConversationToMission(missionId, conversationId, destination, newId, now) });
+          }
+          deps.store.deleteConversation(missionId, conversationId, now);
+          for (const [ticket, preview] of previews) {
+            const [previewMission, previewConversation] = JSON.parse(preview.scope);
+            if (previewMission === missionId && previewConversation === conversationId) previews.delete(ticket);
+          }
+          return json(200, { ok: true, deleted: true });
+        } catch (error) {
+          if (!(error instanceof MonolithPersistenceError)) throw error;
+          if (error.code === "conversation-not-found" || error.code === "mission-not-found") return fail(404, error.code, error.message);
+          if (error.code === "scope-mismatch") return fail(403, error.code, error.message);
+          if (error.code === "conversation-already-exists") return fail(409, error.code, error.message);
+          throw error;
+        }
+      }
+
       if (request.method === "GET" && segments.join("/") === "settings") {
         return json(200, { ok: true, settings: deps.settingsStore.load(), ...state() });
       }
@@ -2424,13 +2465,14 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         const runtime = deps.openMission(missionId, { ...contextOptions(settings), sal: false,
           informationalMcp:sources?.resource?.server ?? null });
         const startedAtMs = Date.now();
+        activeNonStreamingChats++;
         const outcome = await runtime.harness.chat({
           workstationDiagnostics, workstationArtifacts:workstationDiagnostics && !deps.mcpDesk?.locked,
           missionId: missionId as MissionId,
           linkedRunId, ...(commandOutput?{commandOutput}:{}), ...(independent===undefined?{}:{independent}), ...(reuse?{reuse}:{}), ...(taskUpdate?{taskUpdate}:{}), ...(conversationId === null ? {} : { conversationId }), ...(focus?{focus}:{}), ...(handoff ? { handoff } : {}), ...(sources ? {sources}:{}),
           message,
           ...(request.signal !== undefined ? { signal: request.signal } : {}),
-        });
+        }).finally(() => { activeNonStreamingChats--; });
         const durationMs = Date.now() - startedAtMs;
         if (!outcome.ok) {
           lastError = {
@@ -2442,7 +2484,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
           };
           const conflict = outcome.errorCode === "conversation-link-conflict" || outcome.errorCode === "stale-conversation" || outcome.errorCode === "stale-mission";
           const status = outcome.errorCode==="invalid-request" ? 400 : conflict ? 409 : outcome.errorCode === "mission-context-denied" ? 403 :
-            outcome.errorCode === "mission-not-found" || outcome.errorCode === "run-not-found" ? 404 : 502;
+            outcome.errorCode === "mission-not-found" || outcome.errorCode === "run-not-found" || outcome.errorCode === "conversation-not-found" ? 404 : 502;
           if(outcome.updateReceipt)return json(status,{ok:false,code:outcome.errorCode,error:outcome.errorMessage,
             updateReceipt:outcome.updateReceipt,operatorMessage:outcome.operatorMessage,context:outcome.context,conversation:outcome.conversation});
           return fail(status, outcome.errorCode ?? "chat-failed", outcome.errorMessage ?? "The model call failed.");

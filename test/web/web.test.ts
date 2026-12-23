@@ -851,6 +851,50 @@ test("CTX incremental workstation response sends the committed pair and refreshe
  }finally{ctx.store.close()}
 });
 
+test("chat actions require exact operator scope and retain a General transcript in its destination mission",async()=>{
+  const ctx=buildContext();
+  const origin={origin:`http://127.0.0.1:${PORT}`};
+  const source={missionId:"general",conversationId:"chat-actions-source",message:"Keep this transcript"};
+  const route=`/api/conversations/${source.conversationId}`;
+  const confirmed={missionId:"general",confirm:true};
+  try{
+    expect((await call(ctx,post("/api/missions",{missionId:"review-mission"}))).status).toBe(201);
+    expect((await call(ctx,post("/api/missions",{missionId:"other-mission"}))).status).toBe(201);
+    const saved=await call(ctx,post("/api/chat",source));expect(saved.status).toBe(200);
+    const history=ctx.store.listConversationMessages("general",source.conversationId);
+    expect(history).toHaveLength(2);expect(ctx.store.getConversationContext("general",source.conversationId)).not.toBeNull();
+    expect(ctx.store.listUsage("general",{conversationId:source.conversationId}).length).toBeGreaterThan(0);
+    expect((await call(ctx,post(`${route}/rename`,{...confirmed,title:"Renamed"}))).status).toBe(403);
+    expect((await call(ctx,post(`${route}/rename`,{...confirmed,missionId:"other-mission",title:"Renamed"},origin))).status).toBe(404);
+    expect((await call(ctx,post(`${route}/rename`,{...confirmed,title:" ",confirm:true},origin))).status).toBe(400);
+    const renamed=await call(ctx,post(`${route}/rename`,{...confirmed,title:"  Local review  "},origin));
+    expect(renamed.status).toBe(200);expect(renamed.payload.conversation.title).toBe("Local review");
+    expect(ctx.store.listConversationMessages("general",source.conversationId)).toEqual(history);
+    const copied=await call(ctx,post(`${route}/add-to-mission`,{...confirmed,destinationMissionId:"review-mission"},origin));
+    expect(copied.status).toBe(201);
+    const copyId=copied.payload.conversation.conversationId as string;
+    expect(copyId).not.toBe(source.conversationId);
+    const copiedMessages=ctx.store.listConversationMessages("review-mission",copyId);
+    expect(copiedMessages.map(message=>[message.role,message.content])).toEqual(history.map(message=>[message.role,message.content]));
+    expect(copiedMessages.every(message=>message.missionId==="review-mission"&&message.usageId===null)).toBe(true);
+    expect(ctx.store.getConversationContext("review-mission",copyId)).toBeNull();
+    expect(ctx.store.listUsage("review-mission",{conversationId:copyId})).toEqual([]);
+    expect((await call(ctx,post(`/api/conversations/${copyId}/add-to-mission`,{missionId:"review-mission",confirm:true,destinationMissionId:"other-mission"},origin))).status).toBe(403);
+    expect((await call(ctx,post("/api/chat",{missionId:"review-mission",conversationId:copyId,message:"Continue this chat"}))).status).toBe(200);
+    expect((await call(ctx,post(`${route}/delete`,{...confirmed,confirm:false},origin))).status).toBe(400);
+    expect((await call(ctx,post(`${route}/delete`,confirmed,{origin:"https://foreign.invalid"}))).status).toBe(403);
+    expect((await call(ctx,post(`${route}/delete`,confirmed,origin))).status).toBe(200);
+    expect(ctx.store.getConversation("general",source.conversationId)).toBeNull();
+    expect(ctx.store.listConversationMessages("general",source.conversationId)).toEqual([]);
+    expect(ctx.store.getConversationContext("general",source.conversationId)).toBeNull();
+    expect(ctx.store.listUsage("general",{conversationId:source.conversationId})).toEqual([]);
+    expect(ctx.store.getConversation("review-mission",copyId)).not.toBeNull();
+    expect(ctx.store.listConversationMessages("review-mission",copyId)).toHaveLength(4);
+    expect((await call(ctx,post("/api/chat",source))).status).toBe(404);
+    expect(ctx.store.getConversation("general",source.conversationId)).toBeNull();
+  }finally{ctx.store.close();}
+});
+
 test("command output requires local preview and explicit approval for one matching chat only",async()=>{
   const base=buildContext();
   const input={missionId:"general",text:"building...\\n".repeat(150),exitCode:2,digest:"v1",confirm:true};

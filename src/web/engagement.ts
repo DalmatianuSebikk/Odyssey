@@ -5,6 +5,7 @@ import { profileGovernance, type ProfileGovernanceKind } from "../contracts/asse
 /** Host-owned, scoped synthetic assessment service. The browser supplies no worker paths or commands. */
 export interface EngagementDesk {
   status(missionId: string, engagementId: string): unknown | Promise<unknown>;
+  defaultEngagementId?(missionId: string): string | null;
   create(input: { missionId: string; operator: string; workerImage?: string; localModel?: string; localReviewer?: string; webLab?: boolean; terminalLab?: boolean; cognitiveLab?: boolean; mcpLab?: boolean; accountLab?: boolean; controlLab?: boolean; kind?: ProfileGovernanceKind; automation: "action" | "phase" }): Promise<unknown>;
   createField?(input: import("../harness/engagement-desk.ts").CreateFieldWebInput): Promise<unknown>;
   advance(missionId: string, engagementId: string): Promise<unknown>;
@@ -16,6 +17,7 @@ export interface EngagementDesk {
   recordRemediation?(missionId: string, engagementId: string, reportDigest: string, owner: string, mitigation: string, operator: string, dueDate?: string): unknown | Promise<unknown>;
   createRetest?(missionId: string, engagementId: string, remediationId: string, operator: string, automation?: "action" | "phase", variant?: "initial" | "remediated"): Promise<unknown>;
   reviewReport?(missionId: string, engagementId: string, reportDigest: string, operator: string): unknown | Promise<unknown>;
+  verifyFieldReport?(missionId: string, engagementId: string, reportDigest: string, operator: string, signal?: AbortSignal): unknown | Promise<unknown>;
 }
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -53,8 +55,10 @@ export async function engagementRequest(request: WebRequest, desk: EngagementDes
     if (request.method === "GET") {
       const query = strictRecord(request.query, ["missionId", "engagementId"], "engagement query");
       const missionId = mission(query.missionId);
-      const id = engagementId(query.engagementId, "engagement ID");
       if (!hasMission(missionId)) return failure(404, "mission-not-found", "Select a persisted mission.");
+      const selected = query.engagementId === undefined ? (desk.defaultEngagementId ? desk.defaultEngagementId(missionId) : "laboratory") : query.engagementId;
+      if (selected === null) return failure(404, "engagement-not-found", "This mission has no assessment engagement.");
+      const id = engagementId(selected, "engagement ID");
       invoke = () => desk.status(missionId, id);
     } else {
       if ((request.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() !== "application/json") {
@@ -139,6 +143,11 @@ export async function engagementRequest(request: WebRequest, desk: EngagementDes
           const digest = engagementHash(root.reportDigest, "report digest"), who = operator(root.operator);
           if (!desk.reviewReport) return failure(503, "review-unavailable", "Web report review is unavailable.");
           invoke = () => desk.reviewReport!(missionId, id, digest, who);
+        } else if (root.action === "verify-field-report") {
+          strictRecord(value, ["action", "missionId", "engagementId", "reportDigest", "operator", "confirm"], "field report totals verification");
+          const digest = engagementHash(root.reportDigest, "report digest"), who = operator(root.operator);
+          if (!desk.verifyFieldReport) return failure(503, "field-verification-unavailable", "Field report verification is unavailable.");
+          invoke = () => desk.verifyFieldReport!(missionId, id, digest, who, request.signal);
         } else if (root.action === "pause" || root.action === "resume" || root.action === "stop") {
           strictRecord(value, ["action", "missionId", "engagementId", "operator", "confirm"], "engagement control");
           const operation = root.action;

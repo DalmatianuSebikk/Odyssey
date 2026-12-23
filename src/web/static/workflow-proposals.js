@@ -32,7 +32,7 @@ export function watchWorkflowProposals(api,{scope,active,busy,setBusy,openResult
         if(proposal.result&&missions.some(m=>m.id===proposal.result.missionId))region.append(action(proposal.state==="failed"?"Open partial result":"Open workflow",()=>{dismissed.add(proposal.id);openResult(proposal.result);}));
         region.append(action("Dismiss",()=>{dismissed.add(proposal.id);region.hidden=true;previous="";}));region.hidden=false;return;
       }
-      let target,fixture,operator,authorization,localModel,live;
+      let target,fixture,operator,authorization,localModel,live,privateAddresses;
       if(plan.missionMode==="switch"&&!plan.missionId)target=select(region,"Select destination mission",[["","Choose mission"],...missions.filter(m=>plan.workflow==="prepare"||m.id!=="general").map(m=>[m.id,m.title+" · "+m.id])]);
       if(plan.workflow==="fixture"){
         region.append(note("Domain · "+plan.domainId+(plan.questionId?" · "+plan.questionId:"")));
@@ -42,17 +42,18 @@ export function watchWorkflowProposals(api,{scope,active,busy,setBusy,openResult
         operator=field(region,"Operator identity","",120);localModel=field(region,plan.workflow==="field-web"?"Installed local Ollama model (required)":"Installed local model (optional; blank uses laboratory mock)","",120);
       }
       if(plan.workflow==="field-web"){
-        region.append(note("Exact origins · "+plan.origins.join(", ")),note("GET/HEAD only · robots rules respected · private addresses refused · 20 actions · 60 minutes · local model only."));
+        region.append(note("Exact origins · "+plan.origins.join(", ")),note("GET/HEAD only · robots rules respected · 20 actions · 60 minutes · local model only."),note("One phase approval covers routine actions within this scope. Review requests and scope decisions appear in the mission."));
+        if(plan.origins.every(origin=>new URL(origin).hostname==="127.0.0.1"))privateAddresses=checkbox(region,"I own these exact local loopback services and authorize the displayed read-only scope.",false);
         authorization=field(region,"Written authorization (program, ticket or contract)","",2000);
         live=checkbox(region,"I authorize the displayed read-only scope and limits.",false);
       }
       const feedback=node("p","","settings-message");feedback.setAttribute("role","status");region.append(feedback);
       async function decide(approve){
         if(applying||scope()!==origin||busy())return;
-        if(approve&&((target&&!target.value)||(fixture&&!fixture.value.trim())||(operator&&!operator.value.trim())||(live&&(!live.checked||!authorization.value.trim()||!localModel.value.trim())))){feedback.textContent="Complete the required scope and approval fields.";return;}
+        if(approve&&((target&&!target.value)||(fixture&&!fixture.value.trim())||(operator&&!operator.value.trim())||(privateAddresses&&!privateAddresses.checked)||(live&&(!live.checked||!authorization.value.trim()||!localModel.value.trim())))){feedback.textContent="Complete the required scope and approval fields.";return;}
         applying=true;setBusy(true);region.inert=true;feedback.textContent=approve?"Applying the approved workflow…":"Declining…";
         try{
-          const response=await api(endpoint,{method:"POST",body:JSON.stringify({id:proposal.id,digest:proposal.digest,originMission:origin,approve,confirm:true,...(target?{targetMissionId:target.value}:{}),...(fixture?{fixtureDir:fixture.value.trim()}:{}),...(operator?{operator:operator.value.trim()}:{}),...(localModel&&localModel.value.trim()?{localModel:localModel.value.trim()}:{}),...(authorization?{authorization:authorization.value.trim()}:{}),...(live?{confirmLive:live.checked}:{})})});
+          const response=await api(endpoint,{method:"POST",body:JSON.stringify({id:proposal.id,digest:proposal.digest,originMission:origin,approve,confirm:true,...(target?{targetMissionId:target.value}:{}),...(fixture?{fixtureDir:fixture.value.trim()}:{}),...(operator?{operator:operator.value.trim()}:{}),...(localModel&&localModel.value.trim()?{localModel:localModel.value.trim()}:{}),...(authorization?{authorization:authorization.value.trim()}:{}),...(live?{confirmLive:live.checked}:{}) ,...(privateAddresses?{allowPrivateAddresses:privateAddresses.checked}:{})})});
           previous="";region.hidden=true;region.replaceChildren();if(approve&&response.result){dismissed.add(proposal.id);await openResult(response.result);}
         }catch(error){feedback.textContent=error.message||"Workflow could not complete. Review the current proposal.";previous="";}
         finally{applying=false;setBusy(false);region.inert=false;}

@@ -7,6 +7,40 @@ import { createUsageRecord } from "../../src/ae35/index.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 
 describe("MONOLITH M1 conversations & legacy M0 migration", () => {
+  test("copy rebases local artifact revisions and deletion persists across reopen", () => {
+    const dir=mkdtempSync(join(tmpdir(),"odyssey-chat-actions-")), dbPath=join(dir,"store.sqlite");
+    const now="2026-12-23T12:00:00Z";
+    try {
+      const store=new MonolithStore({dbPath});
+      try {
+        for(const missionId of ["general","review"]) store.createMission({missionId,title:missionId,objective:"Chat review",createdAt:now,updatedAt:now});
+        store.createConversation({missionId:"general",conversationId:"general-chat",title:"Draft",createdAt:now});
+        for(let i=0;i<2;i++){
+          const messageId=`answer-${i}`;
+          store.commitConversationTurn({missionId:"general",conversationId:"general-chat",expectedLastSequence:i*2,
+            operatorMessage:{messageId:`question-${i}`,content:"Draft the report",createdAt:now},
+            assistantMessage:{messageId,content:"# Report",createdAt:now,usageId:null,attribution:{adapterId:"mock",modelIdentity:"mock",syntheticMock:true,
+              artifact:{kind:"document",language:"markdown",start:0,end:8,rootId:"answer-0",revision:i+1,...(i?{previousId:"answer-0"}:{})}}}});
+        }
+        const copy=store.addConversationToMission("general","general-chat","review","mission-chat",now);
+        expect(copy.missionId).toBe("review");
+        const messages=store.listConversationMessages("review","mission-chat");
+        const root=messages[1]!, revision=messages[3]!;
+        expect(root.messageId).not.toBe("answer-0");
+        expect(root.attribution?.artifact?.rootId).toBe(root.messageId);
+        expect(revision.attribution?.artifact?.rootId).toBe(root.messageId);
+        expect(revision.attribution?.artifact?.previousId).toBe(root.messageId);
+        store.deleteConversation("general","general-chat",now);
+      }finally{store.close();}
+      const reopened=new MonolithStore({dbPath});
+      try {
+        expect(reopened.getConversation("general","general-chat")).toBeNull();
+        expect(reopened.listConversationMessages("general","general-chat")).toEqual([]);
+        expect(reopened.listConversationMessages("review","mission-chat")).toHaveLength(4);
+        expect(()=>reopened.createConversation({missionId:"general",conversationId:"general-chat",title:"Stale tab",createdAt:now})).toThrow(/deleted/i);
+      }finally{reopened.close();}
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  });
   test("migrates legacy M0 usage_records (NOT NULL run_id) without losing existing usage rows", () => {
     const dir = mkdtempSync(join(tmpdir(), "odyssey-m0-migrate-"));
     const dbPath = join(dir, "legacy.sqlite");

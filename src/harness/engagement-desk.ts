@@ -1,7 +1,8 @@
 import { extractAdvisoryIds, publicAdvisoryReferences } from "../knowledge/public-advisories.ts";
-import { deriveStableId, engagementHash, engagementId, parseAssessmentPlan, parseEngagementRevision,
+import { randomUUID } from "node:crypto";
+import { deriveStableId, engagementHash, engagementId, hashCanonicalValue, isTerminalRunState, parseAssessmentPlan, parseEngagementRevision,
   type EngagementRevision, type Sha256Digest } from "../contracts/index.ts";
-import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM1ProviderPolicy, FIELD_WEB_DATA_CLASS } from "../chandra/index.ts";
+import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM1ProviderPolicy, FIELD_WEB_DATA_CLASS, FIELD_WEB_TARGET_CAPABILITY } from "../chandra/index.ts";
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
@@ -19,7 +20,8 @@ import { parseMcpExecutionEvidence, type McpInvokeParameters } from "../contract
 import { assessMcpResult } from "../discovery/assessment-mcp.ts";
 import { readAssessmentMcpMethodReference } from "../knowledge/assessment-method.ts";
 import { projectAssessmentMcpParticipation } from "../views/participation.ts";
-import { qualifyReviewedTool } from "../execution/tool-registry.ts";
+import { qualifyReviewedTool, requireReviewedToolWorker } from "../execution/tool-registry.ts";
+import { executeFieldReportReview, expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST, fieldReportReviewInput, verifyFieldReportReview } from "../execution/field-report-verifier.ts";
 import { executeReviewedCommand } from "../execution/command-executor.ts";
 import { assessWebPythonResult } from "../discovery/web-engagement/index.ts";
 import { acquireWebFixture } from "../execution/web-executor.ts";
@@ -223,12 +225,19 @@ export class EngagementDesk {
     private readonly qualifyMcp: typeof qualifyAssessmentMcp = qualifyAssessmentMcp, private readonly mcpExecutor: typeof executeAssessmentMcp = executeAssessmentMcp,
     private readonly accountExecutor: typeof executeAccountRead = executeAccountRead,
     private readonly accountRecovery: typeof recoverAccountCredential = recoverAccountCredential,
-    private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore } = {}) {}
+    private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore; readonly reportWorker?: PythonWorker } = {}) {}
 
   private engagement(missionId: string, engagementId: string): EngagementRevision {
     const record = this.store.engagements.currentEngagement(missionId, engagementId);
     if (!record) throw new Error("Engagement not found.");
     return record;
+  }
+
+  defaultEngagementId(missionId: string): string | null {
+    for (const id of ["laboratory", FIELD_WEB_ENGAGEMENT_ID]) {
+      if (this.store.engagements.currentEngagement(missionId, id)) return id;
+    }
+    return null;
   }
 
   status(missionId: string, engagementId: string) {
@@ -319,6 +328,11 @@ export class EngagementDesk {
     const fieldReport = isFieldWeb(engagement.profile) && plan && reportRun ? projectFieldWebReport({ engagement, plan, run: reportRun, actions, evidence,
       concerns: this.store.engagements.listConcerns(missionId, engagementId), steps: currentSteps,
       publicAdvisories:publicAdvisoryReferences(this.store,extractAdvisoryIds(`${engagement.objective} ${evidence.filter(item=>item.runId===reportRun.runId&&isFieldWebEvidenceItem(item)).map(item=>item.rawContent).join(" ")}`)) }) : null;
+    const fieldScopeDecisions = isFieldWeb(engagement.profile) ? currentAudits.filter(audit =>
+      audit.action === `egress:${FIELD_WEB_TARGET_CAPABILITY}` || audit.action === "assessment:web.fetch" || audit.action === "assessment:web.inspect")
+      .map(({ action, decision, reasonCode, reason, decidedAt }) => ({ action, decision, reasonCode, reason, decidedAt })) : undefined;
+    const fieldReportVerification = fieldReport ? currentAudits.findLast(audit => audit.action === "assessment:field-report-verification" &&
+      audit.metadata.reportDigest === fieldReport.digest) ?? null : null;
     const reviewedReports = this.store.engagements.reviewedWebReports(missionId, engagementId);
     const reviewedReport = webReport ? reviewedReports.find(item => item.reportDigest === webReport.digest) ?? null : null;
     const providerAudits = audits.filter(audit => audit.action === "assessment:provider.reserve" || audit.action === "assessment:provider.model-pin");
@@ -343,6 +357,8 @@ export class EngagementDesk {
         retestLinks, retestHistory, retestComparison } : {}),
       ...(providerExecution ? { providerExecution } : {}), webCriticReview, webReport, webReportPreview: reviewedReport?.markdown ?? (webReport ? renderReviewedWebReport(webReport) : null), reviewedReport, reviewedReports,
       fieldReport, fieldReportPreview: fieldReport ? renderFieldWebReport(fieldReport) : null,
+      ...(fieldReport ? { fieldReportWorkerAvailable: !!this.fieldOptions.reportWorker, fieldReportVerification } : {}),
+      ...(fieldScopeDecisions ? { fieldScopeDecisions } : {}),
       pythonExecution: worker ? "qualified" as const : "unavailable" as const };
   }
 
@@ -560,6 +576,58 @@ export class EngagementDesk {
     if (!gate.allowed) throw new Error(gate.reason);
     this.store.engagements.approveWebReport(() => this.projectStatus(missionId, engagementId).webReport, operator, now, { ...gate.audit, action: "assessment:web-report-review", metadata: { reportDigest: webReport.digest } });
     return this.status(missionId, engagementId);
+  }
+
+  /** Operator-only verification of report counts. This local review has no field, shell, or provider egress grant. */
+  async verifyFieldReport(missionId: string, engagementId: string, reportDigest: string, operator: string, signal?: AbortSignal) {
+    const { engagement, fieldReport: report } = this.status(missionId, engagementId);
+    const worker = this.fieldOptions.reportWorker;
+    if (!worker || !report || report.digest !== engagementHash(reportDigest, "report digest") ||
+        engagement.operatorIdentity !== operator || this.store.replayOnly(missionId)) throw new Error("An exact writable field report and its authorized operator are required.");
+    const run = this.store.getRun(missionId, report.runId);
+    if (!run || !(isTerminalRunState(run.state) || run.state === "paused" || run.state === "suspended")) throw new Error("Pause or finish the survey before verifying its report.");
+    const qualification = requireReviewedToolWorker(worker);
+    const input = fieldReportReviewInput(report);
+    const expected = expectedFieldReportReview(input);
+    const inputDigest = hashCanonicalValue(input);
+    const jobId = randomUUID();
+    const capability = "field.report.verify-totals";
+    const supervisor = new ChandraSupervisor(createDefaultM0Policy({ missionId, allowedFixtureRoots: [], allowedCapabilities: ["persistence.local", capability] }));
+    const gate = supervisor.authorizeCapability({ missionId, runId: report.runId, capability, now: new Date().toISOString() });
+    const metadata = { reportDigest: report.digest, toolDigest: FIELD_REPORT_TOOL_DIGEST, inputDigest, environmentDigest: qualification.environmentDigest, jobId };
+    this.store.recordAudit({ ...gate.audit, action: "assessment:field-report-verification-authorize", metadata });
+    if (!gate.allowed) throw new Error(gate.reason);
+    const current = () => !signal?.aborted && !this.store.replayOnly(missionId) &&
+      this.store.engagements.currentEngagement(missionId, engagementId)?.digest === engagement.digest &&
+      this.store.engagements.currentPlan(missionId, engagementId)?.digest === report.planDigest && this.store.getRun(missionId, report.runId)?.state === run.state;
+    for (const prior of this.store.unresolvedChatPython(missionId)) {
+      if (!current() || !worker.recover || prior.environment !== qualification.environmentDigest || Date.now() - Date.parse(prior.stamp) <= 120000 || !await worker.recover(prior.job_id)) {
+        throw new Error("An earlier isolated worker outcome must be resolved before another review.");
+      }
+      this.store.finishChatPython(missionId, prior.job_id, "recovered", null);
+    }
+    if (!current() || !this.store.reserveChatPython(missionId, jobId, qualification.environmentDigest, new Date().toISOString(), FIELD_REPORT_TOOL_DIGEST)) throw new Error("The field report verification could not be reserved.");
+    const abort = new AbortController();
+    const stop = () => abort.abort();
+    signal?.addEventListener("abort", stop, { once: true });
+    const authorized = () => !abort.signal.aborted && current();
+    const timer = setInterval(() => { try { if (!authorized()) stop(); } catch { stop(); } }, 100);
+    try {
+      const result = await executeFieldReportReview(worker, jobId, input, authorized, abort.signal);
+      if (result.cleanupVerified !== true) throw new Error("Docker worker cleanup could not be verified.");
+      const resultDigest = hashCanonicalValue(result);
+      this.store.finishChatPython(missionId, jobId, "completed", resultDigest);
+      const matched = verifyFieldReportReview(result, input) && authorized() && this.status(missionId, engagementId).fieldReport?.digest === report.digest;
+      const consistent = matched && expected.consistent;
+      this.store.recordAudit({ ...gate.audit, auditId: randomUUID(), decidedAt: new Date().toISOString(), action: "assessment:field-report-verification",
+        decision: consistent ? "allow" : "deny", reasonCode: consistent ? "field-report-totals-verified" : "field-report-totals-unverified",
+        reason: consistent ? "The isolated worker independently reconciled the selected report totals." : matched ? "The isolated worker identified inconsistent report totals." : "The worker output or current report identity could not be verified.",
+        metadata: { ...metadata, resultDigest, ...(matched ? { ...expected } : {}) } });
+      return this.status(missionId, engagementId);
+    } catch (error) {
+      this.store.finishChatPython(missionId, jobId, "unknown", null);
+      throw error;
+    } finally { clearInterval(timer); signal?.removeEventListener("abort", stop); }
   }
 
   revokeAccount(missionId: string, engagementId: string, grantDigest: string, operator: string) {

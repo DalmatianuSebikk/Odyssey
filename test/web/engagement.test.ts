@@ -31,6 +31,7 @@ function setup(available = true) {
       advance: async (missionId: string, engagementId: string) => { calls.push(["advance", missionId, engagementId]); return { run: { state: "running" } }; },
       approve: async (missionId: string, engagementId: string, concernId: string, operator: string) => { calls.push(["approve", missionId, engagementId, concernId, operator]); return { ok: true }; },
       reviewReport: async (missionId: string, engagementId: string, digest: string, operator: string) => { calls.push(["review-report",missionId,engagementId,digest,operator]); return {reviewed:true}; },
+      verifyFieldReport: async (missionId: string, engagementId: string, digest: string, operator: string) => { calls.push(["verify-field-report",missionId,engagementId,digest,operator]); return {verified:true}; },
       recoverAccount: (missionId, engagementId, operator) => { calls.push(["recover-account", missionId, engagementId, operator]); return { recovered: true }; },
       revokeAccount: (missionId, engagementId, digest, operator) => { calls.push(["revoke-account", missionId, engagementId, digest, operator]); return { revoked: true }; },
       recordRemediation: (missionId, engagementId, digest, owner, mitigation, operator, dueDate) => { calls.push(["remediate", missionId, engagementId, digest, owner, mitigation, operator, dueDate]); return { recorded: true }; },
@@ -51,6 +52,17 @@ function setup(available = true) {
 
 const scope = { missionId: "lab-existing", engagementId: "laboratory" };
 const create = { action: "create", missionId: "lab-new", operator: "operator", automation: "action", workerImage: IMAGE, confirm: true };
+
+test("mission-only status resolves the persisted default engagement without starting work", async () => {
+  const ctx=setup();
+  try {
+    const handle=createWebHandler({...ctx.deps, engagementDesk:{...ctx.deps.engagementDesk!, defaultEngagementId:()=>"field"}});
+    const response=await handle({method:"GET",path:"/api/engagement",query:{missionId:scope.missionId},body:null,
+      headers:{host:HOST,"x-odyssey-session":TOKEN,origin:`http://${HOST}`}});
+    expect(response.status).toBe(200);
+    expect(ctx.calls).toEqual([["status",scope.missionId,"field"]]);
+  } finally {ctx.store.close();}
+});
 
 test("engagement route requires the local session, loopback and same origin for mutations", async () => {
   const ctx = setup();
@@ -146,6 +158,18 @@ test("web report approval accepts only the confirmed exact scoped digest", async
     expect((await ctx.post(body)).status).toBe(200);
     expect(ctx.calls).toEqual([["review-report","lab-existing","laboratory",IMAGE,"operator"]]);
   } finally {ctx.store.close();}
+});
+
+test("field totals verification accepts only exact confirmed report scope and never caller-supplied scripts",async()=>{
+  const ctx=setup();try{
+    const body={action:"verify-field-report",missionId:scope.missionId,engagementId:"field",operator:"operator",reportDigest:IMAGE,confirm:true};
+    expect((await ctx.post({...body,source:"print(1)"})).status).toBe(400);
+    expect((await ctx.post({...body,confirm:false})).status).toBe(400);
+    expect((await ctx.post({...body,reportDigest:"latest"})).status).toBe(400);
+    expect(ctx.calls).toEqual([]);
+    expect((await ctx.post(body)).status).toBe(200);
+    expect(ctx.calls).toEqual([["verify-field-report",scope.missionId,"field",IMAGE,"operator"]]);
+  }finally{ctx.store.close();}
 });
 
 test("engagement controls dispatch only confirmed exact concern and run actions", async () => {
