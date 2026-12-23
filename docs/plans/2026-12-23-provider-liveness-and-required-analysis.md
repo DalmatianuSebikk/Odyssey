@@ -205,14 +205,14 @@ Use `wireStream` for the OpenAI body `stream` and for `isSseResponse`; the Anthr
 - [x] Start the owned loopback target (`bun <scratch>/target.ts`, port 18765, long timeout). Run the product CLI with `CyberCrew/notmythos-8b:3.8-27b-uncensored` for both objectives once each (`engagement create … --local-model … --allow-private-addresses --max-actions 12`, then `advance`; approve and advance again if suspended). Expected: no step ends with `HAL timeout: … 120000 ms`; steps either complete or fail on empty or malformed replies.
 - [x] One 7B run per objective as a regression check; `bun --no-env-file run scripts/verify-field-python.ts --owned-loopback <result.json>` still passes. Stop the target.
 - [x] Record states, steps, failed reasons, tokens, latency and request log in the receipt and the BENCHMARKS section (reproduce commands use `--operator <operator recorded at creation>`).
-- [ ] Commit — "Measure thinking model steps under liveness-aware waiting"
+- [x] Commit — "Measure thinking model steps under liveness-aware waiting"
 
 ### Task A5: decision and documents
 
-- [ ] Write `docs/adr/0083-liveness-aware-provider-waiting.md` (idle 120 s, total 15 min loopback, cloud caps unchanged, whole-reply parsing, heartbeat only, the cloud profile limit).
-- [ ] Update `docs/CODEMAP.md`, `docs/OPERATIONS.md`, `CHANGELOG.md`.
-- [ ] `bun check && bun test` — Expected: no type errors; all tests pass.
-- [ ] Commit — "Record the liveness-aware provider waiting decision"
+- [x] Write `docs/adr/0083-liveness-aware-provider-waiting.md` (idle 120 s, total 15 min loopback, cloud caps unchanged, whole-reply parsing, heartbeat only, the cloud profile limit).
+- [x] Update `docs/CODEMAP.md`, `docs/OPERATIONS.md`, `CHANGELOG.md`.
+- [x] `bun check && bun test` — Expected: no type errors; all tests pass.
+- [x] Commit — "Record the liveness-aware provider waiting decision"
 
 ## Part B — required field analysis
 

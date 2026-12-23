@@ -63,6 +63,8 @@ The Python tool accepts model-authored source defining `analyze(data)`, where `d
 
 The installed non-remote Ollama model is checked against its local inventory. HTTPS providers use the exact configured model/endpoint and existing provider request limits with CHANDRA authorizing each request. The remote interface receives compact success output or an error class and receipt digest; raw failed output and stderr stay local. Review mode, linked missions, source/attachment reads, retained scoped observations and field evidence cannot add operational tool capabilities. The existing isolated command/MCP assessment methods remain available through their qualified engagement profiles. There is no arbitrary host shell, target network routing inside Python or external tool installation.
 
+A model call is cut only when the provider sends nothing for two minutes; a loopback request may also run at most fifteen minutes in total. Replies that arrive as a stream are assembled whole before the model's answer is used. Cloud profiles keep their shorter request limits. See [ADR 0083](adr/0083-liveness-aware-provider-waiting.md).
+
 ### Online models (GLM and other compatible providers)
 
 In the workstation, choose the configured GLM connection in **AI Models**, then grant the desired tools for that mission in **Integrations**. Changing the model or destination pauses existing grants for review. The same worker and limits apply regardless of the inference provider. GLM's OpenAI-compatible Coding Plan and Anthropic-compatible routes use native function calls. A CLI using an already configured credential can also run:
