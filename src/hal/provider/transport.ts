@@ -20,6 +20,8 @@ export interface HalHttpRequest {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string | null;
   readonly timeoutMs: number;
+  // Cut the request when no data has arrived for this long; the total cap still applies.
+  readonly idleTimeoutMs?: number;
   readonly metadata: HalHttpRequestMetadata;
   readonly signal?: AbortSignal;
 }
@@ -222,6 +224,7 @@ function bindResponseBody(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
   cleanup: () => void,
+  onChunk?: () => void,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let active = true;
@@ -252,6 +255,7 @@ function bindResponseBody(
         if (!active) return;
         if (!chunk.done) {
           if (chunk.value) target.enqueue(chunk.value);
+          onChunk?.();
           return;
         }
         target.close();
@@ -313,10 +317,24 @@ export function createFetchHalTransport(input: {
       timedOut = true;
       controller.abort(new Error(`Provider HTTP request timed out after ${request.timeoutMs} ms.`));
     }, request.timeoutMs);
+    let stalled = false;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    const idle = request.idleTimeoutMs ?? 0;
+    // Progress resets the idle clock; the total cap above still applies.
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      if (idle <= 0) return;
+      idleTimer = setTimeout(() => {
+        stalled = true;
+        controller.abort(new Error(`Provider HTTP stream stalled: no data for ${idle} ms.`));
+      }, idle);
+    };
+    armIdle();
     let finishedAt: number | undefined;
     const cleanup = () => {
       finishedAt = Date.now();
       clearTimeout(timer);
+      clearTimeout(idleTimer);
       request.signal?.removeEventListener("abort", onCallerAbort);
     };
 
@@ -334,8 +352,9 @@ export function createFetchHalTransport(input: {
       });
       const body = response.body === null
         ? null
-        : bindResponseBody(response.body, controller.signal, cleanup);
+        : bindResponseBody(response.body, controller.signal, cleanup, armIdle);
       if (body === null) cleanup();
+      else armIdle();
       return {
         ok: true,
         response: {
@@ -358,11 +377,13 @@ export function createFetchHalTransport(input: {
           latencyMs,
         };
       }
-      if (timedOut) {
+      if (timedOut || stalled) {
         return {
           ok: false,
           errorCode: "timeout",
-          message: `Provider HTTP request timed out after ${request.timeoutMs} ms.`,
+          message: stalled
+            ? `Provider HTTP stream stalled: no data for ${idle} ms.`
+            : `Provider HTTP request timed out after ${request.timeoutMs} ms.`,
           retryable: true,
           latencyMs,
         };

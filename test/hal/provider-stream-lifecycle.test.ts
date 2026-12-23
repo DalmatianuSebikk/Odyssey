@@ -458,3 +458,82 @@ for (const counts of [
     expect(res.providerUsage?.input).toBeNull();
   });
 }
+
+// --- Idle timeout: a stream that stops sending data is cut; steady streams are not.
+const encoder = new TextEncoder();
+const sleepUnlessAborted = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, ms);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+// delays[0] is the wait before the response headers; delays[i] precedes chunk i.
+function delayedChunks(chunks: readonly string[], delays: readonly number[]) {
+  return async (_url: string | URL, init?: RequestInit) => {
+    const signal = init!.signal!;
+    await sleepUnlessAborted(delays[0] ?? 0, signal);
+    return new Response(new ReadableStream<Uint8Array>({
+      async start(controller) {
+        for (let index = 0; index < chunks.length; index += 1) {
+          if (index > 0) await sleepUnlessAborted(delays[index] ?? 0, signal);
+          controller.enqueue(encoder.encode(chunks[index]!));
+        }
+        controller.close();
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+}
+async function idleRequest(
+  idleTimeoutMs: number | undefined,
+  chunks: readonly string[],
+  delays: readonly number[],
+) {
+  const transport = createFetchHalTransport({
+    authorizeEgress: () => ({
+      allowed: true, canonicalEndpoint: "https://fake.invalid", reason: "test", reasonCode: "test",
+    }),
+    fetchImpl: delayedChunks(chunks, delays),
+  });
+  const decision = await transport({
+    url: "https://fake.invalid/v1/chat/completions",
+    method: "POST",
+    headers: {},
+    body: "{}",
+    timeoutMs: 5000,
+    ...(idleTimeoutMs === undefined ? {} : { idleTimeoutMs }),
+    metadata: {
+      missionId: "general", runId: null, conversationId: null,
+      dataClass: "synthetic-evidence", model: "test-model", operation: "hal.conversation",
+    },
+  });
+  if (!decision.ok) return decision;
+  try {
+    return { ok: true as const, text: await new Response(decision.response.body).text() };
+  } catch (error) {
+    return { ok: false as const, aborted: decision.response.bodySignal?.aborted ?? false, message: String(error) };
+  }
+}
+
+test("a provider that sends nothing before its headers is cut by the idle timeout", async () => {
+  const decision = await idleRequest(100, ["{\"a\":1}"], [400]);
+  expect(decision).toMatchObject({
+    ok: false, errorCode: "timeout", message: "Provider HTTP stream stalled: no data for 100 ms.",
+  });
+});
+
+test("a reply that stops arriving mid-stream is cut by the idle timeout", async () => {
+  const decision = await idleRequest(100, ["{\"a\":", "1}"], [0, 400]);
+  expect(decision).toMatchObject({
+    ok: false, aborted: true, message: "Error: Provider HTTP stream stalled: no data for 100 ms.",
+  });
+});
+
+test("a steady stream outlives the idle timeout and is delivered whole", async () => {
+  const decision = await idleRequest(100, ["a", "b", "c", "d", "e", "f"], [0, 60, 60, 60, 60, 60]);
+  expect(decision).toEqual({ ok: true, text: "abcdef" });
+});
+
+test("without an idle timeout only the total cap applies", async () => {
+  const decision = await idleRequest(undefined, ["{\"a\":", "1}"], [0, 400]);
+  expect(decision).toEqual({ ok: true, text: "{\"a\":1}" });
+});
