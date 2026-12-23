@@ -39,6 +39,8 @@ Each response is reduced to a derived observation: allowlisted headers, cookie n
 
 ## Isolated Python analysis
 
+With `--require-analysis` at creation the operator requires one isolated Python analysis before the survey can finish; the menu withholds `done` and `review` until a program has run ([ADR 0084](../adr/0084-required-field-analysis.md)).
+
 When a reviewed qualified Docker worker is installed, creation pins `script.create`, `script.revise` and `python.run` to the mission together with the worker environment digest; the CLI prints `Isolated Python analysis pinned to the qualified local worker`, and the status reports `pythonExecution: "qualified"`. Without such a worker the mission stays a read-only survey.
 
 The local model selects `create` to save a Python revision, `run` to execute a saved revision once per step and `repair` after a run that failed; the menu shows the exact input contract with a working skeleton. The script reads only the redacted observations already committed by the run, never original bytes, inside the same network-isolated, read-only container used in the laboratory. CHANDRA authorizes each action against the engagement, plan, phase and pinned worker; MONOLITH refuses inputs that are not committed acquisitions and results with unverified cleanup. Output returns to the local model as derived data and is listed in the report under Local Python analyses as interpretation, not verification: findings still come only from the deterministic checks. A refused proposal fails one step, and the same source and inputs cannot be attempted twice. [ADR 0081](../adr/0081-field-web-isolated-python.md).

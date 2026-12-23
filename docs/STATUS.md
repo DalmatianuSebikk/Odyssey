@@ -1,25 +1,24 @@
-# Development status
+# STATUS
 
-**2026-12-23 · Odyssey v0.1.0 public source MVP.**
+_2026-12-24 · Odyssey v0.1.0 public source MVP_
 
-**Milestone.** Public source MVP: LEARN-01–12, CTX-01–09, MCP-01–15, MAINT-01–12, the foundational M milestones, M5 local case workflows and ENG-01–15 assessment profiles ([milestone index](milestones/README.md) · [capability guide](MVP.md)).
+**Milestone:** v0.1.0 public source baseline with authorized field web surveys, isolated Python analysis and a step menu that small local models can follow.
 
-**Completed work.**
+**Completed work**
+- Field web surveys (ADR 0066); compact step menu with standard probes (ADR 0082, `f45acbe` to `f87f2de`).
+- Isolated Python analysis in field missions (ADR 0081, `69a0741`); stored report verification (ADR 0080).
+- Local model comparison on the field menu (`45cf2d9`).
+- Liveness-aware provider waiting (ADR 0083): a model call is cut only when the provider sends nothing for 120 s, loopback requests are capped at 15 minutes and buffered OpenAI-compatible replies stream on the wire (`485396e`, `bef2158`, `a9a07ee`, `b8383e1`, `9bde70b`).
+- Required field analysis (ADR 0084): `engagement create --require-analysis` withholds `done` and `review` until a program has run (`c422b85`, `9110e69`, `96245fd` and the docs commit).
 
-- Authorized read-only field web surveys: pinned origins, CHANDRA target egress, local model only, derived redacted report ([ADR 0066](adr/0066-field-web-engagement.md)).
-- Isolated Python analysis inside live field missions ([ADR 0081](adr/0081-field-web-isolated-python.md)), `69a0741`; `engagement verify-report` and the loopback qualification script in `8b132a5`.
-- Field survey step menu ([ADR 0082](adr/0082-field-step-menu.md)), `f45acbe` to `c00e52e` plus its documentation commit: each field step offers at most 16 listed choices (script choices, origin root, `robots.txt`, `sitemap.xml`, the standard sensitive locations `/.env`, `/.git/HEAD`, `/.htaccess`, `/.DS_Store`, in-scope links); the free-form field prompt is removed. Measurement added four host rules: a single-quote authoring example, Markdown fence stripping, `done` withheld while a saved program never ran, a stray `source` ignored.
-- Stored field report totals verification in Docker ([ADR 0080](adr/0080-field-report-verification.md)), from the workstation and the terminal.
-- Local worker discovery ([ADR 0078](adr/0078-local-worker-discovery.md)), chat management ([ADR 0079](adr/0079-chat-management.md)), operator-approved workflow proposals ([ADR 0076](adr/0076-operator-approved-workflow-proposals.md)), harness awareness and operational chat ([ADR 0074](adr/0074-operational-exploration.md)). Measurements are in the [benchmark record](BENCHMARKS.md).
+**Active task:** none. Both changes are committed on `main` and pushed to GitHub.
 
-**Active task.** None in progress. The step menu work and the local model comparison are committed on `main` and pushed to GitHub.
+**Relevant files:** `src/hal/provider/{transport,profile,adapter,assessment-menu,field-web-menu}.ts`, `src/hal/{types,runtime}.ts`, `src/harness/{engagement-desk,field-web-workflow}.ts`, `src/contracts/engagement.ts`, `src/cli/main.ts`, `docs/adr/0083-liveness-aware-provider-waiting.md`, `docs/adr/0084-required-field-analysis.md`, `docs/plans/2026-12-23-provider-liveness-and-required-analysis.md`, `docs/results/eng15-liveness-27b.json`.
 
-**Relevant files.** `src/hal/provider/{field-web-menu,assessment-menu}.ts`, `src/harness/field-web-workflow.ts`, `scripts/{verify-field-python,benchmark-field-menu-model}.ts`, `docs/results/eng15-field-*.json`; tests `test/hal/field-web-step.test.ts`, `test/harness/{field-web-workflow,engagement-workflow-field}.test.ts`.
+**Validation:** `bun check` reports no type errors across 595 files. `bun test` passed 2,140 tests across 214 files with no failure. An owned loopback survey with the real Docker worker showed the 27B thinking model no longer hitting the 120 s timeout (longest step 178.5 s; one of two runs completed with a program saved and run); the 7B model behaved as before.
 
-**Validation.** `bun check`: no type errors in 594 files. `bun test`: 2,123 pass, 0 fail, 213 files (nothing under `src/` or `test/` changed since). Real Docker worker on an owned loopback target: `scripts/verify-field-python.ts --owned-loopback` passed. Three installed models on the same two objectives: the 7B model saved and ran a correct program in two of two runs of the first objective and none of two of the second; a 27B thinking build timed out on 12 of 17 steps and saved none; a Qwen4 35B-A3B 2-bit lab build served outside Ollama saved and ran one in four of four runs, three completed ([measurements](BENCHMARKS.md#other-local-models-on-the-field-menu)).
+**Blockers / open items:** robots rules apply only to an observed `robots.txt`, which the model may skip; the 27B build spends its 1,536-token output budget on reasoning and fails those steps with "Incomplete provider reply"; the cloud coder profile keeps buffered calls non-streaming; a second local provider for model servers outside Ollama needs an ADR; no non-loopback target has been surveyed.
 
-**Blockers.** None. Open: field missions admit only Ollama-inventory models, so the lab build needs a reviewed second local provider (an ADR); the menu cannot re-run an unchanged program over new evidence, and `review` stays open while an objective's script has not run; the 27B build ignores Ollama's `think` switch under the fixed 120 s step timeout; robots rules apply only to an observed `robots.txt`, which the model may skip acquiring; networked scanner integration, broader local-model planning, the supervised external field run, signed distribution and supported-host CI/recovery.
+**Next action:** restart the running workstation; decide the robots ADR, the loopback MLX provider and a larger output budget for thinking models; add repeats and a deterministic score to model benchmarks.
 
-**Next action.** Decide whether field missions may use a reviewed loopback MLX server and whether the host must acquire `robots.txt` before other paths (an ADR). Restart the running workstation, then continue the v0.1.x sequence in [ROADMAP.md](ROADMAP.md#after-v01).
-
-[Operational workflows](OPERATIONS.md) · [Changelog](../CHANGELOG.md) · [Future roadmap](ROADMAP.md#after-v01)
+See [OPERATIONS](OPERATIONS.md), [CHANGELOG](../CHANGELOG.md) and [ROADMAP](ROADMAP.md).

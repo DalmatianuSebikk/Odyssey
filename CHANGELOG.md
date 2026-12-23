@@ -9,6 +9,7 @@ First public source MVP, incorporating the previously verified private baseline 
 ### Delivered
 
 - **Liveness-aware provider waiting.** Model calls are cut only when the provider sends nothing for two minutes; loopback requests may run up to fifteen minutes in total and buffered OpenAI-compatible replies stream on the wire ([ADR 0083](docs/adr/0083-liveness-aware-provider-waiting.md)).
+- **Required field analysis.** `engagement create --require-analysis` withholds `done` and `review` until an isolated Python analysis has run ([ADR 0084](docs/adr/0084-required-field-analysis.md)).
 - DISCOVERY domains for CVE applicability, phishing website evidence and bounded Python source review, plus reviewed local assessment profiles.
 - CHANDRA authorization and audit, MONOLITH persistence, AE-35 budgeted evidence and method routing, HAL reasoning and selective SAL review.
 - Mission learning (LEARN-01–12), including prospective forecast scores, correction and usage metrics, calculation worksheets and operator-approved chronological holdout comparisons; local context management (CTX-01–09), reviewed MCP resources/report tools (MCP-01–15) and local diagnostics (MAINT-01–12).

@@ -309,7 +309,7 @@ test("the menu refuses review while a required analysis has not run", () => {
 
 ### Task B4: decision and documents
 
-- [ ] Write `docs/adr/0084-required-field-analysis.md`; update `docs/OPERATIONS.md`, `docs/CODEMAP.md`, `CHANGELOG.md`, `docs/milestones/ENG-15-field-web.md`.
-- [ ] `bun check && bun test` — Expected: all pass (baseline after Part A plus the new tests).
-- [ ] Update `docs/STATUS.md` (below 600 tokens) and the local `docs/AI-HANDOFF.md` Latest session entry.
-- [ ] Commit — "Record the required field analysis decision" — then `git push origin main` and confirm `git status -sb` shows `## main...origin/main`.
+- [x] Write `docs/adr/0084-required-field-analysis.md`; update `docs/OPERATIONS.md`, `docs/CODEMAP.md`, `CHANGELOG.md`, `docs/milestones/ENG-15-field-web.md`.
+- [x] `bun check && bun test` — Expected: all pass (baseline after Part A plus the new tests).
+- [x] Update `docs/STATUS.md` (below 600 tokens) and the local `docs/AI-HANDOFF.md` Latest session entry.
+- [x] Commit — "Record the required field analysis decision" — then `git push origin main` and confirm `git status -sb` shows `## main...origin/main`.
