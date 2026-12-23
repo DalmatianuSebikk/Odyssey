@@ -7,6 +7,11 @@ import type { HalTransport } from "../../src/hal/provider/transport.ts";
 import type { PythonWorker } from "../../src/execution/python-worker.ts";
 import { REVIEWED_TOOL_WORKER_CHECKS } from "../../src/execution/tool-registry.ts";
 import { sha256Digest } from "../../src/contracts/canonical.ts";
+import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
+import { EngagementDesk } from "../../src/harness/engagement-desk.ts";
+import { MonolithStore } from "../../src/monolith/index.ts";
+import { expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST } from "../../src/execution/field-report-verifier.ts";
+import { fakeFieldWebTransport, fieldDone, fieldFactory, fieldRequestAction, recordingOriginalStore, scriptedFieldModel } from "../helpers/field-rig.ts";
 
 /** Answers the loopback Ollama inventory with the given installed model names. */
 function inventoryTransport(models: readonly string[], calls: string[] = []): HalTransport {
@@ -204,4 +209,71 @@ test("isolated Python joins a field engagement only when a reviewed qualified lo
       expect(created.coverage.limitations.join(" ")).toContain("unavailable");
     }
   } finally { for (const space of [pinned, unreviewed, missing]) rmSync(space.dir, { recursive: true, force: true }); }
+});
+
+/** Completes a field survey inside a CLI database with a scripted local model, so a stored report exists to verify. */
+async function completedFieldSurvey(db: string): Promise<string> {
+  const store = new MonolithStore({ dbPath: db });
+  const { transport } = fakeFieldWebTransport();
+  const scripts = [fieldRequestAction("web.inspect", "/"), fieldDone];
+  try {
+    const desk = new EngagementDesk(store, createDefaultDomainRegistry(), undefined, undefined, undefined, undefined,
+      () => scriptedFieldModel(scripts, []).hal, undefined, undefined, undefined, undefined,
+      { originalStore: recordingOriginalStore().store, acquirer: fieldFactory(transport) });
+    await desk.createField({ missionId: "fm", operator: "op", objective: "Survey the approved web surface of the target.", fieldWeb: ["https://target.example"],
+      authorization: "Written authorization REF-1", localModel: "test-model", automation: "phase" });
+    return (await desk.advance("fm", "field")).fieldReport!.digest;
+  } finally { store.close(); }
+}
+
+/** A reviewed worker that answers the fixed report verifier from the minimized input it receives. */
+function verifierWorker(): { worker: PythonWorker; executions: () => number } {
+  let executions = 0;
+  return { executions: () => executions, worker: { ...discoveredWorker(), async execute(job, _signal, authorized) {
+    expect(authorized?.()).toBe(true);
+    expect(job.scriptDigest).toBe(FIELD_REPORT_TOOL_DIGEST);
+    executions++;
+    return { status: "succeeded", stdout: JSON.stringify(expectedFieldReportReview(JSON.parse(job.inputs[0]!.rawContent))), stderr: "", exitCode: 0, durationMs: 3, cleanupVerified: true };
+  } } };
+}
+
+async function verifyReport(db: string, args: readonly string[], worker?: PythonWorker) {
+  let out = "", err = "";
+  const result = await runCli(["engagement", "verify-report", "--db", db, "--mission", "fm", "--engagement", "field", ...args],
+    { stdout: text => { out += text; }, stderr: text => { err += text; } }, { discoverChatWorker: async () => worker });
+  return { exitCode: result.exitCode, out, err };
+}
+
+test("the CLI verifies stored field report totals only with an exact digest, the authorized operator, explicit confirmation and a reviewed worker", async () => {
+  const { dir, db } = workspace("verify");
+  try {
+    const digest = await completedFieldSurvey(db);
+    const { worker, executions } = verifierWorker();
+    const confirmed = ["--confirm-verify", "--report-digest", digest, "--operator", "op"];
+
+    // Nothing reaches a worker without each explicit element.
+    let result = await verifyReport(db, ["--report-digest", digest, "--operator", "op"], worker);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("--confirm-verify");
+    result = await verifyReport(db, ["--confirm-verify", "--operator", "op"], worker);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("Exact --report-digest is required");
+    result = await verifyReport(db, confirmed);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("reviewed qualified local Docker worker");
+    result = await verifyReport(db, ["--confirm-verify", "--report-digest", digest, "--operator", "someone"], worker);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("An exact writable field report and its authorized operator are required");
+    result = await verifyReport(db, ["--confirm-verify", "--report-digest", sha256Digest("another report"), "--operator", "op"], worker);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("An exact writable field report and its authorized operator are required");
+    expect(executions()).toBe(0);
+
+    // The authorized operator's exact digest runs the fixed verifier once and records the decision.
+    result = await verifyReport(db, confirmed, worker);
+    expect(result.exitCode).toBe(0);
+    expect(executions()).toBe(1);
+    const verified = JSON.parse(result.out);
+    expect(verified.fieldReportVerification).toMatchObject({ decision: "allow", metadata: { reportDigest: digest, consistent: true } });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

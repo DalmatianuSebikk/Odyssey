@@ -1,0 +1,179 @@
+{
+  "date": "2026-12-23T18:14:58.164Z",
+  "origin": "http://127.0.0.1:60054",
+  "model": "scripted host model (no inference)",
+  "worker": {
+    "imageId": "sha256:64a07da780230e69cba135c06103813c8d916618c6427c2eb2bbce4dd2157837",
+    "runtimeDigest": "sha256:136e659be2b56b977b7b498a61b1f644f9756aac4e54b30e6ab1e9999af6421f",
+    "environmentDigest": "sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067",
+    "pythonVersion": "3.15.2",
+    "passedChecks": 21,
+    "toolInventory": {
+      "curlVersion": "8.14.1"
+    }
+  },
+  "engagement": {
+    "allowedCapabilities": [
+      "web.fetch",
+      "web.inspect",
+      "script.create",
+      "script.revise",
+      "python.run"
+    ],
+    "workerEnvironmentDigest": "sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067",
+    "pythonExecution": "qualified"
+  },
+  "timingsMs": {
+    "discovery": 10352,
+    "create": 4,
+    "advance": 349,
+    "job": 268
+  },
+  "state": "completed",
+  "completedAt": "2026-12-23T18:14:58.140Z",
+  "failure": null,
+  "steps": [
+    {
+      "sequence": 1,
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "sequence": 2,
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "sequence": 3,
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "sequence": 4,
+      "status": "completed",
+      "intent": "continue",
+      "reason": null
+    },
+    {
+      "sequence": 5,
+      "status": "completed",
+      "intent": "done",
+      "reason": "Every scope entry was surveyed."
+    }
+  ],
+  "actions": [
+    {
+      "capabilityId": "web.inspect",
+      "status": "succeeded",
+      "evidenceId": "ev_aaf889c4853b77b4c143db12"
+    },
+    {
+      "capabilityId": "web.fetch",
+      "status": "succeeded",
+      "evidenceId": "ev_09191722dba16c4bb754ef22"
+    },
+    {
+      "capabilityId": "python.run",
+      "status": "succeeded",
+      "evidenceId": "ev_358a4721c05ae9fc3e7de377"
+    }
+  ],
+  "offered": [
+    [
+      "web.fetch",
+      "web.inspect",
+      "script.create",
+      "script.revise",
+      "python.run"
+    ],
+    [
+      "web.fetch",
+      "web.inspect",
+      "script.create",
+      "script.revise",
+      "python.run"
+    ],
+    [
+      "web.fetch",
+      "web.inspect",
+      "script.create",
+      "script.revise",
+      "python.run"
+    ],
+    [
+      "web.fetch",
+      "web.inspect",
+      "script.create",
+      "script.revise",
+      "python.run"
+    ],
+    [
+      "web.fetch",
+      "web.inspect",
+      "script.create",
+      "script.revise",
+      "python.run"
+    ]
+  ],
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/",
+      "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)"
+    },
+    {
+      "method": "GET",
+      "path": "/about",
+      "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)"
+    }
+  ],
+  "acquisitions": [
+    "ev_09191722dba16c4bb754ef22",
+    "ev_aaf889c4853b77b4c143db12"
+  ],
+  "result": {
+    "evidenceId": "ev_358a4721c05ae9fc3e7de377",
+    "synthetic": false,
+    "contentHash": "sha256:586fc2d8568141b166ae40b47376553eb01b5629b5a375e1199676ef3806f910",
+    "derivationLinks": [
+      "ev_09191722dba16c4bb754ef22",
+      "ev_aaf889c4853b77b4c143db12"
+    ],
+    "status": "succeeded",
+    "exitCode": 0,
+    "cleanupVerified": true,
+    "environmentDigest": "sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067",
+    "stdout": "{\"missing\": {\"referrer-policy\": 1, \"strict-transport-security\": 2, \"x-frame-options\": 2}, \"observations\": 2}\n"
+  },
+  "analyses": [
+    {
+      "evidenceId": "ev_358a4721c05ae9fc3e7de377",
+      "scriptId": "header-count",
+      "scriptDigest": "sha256:0eb1dce94396611cbdc070668176cd3ada2d45bd0b09cd8ebbe9275135a63ed1",
+      "status": "succeeded",
+      "exitCode": 0,
+      "stdout": "{\"missing\": {\"referrer-policy\": 1, \"strict-transport-security\": 2, \"x-frame-options\": 2}, \"observations\": 2}\n",
+      "stderr": "",
+      "inputs": [
+        "ev_aaf889c4853b77b4c143db12",
+        "ev_09191722dba16c4bb754ef22"
+      ]
+    }
+  ],
+  "executionResults": [
+    {
+      "evidenceId": "ev_358a4721c05ae9fc3e7de377",
+      "verifiedAgainstFixture": null
+    }
+  ],
+  "workerContainers": {
+    "before": "",
+    "after": ""
+  },
+  "usage": [],
+  "expectedOutput": "{\"missing\":{\"referrer-policy\":1,\"strict-transport-security\":2,\"x-frame-options\":2},\"observations\":2}",
+  "passed": true
+}

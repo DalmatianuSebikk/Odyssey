@@ -9,6 +9,6 @@ HAL can author and run bounded Python inside a live `field-web` mission to parse
 
 Consequences: a changed worker image requires a new engagement, as in the laboratory. The report lists local Python analyses with their script and input lineage.
 
-Validation: `bun test` passed 2,107 tests across 213 files. Fake reviewed workers cover the contracts, CHANDRA and MONOLITH ledger rules, HAL validation and prompt, the desk workflow from creation to report, refusals, and CLI creation with the worker discovery hook. No Docker-backed or real-model field Python run has been performed; that qualification is open.
+Validation: `bun test` passed 2,108 tests across 213 files. Fake reviewed workers cover the contracts, CHANDRA and MONOLITH ledger rules, HAL validation and prompt, the desk workflow from creation to report, refusals, and CLI creation with the worker discovery hook. `scripts/verify-field-python.ts` then passed on an owned loopback target with the real Docker worker and a scripted model: two read-only requests, one Python job whose output matched the pages served, a non-synthetic result linked to both acquisitions and no leftover container. Two surveys with the installed local model did not propose `python.run`; a real model using field Python remains to be shown. [Measurements](../BENCHMARKS.md#isolated-python-in-field-missions).
 
 [Milestone](../milestones/ENG-15-field-web.md) · [Code map](../CODEMAP.md#field-web-engagement)

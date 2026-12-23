@@ -2724,3 +2724,56 @@ bun --no-env-file run scripts/verify-field-dns-pinning.ts --owned-loopback /tmp/
 - `python3 -B scripts/verify-release.py --out <new-directory>` passed from the clean candidate source snapshot with product version `0.1.0`, two identical builds, standalone version, three compiled domains, seven offline integration arms, six mission science arms and replay, full regression suite and migration/restore. Source fingerprint `sha256:f0e0ed6e0a574a0e3055c229ba5edcb457564a2d68c67357a4a40d0be1be83de`; bundle archive `sha256:ac7c83a27d744ca6f2a79ce3d9a95149555b89a4e9e90083eea6c9459b683379`.
 
 The existing [P2 methods and peer verification](#p2-methods-direct-investigations-and-cve-applicability) results remain the comparison baseline for future capability updates. The [MVP scope](MVP.md) and [publication checklist](reviews/publication-readiness.md#publication-checklist) define the remaining qualification work.
+
+## Isolated Python in field missions
+
+23 December 2026. macOS ARM64 (Apple M4 Pro, 24 GB), Bun 1.4.4, Docker Desktop 29.10.2. Worker image `odyssey/security-worker:local` (`sha256:64a07da780230e69cba135c06103813c8d916618c6427c2eb2bbce4dd2157837`), runtime digest `sha256:136e659be2b56b977b7b498a61b1f644f9756aac4e54b30e6ab1e9999af6421f`, environment digest `sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067`, Python 3.15.2, 21 of 21 confinement checks, curl 8.14.1. The target was an owned loopback HTTP service on `127.0.0.1` serving `/`, `/about`, `/docs`, `/api/status`, a permissive `/robots.txt` and `/sitemap.xml`, logging every request. Real model: installed `qwen2.5:7b-instruct-q4_K_M`, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, temperature 0. No other target or provider was used.
+
+### Real model with the pinned worker
+
+Two surveys were created with `odyssey engagement create --confirm-live --field-web http://127.0.0.1:<port> --allow-private-addresses --local-model qwen2.5:7b-instruct-q4_K_M`. Each process that dispatches work qualified the worker image again. Both engagements pinned `script.create`, `script.revise` and `python.run`, printed the pinned-worker notice and reported `pythonExecution: "qualified"`. Both objectives asked for one script that counts missing security headers across the committed observations, to be run once.
+
+| Run | Steps | Product requests | Scripts saved | Python jobs | Final state |
+|---|---:|---|---:|---:|---|
+| 1 | 3 | `GET /`, `GET /about` | 0 | 0 | completed, 59 s for `advance` |
+| 2 | 7 | `GET /`, `GET /about` | 1 | 0 | suspended with one review request open; two steps refused for repeating an acquired target |
+
+| Run | Provider input / uncached input / cache read | Provider output | Step latency range |
+|---|---:|---:|---:|
+| 1 | 8,370 / 8,266 / 104 | 979 | 13.5–18.0 s |
+| 2 | 16,524 / 16,400 / 124 | 2,693 | 9.9–22.3 s |
+
+The model never proposed `python.run` in either run, although every step offered it and both objectives requested it. The one revision it saved in run 2 defines a function and neither reads input nor prints; the model then raised a review request instead of running it. Whether this model uses isolated Python in a field mission is therefore not shown; the host path was qualified with a scripted model instead.
+
+### Scripted model, real worker
+
+`scripts/verify-field-python.ts` runs the normal field desk against an owned loopback target with a scripted host model (no inference) and the discovered reviewed worker. The model proposes `web.inspect /`, `web.fetch /about`, `script.create` (counts missing `strict-transport-security`, `x-frame-options` and `referrer-policy` across the standard input), `python.run` and `done`.
+
+| Measure | Value |
+|---|---:|
+| Worker discovery and qualification | 10,352 ms |
+| Engagement creation | 4 ms |
+| `advance`: five steps, two requests, one Python job | 349 ms |
+| Python job inside the container | 268 ms |
+| Provider tokens | 0 |
+| Worker containers before / after | none / none |
+
+The run completed with three succeeded actions. The job received the two committed acquisitions and exited 0 with verified cleanup, printing `{"missing": {"referrer-policy": 1, "strict-transport-security": 2, "x-frame-options": 2}, "observations": 2}`, which matches the two pages served. The result was stored as non-synthetic evidence linked to both acquisitions and listed as one local analysis with `verifiedAgainstFixture` null. All five steps offered `web.fetch`, `web.inspect`, `script.create`, `script.revise` and `python.run`. The target received exactly `GET /` and `GET /about`. A first attempt failed only because the script compared the raw output text with compact JSON; it now compares parsed values. [Receipt](results/eng15-field-python.json).
+
+### Report verification from the terminal
+
+`odyssey engagement verify-report --db <path> --mission field-python-run --engagement field --operator <operator recorded at creation> --report-digest sha256:64f325126f105d7066b7fa6027c92fd01b146679907cb0ef84e407af234e9891 --confirm-verify` on run 1 exited 0 in 11 s. CHANDRA allowed `field.report.verify-totals`; the isolated worker reconciled 2 observations and 4 failed checks and reported the stored totals consistent (`field-report-totals-verified`).
+
+### Target log, browser and limits
+
+The owned target logged seven requests in the real-model exercise: three manual checks with curl (`GET /`, `HEAD /api/status`, `GET /robots.txt`) and four by the product with the assessment user agent (`GET /` and `GET /about` in each run). Only read-only GET requests were sent. Neither real-model run requested `/robots.txt` although the scope respected robots rules, while the [P1](#p1-specialist-methods-peer-pinning-and-checked-investigations) and [P2](#p2-methods-direct-investigations-and-cve-applicability) field runs did: acquiring `robots.txt` is an offer the model may skip, and the rule applies only to an observed file. The scripted run and a browser check used separate temporary loopback servers. The browser check served a seeded database with `odyssey serve` and rendered the mission page: Python execution `qualified`, the coverage line, the Local Python analyses collection with one row, the script revision, the result evidence and the `script.create` and `python.run` steps.
+
+No real-model-authored field Python has executed, and the only target was loopback. A larger local model or a different objective has not been tried.
+
+Reproduce the scripted run with the reviewed worker installed:
+
+```sh
+bun --no-env-file run scripts/verify-field-python.ts --owned-loopback /tmp/field-python.json
+```
+
+Validation: `bun check` (592 files); `bun test` (2,108 passed, 26,138 assertions across 213 files).

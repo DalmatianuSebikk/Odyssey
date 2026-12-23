@@ -230,6 +230,8 @@ Usage:
   odyssey engagement revoke-tool --db <path> --mission <id> --engagement <id> --operator <name> --tool-digest <sha256>
   odyssey engagement recover-account --db <path> --mission <id> --engagement <id> --operator <name>
   odyssey engagement review-report --db <path> --mission <id> --engagement <id> --operator <name> --report-digest <sha256>
+  odyssey engagement verify-report --db <path> --mission <id> --engagement field --operator <name> --report-digest <sha256> --confirm-verify
+  (reconciles the stored field report totals inside the reviewed local Docker worker; no target request is made)
   odyssey engagement revoke-account --db <path> --mission <id> --engagement <id> --operator <name> --grant-digest <sha256>
   odyssey engagement remediate --db <path> --mission <id> --engagement <id> --operator <name> --report-digest <sha256> --owner <identity> --mitigation <text> [--due-date YYYY-MM-DD]
   odyssey engagement retest --db <path> --mission <id> --engagement <originalId> --operator <name> --remediation <id> --confirm-lab [--automation action|phase] [--variant initial|remediated]
@@ -409,6 +411,7 @@ const BOOLEAN_FLAGS = new Set([
   "confirm-provider-calls",
   "confirm-lab",
   "confirm-live",
+  "confirm-verify",
   "ignore-robots",
   "allow-private-addresses",
   "confirm-scope",
@@ -1465,7 +1468,7 @@ export async function runCli(
     const command = parsed.subcommand;
     try {
       if (!mission || (automation !== "action" && automation !== "phase") ||
-          !["demo", "create", "status", "advance", "approve", "pause", "resume", "stop", "report", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest"].includes(command ?? "")) {
+          !["demo", "create", "status", "advance", "approve", "pause", "resume", "stop", "report", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command ?? "")) {
         throw new Error("Provide an engagement subcommand and explicit mission ID.");
       }
       const create = command === "demo" || command === "create";
@@ -1493,7 +1496,7 @@ export async function runCli(
       if (kind !== undefined && (!["penetration-testing", "bug-bounty", "red-teaming", "blue-teaming", "purple-teaming"].includes(kind) || (!accountLab && !controlLab))) throw new Error("Choose a governance kind for the selected qualified profile.");
       if (variant !== undefined && (command !== "retest" || !["initial", "remediated"].includes(variant))) throw new Error("Choose an initial or remediated synthetic fixture only for a linked retest.");
       if (command === "retest" && !parsed.booleans.has("confirm-lab")) throw new Error("Retest creation requires fresh --confirm-lab.");
-      if (["approve", "pause", "resume", "stop", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest"].includes(command!) && !operator) throw new Error("An operator identity is required.");
+      if (["approve", "pause", "resume", "stop", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command!) && !operator) throw new Error("An operator identity is required.");
       if (fieldWeb !== undefined) {
         // Target-derived data only ever reaches an installed local model, so verify it before anything is created.
         let installed: readonly string[] = [];
@@ -1504,7 +1507,8 @@ export async function runCli(
       const store = new MonolithStore({ dbPath });
       try {
         // Isolated field Python joins the mission only when the reviewed local worker is present; nothing is installed for it.
-        const discovered = create && fieldWeb !== undefined
+        // The same reviewed worker reconciles the stored field report totals.
+        const discovered = (create && fieldWeb !== undefined) || command === "verify-report"
           ? await (deps?.discoverChatWorker ?? (deps ? async () => undefined : DockerPythonWorker.discover))() : undefined;
         const fieldWorker = reviewedToolWorker(discovered);
         if (fieldWeb !== undefined) io.stderr(fieldWorker ? `Isolated Python analysis pinned to the qualified local worker ${fieldWorker.qualification.imageId}.\n`
@@ -1553,6 +1557,15 @@ export async function runCli(
           const remediationId = getOne(parsed, "remediation");
           if (!remediationId) throw new Error("Exact --remediation ID is required.");
           result = await desk.createRetest(mission, id!, remediationId, operator!, selectedAutomation as "action" | "phase" | undefined, variant as "initial" | "remediated" | undefined);
+        }
+        else if (command === "verify-report") {
+          // Operator-only: the isolated worker reconciles the stored field report totals; no target request is made.
+          const digest = getOne(parsed, "report-digest");
+          if (!digest) throw new Error("Exact --report-digest is required.");
+          if (!parsed.booleans.has("confirm-verify")) throw new Error("Report totals verification requires explicit --confirm-verify.");
+          if (desk.status(mission, id!).engagement.profile !== "field-web") throw new Error("Report totals verification applies to a field web engagement.");
+          if (!fieldWorker) throw new Error("Report totals verification requires a reviewed qualified local Docker worker.");
+          result = await desk.verifyFieldReport(mission, id!, digest, operator!);
         }
         else if (command === "review-report") { const digest = getOne(parsed, "report-digest"); if (!digest) throw new Error("Exact --report-digest is required."); result = desk.reviewReport(mission, id!, digest, operator!); }
         else if (command === "advance") result = await desk.advance(mission, id!);
