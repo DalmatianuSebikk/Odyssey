@@ -146,10 +146,10 @@ System text, exact:
 
 **Files:** Modify `src/hal/provider/prompt.ts` (field code in `buildAssessmentStepMessages` lines 50–57, 66–67, 74–78, 81–86, 97–104, 118; field code in `assessmentResponseSchema` lines 139–155, 169–176); Test `test/hal/field-web-step.test.ts`.
 
-- [ ] Delete the free-form field prompt and schema tests from `test/hal/field-web-step.test.ts` (they exercise `buildAssessmentStepMessages` and `assessmentResponseSchema` for field states). Keep the request, proposal and data-class tests.
-- [ ] Run `bun test test/hal/field-web-step.test.ts test/harness`. Expect PASS (nothing renders the free-form field prompt any more).
-- [ ] Remove the listed field branches so both functions serve laboratory states only; `PYTHON_ANALYSIS_PROTOCOL` stays for the laboratory prompt. Run `bun check` (expect "No type errors") and `bun test test/hal test/harness` (expect PASS).
-- [ ] Commit: `Retire the free-form field survey prompt`.
+- [x] Delete the free-form field prompt and schema tests from `test/hal/field-web-step.test.ts` (they exercise `buildAssessmentStepMessages` and `assessmentResponseSchema` for field states). Keep the request, proposal and data-class tests.
+- [x] Run `bun test test/hal/field-web-step.test.ts test/harness`. Expect PASS (nothing renders the free-form field prompt any more). (Actual: `test/hal` 148 pass; five field tests in harness and CLI still drove free-form proposals and fail until Task 5.)
+- [x] Remove the listed field branches so both functions serve laboratory states only; `PYTHON_ANALYSIS_PROTOCOL` stays for the laboratory prompt. Run `bun check` (expect "No type errors") and `bun test test/hal test/harness` (expect PASS). (Actual: `bun check` clean in 593 files; `test/hal` 148 pass. Gap found while removing the old prompt: it delivered the selected knowledge references; the menu dropped them. `field-web-menu.ts` now carries `knowledgeReferences` as `{ referenceId, title, content, limitations?, section? }` plus one system sentence, with a test.)
+- [x] Commit: `Retire the free-form field survey prompt`.
 
 ### Task 5: Existing field tests and scripted model use offered choices
 
