@@ -225,7 +225,7 @@ Use `wireStream` for the OpenAI body `stream` and for `isSseResponse`; the Anthr
 **Interfaces:**
 - Produces: `EngagementRevision.requiredAnalysis?: boolean`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 test("a field survey can require one isolated analysis", () => {
@@ -238,10 +238,10 @@ test("a field survey can require one isolated analysis", () => {
 
 Extend the existing `draft` helper with an overrides argument.
 
-- [ ] **Step 2: Run `bun test test/contracts/field-web.test.ts`** — Expected: FAIL, unknown key `requiredAnalysis`.
-- [ ] **Step 3: Implement** the type, the key, a boolean check ("Engagement revision contains an invalid requiredAnalysis.") and the rule `requiredAnalysis === true` requires profile `field-web`, all three `FIELD_WEB_PYTHON_CAPABILITIES` and `workerEnvironmentDigest`; return it only when true.
-- [ ] **Step 4: Run it and confirm it passes**
-- [ ] **Step 5: Commit** — "Pin a required field analysis into the engagement revision"
+- [x] **Step 2: Run `bun test test/contracts/field-web.test.ts`** — Expected: FAIL, unknown key `requiredAnalysis`.
+- [x] **Step 3: Implement** the type, the key, a boolean check ("Engagement revision contains an invalid requiredAnalysis.") and the rule `requiredAnalysis === true` requires profile `field-web`, all three `FIELD_WEB_PYTHON_CAPABILITIES` and `workerEnvironmentDigest`; return it only when true.
+- [x] **Step 4: Run it and confirm it passes**
+- [x] **Step 5: Commit** — "Pin a required field analysis into the engagement revision"
 
 ### Task B2: desk and CLI
 

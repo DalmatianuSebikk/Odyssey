@@ -39,6 +39,8 @@ export interface EngagementRevision {
   readonly limits: { readonly actions: number; readonly bytes: number; readonly steps: number; readonly wallMs: number };
   readonly providerData: "local-only";
   readonly workerEnvironmentDigest?: Sha256Digest;
+  /** The operator requires one isolated Python analysis before a field survey can finish. */
+  readonly requiredAnalysis?: boolean;
   readonly toolManifestDigest?: Sha256Digest;
   readonly mcpManifestDigest?: Sha256Digest;
   readonly mcpRoleGrants?: { readonly hal: "invoke-and-read"; readonly sal: "review" | "none" };
@@ -148,7 +150,7 @@ function pin<T extends object>(body: T, supplied: unknown): T & { digest: Sha256
 export function parseEngagementRevision(input: unknown): EngagementRevision {
   const r = strictRecord(input, ["schemaVersion", "missionId", "engagementId", "revision", "previousDigest",
     "digest", "recordedAt", "operatorIdentity", "kind", "objective", "authorization", "profile",
-    "fixtures", "allowedCapabilities", "automation", "limits", "providerData", "workerEnvironmentDigest", "toolManifestDigest", "mcpManifestDigest", "mcpRoleGrants", "cognitiveMode", "assessmentProfile", "profileRoleGrants", "accountGrant", "controlArtifactDigest", "retestOf", "localModel", "localReviewer", "fieldScope"], "engagement");
+    "fixtures", "allowedCapabilities", "automation", "limits", "providerData", "workerEnvironmentDigest", "toolManifestDigest", "mcpManifestDigest", "mcpRoleGrants", "cognitiveMode", "assessmentProfile", "profileRoleGrants", "accountGrant", "controlArtifactDigest", "retestOf", "localModel", "localReviewer", "fieldScope", "requiredAnalysis"], "engagement");
   const schemaVersion = oneOf(r.schemaVersion, ["engagement-v1"], "engagement schema");
   const profile = oneOf(r.profile, ["laboratory-fixture", "laboratory-python", "laboratory-web", "laboratory-terminal", "field-web"], "engagement profile");
   const revision = engagementInteger(r.revision, Number.MAX_SAFE_INTEGER, "revision");
@@ -186,6 +188,8 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
         !fixtures.every(f => { const resource = resolveWebResource(f.fixtureId, f.contentHash); return resource && capabilities.includes(resource.capabilityId); }) ||
         !fixtures.some(f => f.fixtureId === "web-root")) throw new Error("Web laboratory requires registered resource grants and a qualified Python worker.");
   } else if (capabilities.some(isWebOperation)) throw new Error("Web operations require the owned web laboratory or the field web profile.");
+  if (r.requiredAnalysis !== undefined && typeof r.requiredAnalysis !== "boolean") throw new Error("Engagement revision contains an invalid requiredAnalysis.");
+  if (r.requiredAnalysis === true && (!isFieldWeb(profile) || !workerEnvironmentDigest || !capabilities.includes("python.run"))) throw new Error("Required analysis needs isolated Python pinned to the engagement.");
   const toolManifestDigest = r.toolManifestDigest === undefined ? undefined : engagementHash(r.toolManifestDigest, "tool manifest");
   if ((profile === "laboratory-terminal") !== Boolean(toolManifestDigest) || (profile === "laboratory-terminal") !== capabilities.includes("command.run") ||
       (profile === "laboratory-terminal" && (fixtures.length !== 3 || !capabilities.includes("script.create")))) throw new Error("Terminal profile requires all three registered resources and an exact reviewed command pin.");
@@ -232,6 +236,7 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
       steps: engagementInteger(l.steps, 60, "step limit"), wallMs: engagementInteger(l.wallMs, 3600000, "wall limit") },
     providerData: oneOf(r.providerData, ["local-only"], "provider data policy"),
     ...(workerEnvironmentDigest ? { workerEnvironmentDigest } : {}),
+    ...(r.requiredAnalysis ? { requiredAnalysis: true } : {}),
     ...(toolManifestDigest ? { toolManifestDigest } : {}),
     ...(cognitiveMode ? { cognitiveMode } : {}),
     ...(mcpManifestDigest ? { mcpManifestDigest, mcpRoleGrants: { hal: "invoke-and-read" as const, sal: mcpRoleGrants!.sal as "review" | "none" } } : {}),

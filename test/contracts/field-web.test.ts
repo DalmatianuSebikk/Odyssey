@@ -221,4 +221,13 @@ describe("field web isolated Python scope", () => {
     expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], worker))).toThrow("Field web requires a local model");
     expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], "not-a-digest"))).toThrow("Invalid worker environment");
   });
+
+  test("a required analysis is pinned into the engagement revision", () => {
+    const trio = [...web, ...FIELD_WEB_PYTHON_CAPABILITIES];
+    const parse = (value: unknown) => parseEngagementRevision(value as Parameters<typeof parseEngagementRevision>[0]);
+    expect(parse({ ...draft(trio, worker), requiredAnalysis: true }).requiredAnalysis).toBe(true);
+    expect(parse(draft(web)).requiredAnalysis).toBeUndefined();
+    expect(() => parse({ ...draft(web), requiredAnalysis: true })).toThrow("Required analysis needs isolated Python pinned to the engagement.");
+    expect(() => parse({ ...draft(web), requiredAnalysis: "yes" })).toThrow("Engagement revision contains an invalid requiredAnalysis.");
+  });
 });
