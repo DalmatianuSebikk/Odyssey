@@ -1,6 +1,6 @@
 # Odyssey v0.1 MVP
 
-**Version 0.1.0 · 23 December 2026 · first public source MVP.** Odyssey supports controlled assessment and security investigation with reviewed methods, auditable authorization, local evidence custody and bounded reasoning. This is the first numbered product baseline. The [roadmap](ROADMAP.md#after-v01) defines future capability work. External field performance, independent pilot, supported-host qualification and signed/customer distribution remain open.
+**Version 0.1.0 · 23 December 2026 · first public source MVP.** Odyssey supports controlled assessment and security investigation with reviewed methods, auditable authorization, local evidence custody and bounded reasoning. This is the first numbered product baseline. The [milestone status index](milestones/README.md) records the delivered and partially completed tracks. The [roadmap](ROADMAP.md#after-v01) defines future capability work. External field performance, independent pilot, supported-host qualification and signed/customer distribution remain open.
 
 ## What you can do
 
@@ -16,6 +16,8 @@
 P0–P2 knowledge packs guide reasoning. They declare no executable capabilities. Local artifact analysis can use only the already-qualified isolated Python, command or MCP interfaces under their approved profiles. The field-web profile excludes local-artifact-only methods and target-derived data is restricted to the installed loopback Ollama model. See [field scope and controls](milestones/ENG-15-field-web.md), [owned assessment profiles](milestones/ENG-07.md), [offline control and tool qualification](milestones/ENG-10-14.md) and [knowledge catalogue](../knowledge/README.md).
 
 HAL can propose mission creation or switching, skill and scoped tool choices, and workflow kickoff for operator approval. Operational chat supports qualified isolated Python, deterministic checks and public advisory lookup or cache reuse on supported local and HTTPS provider routes. [Operator guide](OPERATIONS.md).
+
+The workstation also includes mission forecasts and scoring, correction history, HAL/SAL and source usage metrics, statistical worksheets and operator-reviewed held-out calibration under **Cognition → Learning**. [LEARN-01–12](milestones/LEARN.md) are implemented. Independent outcome validation and wider empirical calibration remain open.
 
 ## Try the baseline
 

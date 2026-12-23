@@ -4,7 +4,7 @@
 
 ## v0.1 release baseline
 
-- [MVP capabilities](MVP.md), [changelog](../CHANGELOG.md) and [next release order](ROADMAP.md#after-v01) describe the product milestone and qualified workflows. `package.json` and the runtime constant in `src/extensions/verify.ts` carry the matching product version; the latter also reports it for compatibility and `src/cli/main.ts` exposes `--version` with JSON support.
+- [MVP capabilities](MVP.md), [milestone status](milestones/README.md), [changelog](../CHANGELOG.md) and [next release order](ROADMAP.md#after-v01) describe the product milestone and qualified workflows. `package.json` and the runtime constant in `src/extensions/verify.ts` carry the matching product version; the latter also reports it for compatibility and `src/cli/main.ts` exposes `--version` with JSON support.
 - `scripts/verify-release.py` verifies source identity, two clean builds, compiled and standalone version parity, and records the product version in the release manifest. `scripts/distribute-odyssey.py` owns separate signature, serial, installation and recovery qualification.
 
 ## Operational chat and public advisory cache
@@ -120,7 +120,7 @@ Qualified Python, owned web, terminal, cognition and MCP profiles use synthetic 
 
 ## Local diagnostics
 
-[MAINT-01 through MAINT-12](ROADMAP.md#local-diagnostics) · [ADR 0050](adr/0050-local-diagnostics.md) · [Checks](BENCHMARKS.md#local-maintenance)
+[MAINT-01 through MAINT-12](milestones/README.md#local-diagnostics) · [ADR 0050](adr/0050-local-diagnostics.md) · [Checks](BENCHMARKS.md#local-maintenance)
 
 | Area | Implementation |
 |---|---|

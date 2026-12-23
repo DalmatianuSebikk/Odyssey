@@ -4,12 +4,13 @@ Product versions identify public releases. Component, schema, domain and reviewe
 
 ## 0.1.0 — first public source baseline · 23 December 2026
 
-First public source MVP, incorporating the previously verified private baseline and all subsequent operational work. See the [capability guide](docs/MVP.md) and [current roadmap](docs/ROADMAP.md#after-v01).
+First public source MVP, incorporating the previously verified private baseline and all subsequent operational work. See the [capability guide](docs/MVP.md), [milestone status](docs/milestones/README.md) and [current roadmap](docs/ROADMAP.md#after-v01).
 
 ### Delivered
 
 - DISCOVERY domains for CVE applicability, phishing website evidence and bounded Python source review, plus reviewed local assessment profiles.
 - CHANDRA authorization and audit, MONOLITH persistence, AE-35 budgeted evidence and method routing, HAL reasoning and selective SAL review.
+- Mission learning (LEARN-01–12), including prospective forecast scores, correction and usage metrics, calculation worksheets and operator-approved chronological holdout comparisons; local context management (CTX-01–09), reviewed MCP resources/report tools (MCP-01–15) and local diagnostics (MAINT-01–12).
 - Qualified owned laboratory assessments and bounded local Python, command and MCP analysis. Reviewed evidence, remediation, retest, team workflows, diagnostics and recovery.
 - Authorized field-web GET/HEAD acquisition with scope checks, private data flow, DNS peer pinning and restricted local model review.
 - P0 operational, P1 specialist and P2 extended analysis methods. Exact typed investigation and CVE operations through CLI, with deterministic results and no provider calls.
@@ -21,4 +22,4 @@ First public source MVP, incorporating the previously verified private baseline 
 
 ### Checked and deferred
 
-Controlled P2 comparisons, offline replay, physical loopback HTTP/HTTPS tests and release rehearsals are recorded in [benchmarks](docs/BENCHMARKS.md). Independent external field and pilot, licensing, publication and multi-host recovery remain open. Broader active assessments, authenticated external web testing, repository analysis automation and suspicious-message ingestion remain on the roadmap.
+Controlled P2 comparisons, offline replay, physical loopback HTTP/HTTPS tests and release rehearsals are recorded in [benchmarks](docs/BENCHMARKS.md). Independent external field and pilot, signed distribution qualification and multi-host recovery remain open. The public source license and publication inventory are complete. Broader active assessments, authenticated external web testing, repository analysis automation and suspicious-message ingestion remain on the roadmap.

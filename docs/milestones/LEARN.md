@@ -1,5 +1,7 @@
 # LEARN-01 through LEARN-12 · Mission learning
 
+**Implemented in Odyssey v0.1.0 MVP.** Local behavior and deterministic acceptance are complete for this milestone. Independent outcome and empirical calibration evaluation remain open. See the [milestone status index](README.md).
+
 [Decision](../adr/0046-learning.md) · [Verification](../BENCHMARKS.md#mission-learning) · [Code map](../CODEMAP.md)
 
 Open **Cognition → Learning**, then choose one mission. A new mission starts with no measurements. Under Forecast records, create a target with an explicit verification rule. File a probability as a prospective prediction before observing the result. Enter the outcome and select its verification evidence when available. Refresh to see the scores. A corrected outcome preserves the original and can change eligibility.

@@ -2,7 +2,7 @@
 
 Proposed 18 December 2026 · [Roadmap](../ROADMAP-V0.3.md) · [Current capabilities](../STATUS.md) · [Source participation](M5-interoperability.md)
 
-[Stage 1 local implementation](M5-stage1.md) · [Measurements](../BENCHMARKS.md#stage-1-qwen4-recheck). The remaining connected-service and qualification requirements below are proposals.
+[Stage 1 local implementation](M5-stage1.md) · [Measurements](../BENCHMARKS.md#stage-1-qwen4-recheck). Stage 1 is implemented; subsequent release work adds approved public advisory research, reviewed local tools and scoped mission workflows. The broader connected-service and `connected-v1` qualification criteria remain open. See the [milestone index](README.md) for current delivery.
 
 **First deliverable** — A reviewer opens a defensive case with a missing record. Odyssey identifies the missing fact, requests an appropriate authorized source, shows what changed, and preserves the decision and citations across restart. A matched case containing the fact should finish without the extra read. A denied or incomplete read should leave a visible gap. Demonstrate all three in the actual workstation before expanding the number of integrations.
 

@@ -4,7 +4,7 @@
 
 **Odyssey v0.1.0 is an open-source, local-first cybersecurity intelligence and assessment harness.** Investigate security evidence in a local workspace and hand another reviewer the sources, decisions and open questions behind each finding.
 
-[MVP capabilities](docs/MVP.md) · [Operational chat and intelligence](docs/OPERATIONS.md) · [Roadmap](docs/ROADMAP.md#after-v01) · [Install](#how-to-install) · [Run](#how-to-run) · [Math and benchmarks](#math-and-benchmarks) · [Skills and MCP](#skills-and-mcp) · [Components](#how-odyssey-works) · [Case review](#how-a-case-moves-through-odyssey) · [Chat](#what-reaches-a-model) · [Team review](docs/TEAM.md) · [Readiness review](docs/reviews/publication-readiness.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
+[MVP capabilities](docs/MVP.md) · [Milestone status](docs/milestones/README.md) · [Future roadmap](docs/ROADMAP.md#after-v01) · [Operational chat and intelligence](docs/OPERATIONS.md) · [Install](#how-to-install) · [Run](#how-to-run) · [Math and benchmarks](#math-and-benchmarks) · [Skills and MCP](#skills-and-mcp) · [Components](#how-odyssey-works) · [Case review](#how-a-case-moves-through-odyssey) · [Chat](#what-reaches-a-model) · [Team review](docs/TEAM.md) · [Readiness review](docs/reviews/publication-readiness.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
 ## Quick start
 
@@ -99,6 +99,21 @@ Look for **completed** in the output. Start or reopen the workstation, select `i
 | Suspicious websites and messages | Offline phishing capture analysis and local review of supplied message, URL and artifact evidence. Automated mailbox ingestion, reputation checks and attachment processing remain open. |
 
 The [MVP guide](docs/MVP.md) explains the qualified workflows, evidence formats and operating boundaries. The [changelog](CHANGELOG.md) identifies the release baseline.
+
+## Milestones and future releases
+
+**Already included in v0.1.0** are the M0–M3 cognitive foundations and workstation, M4 defensive interchange, M5 local professional case workflows, CTX-01–09 context management, MCP-01–15 reviewed resources and report tools, LEARN-01–12 mission learning, MAINT-01–12 local diagnostics, ENG-01–15 bounded assessment profiles, approved HAL workflow proposals and operational chat.
+
+Several broader milestones have delivered foundations with remaining acceptance criteria. These include M3.2C/D empirical calibration and evaluation, CTX-10–12 independent cognition evaluation, connected investigations, team collaboration and distribution. The [milestone status index](docs/milestones/README.md) records the current implementation and remaining work for each track. Learning is available under **Cognition → Learning**, including scoring and operator-reviewed calibration comparisons. Independent validation remains open.
+
+| Proposed release | Remaining work |
+| --- | --- |
+| v0.1.x | Reliability, citation accuracy, workflow usability and regression checks. |
+| v0.2 | Offline suspicious-message ingestion, repository-aware source assurance and separately qualified active/authenticated web assessment. |
+| v0.3 | Expanded qualified red/purple exercises and specialist execution, including cloud, identity, network and binary workflows. |
+| Parallel qualification | Independent authorized field/pilot, supported-host CI, signed distribution and recovery. |
+
+See the [future roadmap](docs/ROADMAP.md#after-v01) for the acceptance criteria. Earlier internal plans and proposed version labels are preserved in the [historical record](docs/ROADMAP-HISTORY.md) and [December 18 planning reference](docs/ROADMAP-V0.3.md).
 
 ## Operator-approved workflows
 

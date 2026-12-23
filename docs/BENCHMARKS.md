@@ -439,7 +439,7 @@ The ENG demonstration uses deterministic mock proposals, one fixed synthetic res
 
 ## Local maintenance
 
-[MAINT-01 through MAINT-12](ROADMAP.md#local-diagnostics) · [Decision and limitations](adr/0050-local-diagnostics.md)
+[MAINT-01 through MAINT-12](milestones/README.md#local-diagnostics) · [Decision and limitations](adr/0050-local-diagnostics.md)
 
 The isolated pre-change copy passed 1,629 Bun tests across 141 files with 20,243 assertions and 411 checked files. The first proposed tests observed HTTP 404, an unresolved /diagnostics shortcut and a missing browser dialog. Further regressions exposed one recipient consuming another's review, an outdated deletion preview during concurrent writes and an extra model settings read for ordinary chat. Those cases passed after independent recipient tracking, transaction-time receipt checks and reuse of the existing settings read.
 

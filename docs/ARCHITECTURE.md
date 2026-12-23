@@ -1,6 +1,6 @@
 # ODYSSEY — architecture v0.2
 
-The architecture document version is independent of product version `0.1.0`. See the [MVP scope](MVP.md) and [post-MVP roadmap](ROADMAP.md#after-v01) for current delivery. The [v0.3 delivery plan](ROADMAP-V0.3.md) extends this design. [ADR 0020](adr/0020-local-mission-brief.md) adds an operator-only mission projection over the existing ledger. [ADR 0021](adr/0021-mission-context-and-decisions.md) connects approved summaries and scoped history to the cognitive pipeline. The original v0.2 design and responsibilities below remain available.
+The architecture document version is independent of product version `0.1.0`. See the [MVP scope](MVP.md) and [post-MVP roadmap](ROADMAP.md#after-v01) for current delivery. The [historical v0.3 planning reference](ROADMAP-V0.3.md) records the original proposed extensions. The [milestone index](milestones/README.md) identifies their current status. [ADR 0020](adr/0020-local-mission-brief.md) adds an operator-only mission projection over the existing ledger. [ADR 0021](adr/0021-mission-context-and-decisions.md) connects approved summaries and scoped history to the cognitive pipeline. The original v0.2 design and responsibilities below remain available.
 
 ## Vision and status
 

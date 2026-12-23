@@ -2,7 +2,7 @@
 
 **2026-12-23 · Odyssey v0.1.0 public source MVP.**
 
-[MVP capability guide](MVP.md) · [Operational workflows](OPERATIONS.md) · [Changelog](../CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Operational benchmark](BENCHMARKS.md#operational-chat-advisory-cache-and-detection-verification)
+[MVP capability guide](MVP.md) · [Milestone status](milestones/README.md) · [Operational workflows](OPERATIONS.md) · [Changelog](../CHANGELOG.md) · [Future roadmap](ROADMAP.md#after-v01) · [Operational benchmark](BENCHMARKS.md#operational-chat-advisory-cache-and-detection-verification)
 
 The public release adds [operator-approved HAL workflow proposals](OPERATIONS.md#hal-proposed-mission-workflows). HAL drafts mission creation or switching, reviewed skill and configured tool selection, and chat, fixture, laboratory or authorized field-web kickoff. Approval is separate, single-use and bound to the committed plan and route. The browser opens the resulting mission/run; field surveys still require specific written authorization and a local model. Real GLM selected the reviewed false-positive method and deterministic verification tool. Compact planning used 2,240 versus 4,017 tokens, and both runs produced correct detection counts and case C as a false negative, with an ambiguous missed-label summary on the compact run. Full regression passed 2,086 Bun tests. [Measurements](BENCHMARKS.md#operator-approved-hal-workflow-proposals).
 
@@ -11,6 +11,10 @@ Odyssey also has HAL harness awareness: a compact selected-scope frame, a read-o
 Physical worker qualification passed all 21 checks, and actual GLM-5.4 explored three tools using synthetic evidence. Both runs executed stdin Python and produced the exact sum, median and missed labels; they reported the correct advisory fix with extra prose. Each used two provider requests and three tool receipts. Setting the budget to three reduced total trial tokens from 2,859 to 2,094 (26.8%). Full regression passed 2,078 Bun and 17 Python tests. See [measurements](BENCHMARKS.md#adaptive-operational-exploration). The earlier candidate passed all 10 strict GLM fixture checks, live NVD/OSV and matching offline reads, owned-loopback field and DNS pin tests, matching builds and offline replay/migration/restore. Local application artifacts and previews remain in scope from [ADR 0071](adr/0071-chat-artifact-previews.md). The preceding private snapshots remain historical verification records.
 
 The clean public source passed two identical builds, version parity, 2,086 Bun and 17 Python tests, six science and seven integration arms, migration/restore and extension integrity checks. [Public v0.1.0 verification](BENCHMARKS.md#public-v010-release-verification).
+
+## Milestone status
+
+The public source includes LEARN-01–12 mission learning, CTX-01–09 context management, MCP-01–15 resource and report tools, MAINT-01–12 diagnostics, the foundational M milestones, M5 local case workflows and ENG-01–15 assessment profiles. The [milestone index](milestones/README.md) identifies implementation, partially completed tracks and proposed work. It also distinguishes independent acceptance from delivered functionality.
 
 ## Next work
 
