@@ -1,0 +1,519 @@
+{
+  "schemaVersion": "field-menu-lab-model-receipt-v1",
+  "date": "2026-12-23T20:45:37.892Z",
+  "model": {
+    "name": "VisualInference/Qwen4-35B-A3B-MLX-2bit-24GB",
+    "revision": "d546f85af8d5aa478636989320d251868f34abf8",
+    "path": "<local Qwen4 lab>/model",
+    "digest": "5bd9df1d9ad0ceadf253969b6130742507d36b0afa0a55f552db52378627b905",
+    "sizeOnDisk": "23 GB"
+  },
+  "servedBy": {
+    "server": "mlx-vlm 0.8.2 mlx_vlm.server (loopback, not the Ollama inventory)",
+    "origin": "http://127.0.0.1:8091",
+    "thinking": false,
+    "temperature": 0,
+    "maxTokens": 1536,
+    "responseFormat": "json_schema"
+  },
+  "driver": "scripts/benchmark-field-menu-model.ts",
+  "target": "http://127.0.0.1:62320",
+  "limits": {
+    "maxActions": 12,
+    "maxSteps": 15
+  },
+  "objectives": [
+    "Survey the owned loopback origin. Observe the start page, the about page and the documentation page. Save one Python script that reads the committed observations and counts, per response path, which of strict-transport-security, x-frame-options and referrer-policy are missing, then run that script once and summarize the missing headers.",
+    "First inspect the origin root once. Then save one Python script that reads the committed observations and counts which responses lack strict-transport-security, x-frame-options and referrer-policy. Run that script once. Only finish after the script has run."
+  ],
+  "repeats": 2,
+  "worker": {
+    "imageId": "sha256:64a07da780230e69cba135c06103813c8d916618c6427c2eb2bbce4dd2157837",
+    "runtimeDigest": "sha256:136e659be2b56b977b7b498a61b1f644f9756aac4e54b30e6ab1e9999af6421f",
+    "environmentDigest": "sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067",
+    "pythonVersion": "3.15.2",
+    "passedChecks": 21
+  },
+  "runs": [
+    {
+      "missionId": "owned-loopback-model-1",
+      "objective": "Survey the owned loopback origin. Observe the start page, the about page and the documentation page. Save one Python script that reads the committed observations and counts, per response path, which of strict-transport-security, x-frame-options and referrer-policy are missing, then run that script once and summarize the missing headers.",
+      "repeat": 1,
+      "state": "partial",
+      "completedAt": "2026-12-23T20:42:31.270Z",
+      "failure": null,
+      "phases": 1,
+      "wallMs": 156649,
+      "steps": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 5,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 6,
+          "status": "failed",
+          "intent": null,
+          "reason": "HAL malformed-adapter-output: The proposed source has already been attempted with these inputs. Supply a changed program."
+        },
+        {
+          "sequence": 7,
+          "status": "failed",
+          "intent": null,
+          "reason": "HAL malformed-adapter-output: The proposed source has already been attempted with these inputs. Supply a changed program."
+        },
+        {
+          "sequence": 8,
+          "status": "failed",
+          "intent": null,
+          "reason": "HAL malformed-adapter-output: The proposed source has already been attempted with these inputs. Supply a changed program."
+        }
+      ],
+      "failedSteps": 3,
+      "requests": [
+        {
+          "at": "2026-12-23T20:40:20.838Z",
+          "method": "GET",
+          "path": "/"
+        },
+        {
+          "at": "2026-12-23T20:40:34.173Z",
+          "method": "GET",
+          "path": "/about"
+        },
+        {
+          "at": "2026-12-23T20:41:27.987Z",
+          "method": "GET",
+          "path": "/docs"
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "status": "succeeded",
+          "path": "/"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "status": "succeeded",
+          "path": "/about"
+        },
+        {
+          "capabilityId": "python.run",
+          "status": "succeeded",
+          "path": ""
+        },
+        {
+          "capabilityId": "web.fetch",
+          "status": "succeeded",
+          "path": "/docs"
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "source": "import json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    missing = []\n    if 'strict-transport-security' not in headers:\n        missing.append('strict-transport-security')\n    if 'x-frame-options' not in headers:\n        missing.append('x-frame-options')\n    if 'referrer-policy' not in headers:\n        missing.append('referrer-policy')\n    rows.append({'path': response['path'], 'status': response['status'], 'missing': missing})\nprint(json.dumps({'rows': rows}))"
+        }
+      ],
+      "pythonJobs": [
+        {
+          "evidenceId": "ev_0401e2d8d3f40021c5c4c577",
+          "status": "succeeded",
+          "exitCode": 0,
+          "stdout": "{\"rows\": [{\"path\": \"/\", \"status\": 200, \"missing\": [\"strict-transport-security\", \"x-frame-options\", \"referrer-policy\"]}, {\"path\": \"/about\", \"status\": 200, \"missing\": [\"strict-transport-security\", \"x-frame-options\"]}]}\n",
+          "stderr": ""
+        }
+      ],
+      "analyses": 1,
+      "findings": 6,
+      "observations": 3,
+      "concerns": [],
+      "modelSteps": 8,
+      "tokens": {
+        "input": 32197,
+        "uncachedInput": 32197,
+        "cacheRead": 0,
+        "output": 1489
+      },
+      "latencyMs": [
+        26175,
+        13286,
+        15476,
+        16012,
+        21341,
+        20083,
+        21277,
+        21830
+      ]
+    },
+    {
+      "missionId": "owned-loopback-model-2",
+      "objective": "Survey the owned loopback origin. Observe the start page, the about page and the documentation page. Save one Python script that reads the committed observations and counts, per response path, which of strict-transport-security, x-frame-options and referrer-policy are missing, then run that script once and summarize the missing headers.",
+      "repeat": 2,
+      "state": "completed",
+      "completedAt": "2026-12-23T20:43:50.295Z",
+      "failure": null,
+      "phases": 1,
+      "wallMs": 79020,
+      "steps": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 5,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 6,
+          "status": "completed",
+          "intent": "done",
+          "reason": "Every scope entry was surveyed."
+        }
+      ],
+      "failedSteps": 0,
+      "requests": [
+        {
+          "at": "2026-12-23T20:42:36.534Z",
+          "method": "GET",
+          "path": "/"
+        },
+        {
+          "at": "2026-12-23T20:42:48.090Z",
+          "method": "GET",
+          "path": "/about"
+        },
+        {
+          "at": "2026-12-23T20:42:58.702Z",
+          "method": "GET",
+          "path": "/docs"
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "status": "succeeded",
+          "path": "/"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "status": "succeeded",
+          "path": "/about"
+        },
+        {
+          "capabilityId": "web.fetch",
+          "status": "succeeded",
+          "path": "/docs"
+        },
+        {
+          "capabilityId": "python.run",
+          "status": "succeeded",
+          "path": ""
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "source": "import json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    missing = []\n    if 'strict-transport-security' not in headers:\n        missing.append('strict-transport-security')\n    if 'x-frame-options' not in headers:\n        missing.append('x-frame-options')\n    if 'referrer-policy' not in headers:\n        missing.append('referrer-policy')\n    rows.append({'path': response['path'], 'status': response['status'], 'missing': missing})\nprint(json.dumps({'rows': rows}))"
+        }
+      ],
+      "pythonJobs": [
+        {
+          "evidenceId": "ev_54909fb0283fbe1dd9a201ef",
+          "status": "succeeded",
+          "exitCode": 0,
+          "stdout": "{\"rows\": [{\"path\": \"/\", \"status\": 200, \"missing\": [\"strict-transport-security\", \"x-frame-options\", \"referrer-policy\"]}, {\"path\": \"/about\", \"status\": 200, \"missing\": [\"strict-transport-security\", \"x-frame-options\"]}, {\"path\": \"/docs\", \"status\": 200, \"missing\": [\"strict-transport-security\", \"x-frame-options\", \"referrer-policy\"]}]}\n",
+          "stderr": ""
+        }
+      ],
+      "analyses": 1,
+      "findings": 6,
+      "observations": 3,
+      "concerns": [],
+      "modelSteps": 6,
+      "tokens": {
+        "input": 22282,
+        "uncachedInput": 22282,
+        "cacheRead": 0,
+        "output": 616
+      },
+      "latencyMs": [
+        5231,
+        11528,
+        10580,
+        14252,
+        16129,
+        20265
+      ]
+    },
+    {
+      "missionId": "owned-loopback-model-3",
+      "objective": "First inspect the origin root once. Then save one Python script that reads the committed observations and counts which responses lack strict-transport-security, x-frame-options and referrer-policy. Run that script once. Only finish after the script has run.",
+      "repeat": 1,
+      "state": "completed",
+      "completedAt": "2026-12-23T20:44:40.931Z",
+      "failure": null,
+      "phases": 1,
+      "wallMs": 50636,
+      "steps": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "done",
+          "reason": "Every scope entry was surveyed."
+        }
+      ],
+      "failedSteps": 0,
+      "requests": [
+        {
+          "at": "2026-12-23T20:43:55.740Z",
+          "method": "GET",
+          "path": "/"
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "status": "succeeded",
+          "path": "/"
+        },
+        {
+          "capabilityId": "python.run",
+          "status": "succeeded",
+          "path": ""
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "source": "import json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    missing = []\n    if 'strict-transport-security' not in headers:\n        missing.append('strict-transport-security')\n    if 'x-frame-options' not in headers:\n        missing.append('x-frame-options')\n    if 'referrer-policy' not in headers:\n        missing.append('referrer-policy')\n    rows.append({'path': response['path'], 'status': response['status'], 'missingSecurityHeaders': missing})\nprint(json.dumps({'rows': rows}))"
+        }
+      ],
+      "pythonJobs": [
+        {
+          "evidenceId": "ev_9e52f7069a08b3466a05c089",
+          "status": "succeeded",
+          "exitCode": 0,
+          "stdout": "{\"rows\": [{\"path\": \"/\", \"status\": 200, \"missingSecurityHeaders\": [\"strict-transport-security\", \"x-frame-options\", \"referrer-policy\"]}]}\n",
+          "stderr": ""
+        }
+      ],
+      "analyses": 1,
+      "findings": 3,
+      "observations": 1,
+      "concerns": [],
+      "modelSteps": 4,
+      "tokens": {
+        "input": 12049,
+        "uncachedInput": 12049,
+        "cacheRead": 0,
+        "output": 430
+      },
+      "latencyMs": [
+        5419,
+        14676,
+        14986,
+        14180
+      ]
+    },
+    {
+      "missionId": "owned-loopback-model-4",
+      "objective": "First inspect the origin root once. Then save one Python script that reads the committed observations and counts which responses lack strict-transport-security, x-frame-options and referrer-policy. Run that script once. Only finish after the script has run.",
+      "repeat": 2,
+      "state": "completed",
+      "completedAt": "2026-12-23T20:45:37.880Z",
+      "failure": null,
+      "phases": 1,
+      "wallMs": 56950,
+      "steps": [
+        {
+          "sequence": 1,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 2,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 3,
+          "status": "completed",
+          "intent": "continue",
+          "reason": ""
+        },
+        {
+          "sequence": 4,
+          "status": "completed",
+          "intent": "done",
+          "reason": "Every scope entry was surveyed."
+        }
+      ],
+      "failedSteps": 0,
+      "requests": [
+        {
+          "at": "2026-12-23T20:44:44.961Z",
+          "method": "GET",
+          "path": "/"
+        }
+      ],
+      "actions": [
+        {
+          "capabilityId": "web.inspect",
+          "status": "succeeded",
+          "path": "/"
+        },
+        {
+          "capabilityId": "python.run",
+          "status": "succeeded",
+          "path": ""
+        }
+      ],
+      "scripts": [
+        {
+          "scriptId": "response-analysis",
+          "revision": 1,
+          "source": "import json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    missing = []\n    if 'strict-transport-security' not in headers:\n        missing.append('strict-transport-security')\n    if 'x-frame-options' not in headers:\n        missing.append('x-frame-options')\n    if 'referrer-policy' not in headers:\n        missing.append('referrer-policy')\n    rows.append({'path': response['path'], 'status': response['status'], 'missingSecurityHeaders': missing})\nprint(json.dumps({'rows': rows}))"
+        }
+      ],
+      "pythonJobs": [
+        {
+          "evidenceId": "ev_2b5fd67ff9cd87ba3aa0f681",
+          "status": "succeeded",
+          "exitCode": 0,
+          "stdout": "{\"rows\": [{\"path\": \"/\", \"status\": 200, \"missingSecurityHeaders\": [\"strict-transport-security\", \"x-frame-options\", \"referrer-policy\"]}]}\n",
+          "stderr": ""
+        }
+      ],
+      "analyses": 1,
+      "findings": 3,
+      "observations": 1,
+      "concerns": [],
+      "modelSteps": 4,
+      "tokens": {
+        "input": 12129,
+        "uncachedInput": 12129,
+        "cacheRead": 0,
+        "output": 443
+      },
+      "latencyMs": [
+        4004,
+        20667,
+        13308,
+        17748
+      ]
+    }
+  ],
+  "targetLog": [
+    {
+      "at": "2026-12-23T20:40:20.838Z",
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "at": "2026-12-23T20:40:34.173Z",
+      "method": "GET",
+      "path": "/about"
+    },
+    {
+      "at": "2026-12-23T20:41:27.987Z",
+      "method": "GET",
+      "path": "/docs"
+    },
+    {
+      "at": "2026-12-23T20:42:36.534Z",
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "at": "2026-12-23T20:42:48.090Z",
+      "method": "GET",
+      "path": "/about"
+    },
+    {
+      "at": "2026-12-23T20:42:58.702Z",
+      "method": "GET",
+      "path": "/docs"
+    },
+    {
+      "at": "2026-12-23T20:43:55.740Z",
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "at": "2026-12-23T20:44:44.961Z",
+      "method": "GET",
+      "path": "/"
+    }
+  ]
+}

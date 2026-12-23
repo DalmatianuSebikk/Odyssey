@@ -2822,7 +2822,7 @@ Each `create` and `advance` process qualifies the worker image again, which acco
 
 ### What this does not show
 
-Only the installed 7B model and one loopback target were tried. Across the three menu rounds two runs in six saved and ran a correct program, two saved one and did not run it, and two did not save one at all. A larger local model has not been tried.
+Only the installed 7B model and one loopback target were tried. Across the three menu rounds two runs in six saved and ran a correct program, two saved one and did not run it, and two did not save one at all. Larger local models are measured in the next section.
 
 ### Scripted model, real worker
 
@@ -2838,3 +2838,73 @@ odyssey engagement advance --db <fresh sqlite> --mission <id> --engagement field
 All sixteen target requests of the menu rounds were read-only GET with the assessment user agent.
 
 Validation: `bun check` (593 files); `bun test` (2,123 passed, 26,214 assertions across 213 files).
+
+## Other local models on the field menu
+
+23 December 2026 · [Receipt: Ollama models](results/eng15-field-menu-models.json) · [Receipt: lab model](results/eng15-field-menu-lab-model.json) · [ADR 0082](adr/0082-field-step-menu.md)
+
+Two more models installed on the same Mac were measured on the field menu with the two objectives of the previous section: the second Ollama model on the machine and a Qwen4 35B-A3B build that an earlier local study had installed outside Ollama. The 7B model was repeated in the same session as a baseline.
+
+### Models and how they were served
+
+| Model | Size | Where | How it reached the menu |
+|---|---|---|---|
+| `qwen2.5:7b-instruct-q4_K_M` | 4.4 GB, Q4_K_M | Ollama | product CLI, as in the previous section |
+| `CyberCrew/notmythos-8b:3.8-27b-uncensored` | 10.8 GB, IQ2_M, 27.3B, thinking model | Ollama | product CLI |
+| `VisualInference/Qwen4-35B-A3B-MLX-2bit-24GB` | 23 GB, mixed 2-bit MLX | local Qwen4 lab | `scripts/benchmark-field-menu-model.ts` |
+
+The product admits a field model only from the Ollama inventory on `127.0.0.1:11434`, so the lab build could not be selected with `engagement create`. `scripts/benchmark-field-menu-model.ts` drives the same engagement desk, menu compiler, parser and Docker worker against a loopback OpenAI-compatible server. It repeats the product's inventory check and per-step model pin with a digest supplied by the caller. The lab build was served by `mlx_vlm.server` from the lab's own environment, addressed by its folder, with thinking off, temperature 0, a 1,536-token output limit and JSON-schema constrained output, the same limits as the product profile. The provider timeout stayed at 120 s.
+
+### Results
+
+**7B, same session.**
+
+| Run | Objective | State | Steps | Failed | Requests | Programs saved / run | Input / uncached / cache read | Output | Step latency |
+|---|---|---|---|---|---|---|---|---|---|
+| q7 | 1 | completed | 5 | 0 | 2 | 1 / 1 | 12,811 / 11,967 / 844 | 552 | 8.1–13.4 s |
+| q8 | 2 | suspended | 6 | 0 | 2 | 1 / 0 | 14,746 / 13,564 / 1,182 | 653 | 3.4–13.7 s |
+
+q7 saved a correct program and ran it; its output equals run 5 of the previous section. q8 saved a counting program, then selected `review` three times instead of `run-1`; the operator resolved two review requests and the third stayed open. With the final host code the 7B model saved and ran a correct program in two of two runs of objective 1 and in none of two runs of objective 2.
+
+**27B thinking model.** All four runs ended `partial`.
+
+| Run | Objective | State | Steps | Completed | Requests | Input | Output | Step latency | Advance wall |
+|---|---|---|---|---|---|---|---|---|---|
+| nm1 | 1 | partial | 5 | 2 | 2 | 4,890 | 1,028 | 24.9–120.0 s | 507 s |
+| nm2 | 2 | partial | 4 | 1 | 1 | 1,641 | 111 | 24.4–120.0 s | 395 s |
+| nm3 | 1 | partial | 4 | 1 | 1 | 1,650 | 92 | 20.1–120.0 s | 390 s |
+| nm4 | 2 | partial | 4 | 1 | 1 | 1,641 | 111 | 23.2–120.0 s | 394 s |
+
+Twelve of seventeen steps ended with `HAL timeout: Provider HTTP request timed out after 120000 ms.` No program was saved. The steps that completed were page acquisitions. The one that finished after long reasoning needed 936 output tokens in 111 s.
+
+**Lab Qwen4 35B-A3B.**
+
+| Run | Objective | State | Steps | Failed | Requests | Programs saved / run | Input | Output | Step latency | Wall |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | partial | 8 | 3 | 3 | 1 / 1 | 32,197 | 1,489 | 13.3–26.2 s | 157 s |
+| 2 | 1 | completed | 6 | 0 | 3 | 1 / 1 | 22,282 | 616 | 5.2–20.3 s | 79 s |
+| 3 | 2 | completed | 4 | 0 | 1 | 1 / 1 | 12,049 | 430 | 5.4–20.7 s | 51 s |
+| 4 | 2 | completed | 4 | 0 | 1 | 1 / 1 | 12,129 | 443 | 4.0–20.7 s | 57 s |
+
+The server reported no cache reads, so uncached input equals input. Every run saved a program that reads standard input, counts the missing headers per path and prints one JSON object, and every job exited 0 with the output the pages call for. Runs 3 and 4 followed objective 2 in order: inspect the root, save the program, run it, finish. Run 2 did the same after fetching two more pages. Run 1 failed its last three steps with `The proposed source has already been attempted with these inputs.` After a third page arrived it selected `repair-1` three times with an unchanged program. The menu had no way to say "run the saved program again over the new evidence": `create` had been used, `run-1` once, and a repair needs a changed program with the earlier input pins.
+
+### Why the 27B model timed out
+
+A single menu-shaped request to the same model, outside the survey, was sent three times: with Ollama's `think` switch off (cold and warm) and with default settings. All three returned the same 381 completion tokens, the same answer and about 1,566 characters of reasoning, in 32 s warm and 41.9 s cold. This build ignores the switch. It reasons at roughly 8 to 12 tokens per second inside the product's 1,536-token output budget, so any step that needs about a thousand output tokens passes the 120 s provider timeout. The timeouts are a property of this build under the fixed limits. A longer timeout would let it finish slowly; no request flag shortens it.
+
+### What this does not show
+
+One small loopback target and two runs per objective and model. Results are scored by state, saved programs and executed jobs, not by the correctness of findings. No real model selected a standard probe or requested a review for a finding. The lab build ran through a script that bypasses the product's Ollama inventory check; whether the product should admit such a server is an open decision.
+
+### Reproduce
+
+Ollama models run through the product CLI as in the previous section, with the model id after `--local-model`. For the lab build, start its server from the local Qwen4 lab without writing into it, then run the script:
+
+```sh
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 TRANSFORMERS_OFFLINE=1 .venv/bin/python -B -m mlx_vlm.server --model ./model --host 127.0.0.1 --port 8091
+bun --no-env-file run scripts/benchmark-field-menu-model.ts ./model http://127.0.0.1:8091 --owned-loopback <result.json> --model-digest <sha256 of the weight manifest> --repeat 2
+```
+
+An earlier attempt with a script that skipped the model pin failed every step in milliseconds with `egress-denied`; that was a script error, not a model result, and is not counted above.
+
+Validation: `bun check` (594 files); no change under `src/` or `test/`.
