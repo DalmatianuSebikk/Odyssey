@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-23T18:14:58.164Z",
-  "origin": "http://127.0.0.1:60054",
+  "date": "2026-12-23T19:43:12.651Z",
+  "origin": "http://127.0.0.1:61167",
   "model": "scripted host model (no inference)",
   "worker": {
     "imageId": "sha256:64a07da780230e69cba135c06103813c8d916618c6427c2eb2bbce4dd2157837",
@@ -24,13 +24,13 @@
     "pythonExecution": "qualified"
   },
   "timingsMs": {
-    "discovery": 10352,
-    "create": 4,
-    "advance": 349,
-    "job": 268
+    "discovery": 10364,
+    "create": 5,
+    "advance": 343,
+    "job": 261
   },
   "state": "completed",
-  "completedAt": "2026-12-23T18:14:58.140Z",
+  "completedAt": "2026-12-23T19:43:12.634Z",
   "failure": null,
   "steps": [
     {
@@ -68,54 +68,83 @@
     {
       "capabilityId": "web.inspect",
       "status": "succeeded",
-      "evidenceId": "ev_aaf889c4853b77b4c143db12"
+      "evidenceId": "ev_12d2cf04585f35aed9404a12"
     },
     {
       "capabilityId": "web.fetch",
       "status": "succeeded",
-      "evidenceId": "ev_09191722dba16c4bb754ef22"
+      "evidenceId": "ev_197971a00f75e029654ba5f1"
     },
     {
       "capabilityId": "python.run",
       "status": "succeeded",
-      "evidenceId": "ev_358a4721c05ae9fc3e7de377"
+      "evidenceId": "ev_7a0a4af8747deb5c35e0da02"
     }
   ],
   "offered": [
     [
       "web.fetch",
-      "web.inspect",
-      "script.create",
-      "script.revise",
-      "python.run"
+      "web.inspect"
     ],
     [
-      "web.fetch",
-      "web.inspect",
       "script.create",
-      "script.revise",
-      "python.run"
+      "web.fetch"
     ],
     [
-      "web.fetch",
-      "web.inspect",
       "script.create",
-      "script.revise",
-      "python.run"
+      "web.fetch"
     ],
     [
-      "web.fetch",
-      "web.inspect",
-      "script.create",
-      "script.revise",
-      "python.run"
+      "python.run",
+      "web.fetch"
     ],
     [
-      "web.fetch",
-      "web.inspect",
-      "script.create",
       "script.revise",
-      "python.run"
+      "web.fetch"
+    ]
+  ],
+  "menuIds": [
+    [
+      "offer-0",
+      "offer-1",
+      "offer-2",
+      "offer-3",
+      "offer-4",
+      "offer-5",
+      "offer-6"
+    ],
+    [
+      "create",
+      "offer-0",
+      "offer-1",
+      "offer-2",
+      "offer-3",
+      "offer-4",
+      "offer-5"
+    ],
+    [
+      "create",
+      "offer-0",
+      "offer-1",
+      "offer-2",
+      "offer-3",
+      "offer-4"
+    ],
+    [
+      "run-1",
+      "offer-0",
+      "offer-1",
+      "offer-2",
+      "offer-3",
+      "offer-4"
+    ],
+    [
+      "repair-1",
+      "offer-0",
+      "offer-1",
+      "offer-2",
+      "offer-3",
+      "offer-4"
     ]
   ],
   "calls": [
@@ -126,21 +155,21 @@
     },
     {
       "method": "GET",
-      "path": "/about",
+      "path": "/robots.txt",
       "userAgent": "Odyssey-Assessment/0.1 (+authorized-security-assessment)"
     }
   ],
   "acquisitions": [
-    "ev_09191722dba16c4bb754ef22",
-    "ev_aaf889c4853b77b4c143db12"
+    "ev_12d2cf04585f35aed9404a12",
+    "ev_197971a00f75e029654ba5f1"
   ],
   "result": {
-    "evidenceId": "ev_358a4721c05ae9fc3e7de377",
+    "evidenceId": "ev_7a0a4af8747deb5c35e0da02",
     "synthetic": false,
-    "contentHash": "sha256:586fc2d8568141b166ae40b47376553eb01b5629b5a375e1199676ef3806f910",
+    "contentHash": "sha256:e2aae709cb5a59e30917bad0abf226f27fda85aafb7948e076ade741e1aa33ca",
     "derivationLinks": [
-      "ev_09191722dba16c4bb754ef22",
-      "ev_aaf889c4853b77b4c143db12"
+      "ev_12d2cf04585f35aed9404a12",
+      "ev_197971a00f75e029654ba5f1"
     ],
     "status": "succeeded",
     "exitCode": 0,
@@ -150,22 +179,22 @@
   },
   "analyses": [
     {
-      "evidenceId": "ev_358a4721c05ae9fc3e7de377",
-      "scriptId": "header-count",
-      "scriptDigest": "sha256:0eb1dce94396611cbdc070668176cd3ada2d45bd0b09cd8ebbe9275135a63ed1",
+      "evidenceId": "ev_7a0a4af8747deb5c35e0da02",
+      "scriptId": "response-analysis",
+      "scriptDigest": "sha256:dee61efaa854844a9e506fe7f10d73333851cadaa9005f760bcee0c095f05958",
       "status": "succeeded",
       "exitCode": 0,
       "stdout": "{\"missing\": {\"referrer-policy\": 1, \"strict-transport-security\": 2, \"x-frame-options\": 2}, \"observations\": 2}\n",
       "stderr": "",
       "inputs": [
-        "ev_aaf889c4853b77b4c143db12",
-        "ev_09191722dba16c4bb754ef22"
+        "ev_12d2cf04585f35aed9404a12",
+        "ev_197971a00f75e029654ba5f1"
       ]
     }
   ],
   "executionResults": [
     {
-      "evidenceId": "ev_358a4721c05ae9fc3e7de377",
+      "evidenceId": "ev_7a0a4af8747deb5c35e0da02",
       "verifiedAgainstFixture": null
     }
   ],

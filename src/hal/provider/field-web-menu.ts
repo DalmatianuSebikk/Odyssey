@@ -43,13 +43,15 @@ export function buildFieldWebMenuMessages(
     "When the data block carries knowledgeReferences, they are reviewed method material for this assessment: use them to decide what evidence would support or rule out a weakness, and name the reference in reason when it informs a review. An empty list means none was selected; continue from the observations.",
     ...(authoring ? [
       "source is a complete standalone Python 3 program: no markdown, no placeholders, standard library only. It reads the pinned observations from stdin and prints exactly one JSON object.",
-      "```python\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry[\"rawContent\"])\n    headers = {header[\"name\"].lower(): header[\"value\"] for header in response[\"headers\"]}\n    rows.append({\"path\": response[\"path\"], \"status\": response[\"status\"]})\nprint(json.dumps({\"rows\": rows}))\n```",
+      "source travels inside a JSON string: use single quotes in Python and no backslashes, because a double quote would end the source.",
+      "```python\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    rows.append({'path': response['path'], 'status': response['status']})\nprint(json.dumps({'rows': rows}))\n```",
       "Each entry has evidenceId, contentHash and rawContent. rawContent is the redacted observation: path, method, status, contentType, headers (name, value), text, links, checks (id, status, detail). Replace the rows computation with the survey objective.",
     ] : []),
-    ...(menu!.choices.some(choice => choice.capabilityId === "python.run")
-      ? ["A saved program has not run yet: select its run choice to execute it in the isolated worker."] : []),
     `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.parameters.path ?? choice.parameters.scriptId, reason: reasonOf(choice) })))}.`,
     `Allowed choice IDs: ${allowed.join(", ")}.`,
+    // Last, where a small model reads it after the action list.
+    ...(menu!.choices.some(choice => choice.capabilityId === "python.run")
+      ? ["A saved program has not run yet: select its run choice to execute it in the isolated worker."] : []),
     'Return exactly {"choice":"<listed choice ID>","source":"<complete Python for create or repair; otherwise empty>","reason":"<short justification>"}.',
   ];
   return [{ role: "system", content: system.join("\n") }, { role: "operator", content: `${tag}_BEGIN\n${JSON.stringify(data)}\n${tag}_END` }];

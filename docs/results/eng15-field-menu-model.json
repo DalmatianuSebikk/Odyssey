@@ -1,0 +1,660 @@
+{
+  "schemaVersion": "field-menu-model-receipt-v1",
+  "date": "2026-12-23",
+  "target": "owned loopback service (read-only pages, a robots.txt allowing everything and a link to /about)",
+  "origin": "http://127.0.0.1:18765",
+  "model": "qwen2.5:7b-instruct-q4_K_M",
+  "modelDigest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "operator": "<operator recorded at creation>",
+  "worker": {
+    "imageId": "sha256:64a07da780230e69cba135c06103813c8d916618c6427c2eb2bbce4dd2157837",
+    "runtimeDigest": "sha256:136e659be2b56b977b7b498a61b1f644f9756aac4e54b30e6ab1e9999af6421f",
+    "environmentDigest": "sha256:7b61aa355ee29a70d0340c1f6f5eff4e7b27fafc8a2d38fe7b2c8c0255f91067",
+    "pythonVersion": "3.15.2",
+    "passedChecks": 21
+  },
+  "limits": {
+    "maxActions": 12,
+    "maxSteps": 60
+  },
+  "rounds": [
+    {
+      "name": "menu before host changes",
+      "runs": [
+        {
+          "run": 1,
+          "round": "round 1",
+          "state": "completed",
+          "completedAt": "2026-12-23T19:38:46.452Z",
+          "finalReason": null,
+          "steps": [
+            {
+              "sequence": 1,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.inspect",
+              "path": "/",
+              "rationale": "Origin root: TLS and header posture.",
+              "reason": ""
+            },
+            {
+              "sequence": 2,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/about",
+              "rationale": "In-scope link found on /.",
+              "reason": ""
+            },
+            {
+              "sequence": 3,
+              "status": "completed",
+              "intent": "continue",
+              "capability": null,
+              "path": null,
+              "rationale": "Create a Python script to analyze the responses and count the missing security headers.",
+              "reason": ""
+            },
+            {
+              "sequence": 4,
+              "status": "completed",
+              "intent": "done",
+              "capability": null,
+              "path": null,
+              "rationale": "The provided JSON data appears to be a detailed report of web assessments conducted by an automated security assessment tool. The data includes information about HTTP requests, responses, and various security checks. The JSON structure is c",
+              "reason": "Every scope entry was surveyed."
+            }
+          ],
+          "requests": [
+            {
+              "capabilityId": "web.inspect",
+              "path": "/",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/about",
+              "status": "succeeded"
+            }
+          ],
+          "scripts": [
+            {
+              "scriptId": "response-analysis",
+              "revision": 1,
+              "digest": "sha256:43f1cc0bcd574b07988dd08d08eeb8e45e1d1a9c3e4bf24d0875246aa117cfb4",
+              "source": "\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry["
+            }
+          ],
+          "pythonJobs": [],
+          "findings": 4,
+          "observations": 2,
+          "analyses": 0,
+          "concerns": [],
+          "modelSteps": 4,
+          "tokens": {
+            "input": 10732,
+            "uncachedInput": 9918,
+            "cacheRead": 814,
+            "output": 213
+          },
+          "latencyMs": {
+            "min": 7927,
+            "max": 10788
+          }
+        },
+        {
+          "run": 2,
+          "round": "round 1",
+          "state": "suspended",
+          "completedAt": null,
+          "finalReason": null,
+          "steps": [
+            {
+              "sequence": 1,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.inspect",
+              "path": "/",
+              "rationale": "Origin root: TLS and header posture.",
+              "reason": ""
+            },
+            {
+              "sequence": 2,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/robots.txt",
+              "rationale": "Robots policy of the origin.",
+              "reason": ""
+            },
+            {
+              "sequence": 3,
+              "status": "completed",
+              "intent": "continue",
+              "capability": null,
+              "path": null,
+              "rationale": "Count responses lacking strict-transport-security, x-frame-options, and referrer-policy headers.",
+              "reason": ""
+            },
+            {
+              "sequence": 4,
+              "status": "awaiting-approval",
+              "intent": "seek-review",
+              "capability": null,
+              "path": null,
+              "rationale": "The evidence provided does not contain any specific source or reason for the review, but it seems to be related to the security assessment of a local web service running on the loopback address 127.0.0.1:18765. The assessment includes check",
+              "reason": ""
+            }
+          ],
+          "requests": [
+            {
+              "capabilityId": "web.inspect",
+              "path": "/",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/robots.txt",
+              "status": "succeeded"
+            }
+          ],
+          "scripts": [
+            {
+              "scriptId": "response-analysis",
+              "revision": 1,
+              "digest": "sha256:16465acdb5266c2b455622636091aa93c722041dce647488e12c1952726ed52a",
+              "source": "```python\nimport json, sys\nentries = json.load(sys.stdin)\ncounts = {'strict-transport-security': 0, 'x-frame-options': 0, 'referrer-policy': 0}\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    if 'strict-transport-security' not in response['headers']:\n        counts['strict-transport-security'] += 1\n    if 'x-frame-options' not in response['headers']:\n        counts['x-frame-options'] += 1\n    if 'referrer-policy' not in response['headers']:\n        counts['referrer-policy'] += 1\nprint(json.dumps(counts))\n``````"
+            }
+          ],
+          "pythonJobs": [],
+          "findings": 7,
+          "observations": 2,
+          "analyses": 0,
+          "concerns": [
+            {
+              "state": "open",
+              "kind": "review"
+            }
+          ],
+          "modelSteps": 4,
+          "tokens": {
+            "input": 10581,
+            "uncachedInput": 9433,
+            "cacheRead": 1148,
+            "output": 375
+          },
+          "latencyMs": {
+            "min": 3449,
+            "max": 13449
+          }
+        }
+      ]
+    },
+    {
+      "name": "single-quote example, fence stripping, done waits for the first run",
+      "runs": [
+        {
+          "run": 3,
+          "round": "round 2",
+          "state": "partial",
+          "completedAt": "2026-12-23T19:44:52.693Z",
+          "finalReason": null,
+          "steps": [
+            {
+              "sequence": 1,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.inspect",
+              "path": "/",
+              "rationale": "Origin root: TLS and header posture.",
+              "reason": ""
+            },
+            {
+              "sequence": 2,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/about",
+              "rationale": "In-scope link found on /.",
+              "reason": ""
+            },
+            {
+              "sequence": 3,
+              "status": "completed",
+              "intent": "continue",
+              "capability": null,
+              "path": null,
+              "rationale": "Create a script to identify missing security headers for each observed path.",
+              "reason": ""
+            },
+            {
+              "sequence": 4,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "python.run",
+              "path": null,
+              "rationale": "The provided evidence includes two HTTP responses from the same origin, but the script needs to check for specific headers in the responses. The first evidence (path '/') does not have the required headers, while the second evidence (path '",
+              "reason": ""
+            },
+            {
+              "sequence": 5,
+              "status": "failed",
+              "intent": null,
+              "capability": null,
+              "path": null,
+              "rationale": "",
+              "reason": "HAL malformed-adapter-output: Source is required only for script authoring choices."
+            },
+            {
+              "sequence": 6,
+              "status": "failed",
+              "intent": null,
+              "capability": null,
+              "path": null,
+              "rationale": "",
+              "reason": "HAL malformed-adapter-output: Source is required only for script authoring choices."
+            },
+            {
+              "sequence": 7,
+              "status": "failed",
+              "intent": null,
+              "capability": null,
+              "path": null,
+              "rationale": "",
+              "reason": "HAL malformed-adapter-output: Source is required only for script authoring choices."
+            }
+          ],
+          "requests": [
+            {
+              "capabilityId": "web.inspect",
+              "path": "/",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/about",
+              "status": "succeeded"
+            }
+          ],
+          "scripts": [
+            {
+              "scriptId": "response-analysis",
+              "revision": 1,
+              "digest": "sha256:7ba7c8cf4187dc8aead77ea5fd3ed7f37cc2e833b16304fec1b7ef93edae2beb",
+              "source": "\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    missing_headers = []\n    if 'strict-transport-security' not in headers:\n        missing_headers.append('strict-transport-security')\n    if 'x-frame-options' not in headers:\n        missing_headers.append('x-frame-options')\n    if 'referrer-policy' not in headers:\n        missing_headers.append('referrer-policy')\n    rows.append({'path': response['path'], 'missing_headers': missing_headers})\n\nfor row in rows:\n    print(json.dumps(row))\n"
+            }
+          ],
+          "pythonJobs": [
+            {
+              "evidenceId": "ev_98a3849753024c6177809663",
+              "status": "succeeded",
+              "exitCode": 0,
+              "durationMs": 356,
+              "stdout": "{\"path\": \"/\", \"missing_headers\": [\"strict-transport-security\", \"x-frame-options\", \"referrer-policy\"]}\n{\"path\": \"/about\", \"missing_headers\": [\"strict-transport-security\", \"x-frame-options\"]}\n",
+              "stderr": ""
+            }
+          ],
+          "findings": 4,
+          "observations": 2,
+          "analyses": 1,
+          "concerns": [],
+          "modelSteps": 7,
+          "tokens": {
+            "input": 16926,
+            "uncachedInput": 15590,
+            "cacheRead": 1336,
+            "output": 722
+          },
+          "latencyMs": {
+            "min": 3717,
+            "max": 14359
+          }
+        },
+        {
+          "run": 4,
+          "round": "round 2",
+          "state": "partial",
+          "completedAt": "2026-12-23T19:46:11.687Z",
+          "finalReason": null,
+          "steps": [
+            {
+              "sequence": 1,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.inspect",
+              "path": "/",
+              "rationale": "Origin root: TLS and header posture.",
+              "reason": ""
+            },
+            {
+              "sequence": 2,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/robots.txt",
+              "rationale": "Robots policy of the origin.",
+              "reason": ""
+            },
+            {
+              "sequence": 3,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/about",
+              "rationale": "In-scope link found on /.",
+              "reason": ""
+            },
+            {
+              "sequence": 4,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/sitemap.xml",
+              "rationale": "Sitemap for further in-scope paths.",
+              "reason": ""
+            },
+            {
+              "sequence": 5,
+              "status": "failed",
+              "intent": null,
+              "capability": null,
+              "path": null,
+              "rationale": "",
+              "reason": "HAL malformed-adapter-output: Source is required only for script authoring choices."
+            },
+            {
+              "sequence": 6,
+              "status": "failed",
+              "intent": null,
+              "capability": null,
+              "path": null,
+              "rationale": "",
+              "reason": "HAL malformed-adapter-output: Source is required only for script authoring choices."
+            },
+            {
+              "sequence": 7,
+              "status": "failed",
+              "intent": null,
+              "capability": null,
+              "path": null,
+              "rationale": "",
+              "reason": "HAL malformed-adapter-output: Source is required only for script authoring choices."
+            }
+          ],
+          "requests": [
+            {
+              "capabilityId": "web.inspect",
+              "path": "/",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/robots.txt",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/about",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/sitemap.xml",
+              "status": "succeeded"
+            }
+          ],
+          "scripts": [],
+          "pythonJobs": [],
+          "findings": 10,
+          "observations": 4,
+          "analyses": 0,
+          "concerns": [],
+          "modelSteps": 7,
+          "tokens": {
+            "input": 18648,
+            "uncachedInput": 16885,
+            "cacheRead": 1763,
+            "output": 372
+          },
+          "latencyMs": {
+            "min": 3597,
+            "max": 10527
+          }
+        }
+      ]
+    },
+    {
+      "name": "stray source beside a non-authoring choice is ignored",
+      "runs": [
+        {
+          "run": 5,
+          "round": "round 3",
+          "state": "completed",
+          "completedAt": "2026-12-23T19:49:04.106Z",
+          "finalReason": null,
+          "steps": [
+            {
+              "sequence": 1,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.inspect",
+              "path": "/",
+              "rationale": "Origin root: TLS and header posture.",
+              "reason": ""
+            },
+            {
+              "sequence": 2,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/about",
+              "rationale": "In-scope link found on /.",
+              "reason": ""
+            },
+            {
+              "sequence": 3,
+              "status": "completed",
+              "intent": "continue",
+              "capability": null,
+              "path": null,
+              "rationale": "Create a Python script to identify missing security headers for the given paths.",
+              "reason": ""
+            },
+            {
+              "sequence": 4,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "python.run",
+              "path": null,
+              "rationale": "The provided evidence does not contain any specific source code or evidence that would allow for a direct run. However, the script provided in the inputs section can be used to analyze the web content for the missing security headers (stric",
+              "reason": ""
+            },
+            {
+              "sequence": 5,
+              "status": "completed",
+              "intent": "done",
+              "capability": null,
+              "path": null,
+              "rationale": "The assessment has identified several security headers that are missing or not properly configured, which could potentially expose the website to various security risks. The missing headers include Strict-Transport-Security, X-Frame-Options",
+              "reason": "Every scope entry was surveyed."
+            }
+          ],
+          "requests": [
+            {
+              "capabilityId": "web.inspect",
+              "path": "/",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/about",
+              "status": "succeeded"
+            }
+          ],
+          "scripts": [
+            {
+              "scriptId": "response-analysis",
+              "revision": 1,
+              "digest": "sha256:8ba6e213bf2a17faef4344a1215f920eda917ad78f5929563b6b1cca96d8c759",
+              "source": "\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    if 'strict-transport-security' not in headers:\n        rows.append({'path': response['path'], 'missing': 'strict-transport-security'})\n    if 'x-frame-options' not in headers:\n        rows.append({'path': response['path'], 'missing': 'x-frame-options'})\n    if 'referrer-policy' not in headers:\n        rows.append({'path': response['path'], 'missing': 'referrer-policy'})\nprint(json.dumps(rows))\n"
+            }
+          ],
+          "pythonJobs": [
+            {
+              "evidenceId": "ev_1ca6e07363d6258cf829b32b",
+              "status": "succeeded",
+              "exitCode": 0,
+              "durationMs": 334,
+              "stdout": "[{\"path\": \"/\", \"missing\": \"strict-transport-security\"}, {\"path\": \"/\", \"missing\": \"x-frame-options\"}, {\"path\": \"/\", \"missing\": \"referrer-policy\"}, {\"path\": \"/about\", \"missing\": \"strict-transport-security\"}, {\"path\": \"/about\", \"missing\": \"x-frame-options\"}]\n",
+              "stderr": ""
+            }
+          ],
+          "findings": 4,
+          "observations": 2,
+          "analyses": 1,
+          "concerns": [],
+          "modelSteps": 5,
+          "tokens": {
+            "input": 12844,
+            "uncachedInput": 11516,
+            "cacheRead": 1328,
+            "output": 475
+          },
+          "latencyMs": {
+            "min": 3662,
+            "max": 13969
+          }
+        },
+        {
+          "run": 6,
+          "round": "round 3",
+          "state": "completed",
+          "completedAt": "2026-12-23T19:50:05.224Z",
+          "finalReason": null,
+          "steps": [
+            {
+              "sequence": 1,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.inspect",
+              "path": "/",
+              "rationale": "Origin root: TLS and header posture.",
+              "reason": ""
+            },
+            {
+              "sequence": 2,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/robots.txt",
+              "rationale": "Robots policy of the origin.",
+              "reason": ""
+            },
+            {
+              "sequence": 3,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/about",
+              "rationale": "In-scope link found on /.",
+              "reason": ""
+            },
+            {
+              "sequence": 4,
+              "status": "completed",
+              "intent": "continue",
+              "capability": "web.fetch",
+              "path": "/sitemap.xml",
+              "rationale": "Sitemap for further in-scope paths.",
+              "reason": ""
+            },
+            {
+              "sequence": 5,
+              "status": "completed",
+              "intent": "done",
+              "capability": null,
+              "path": null,
+              "rationale": "The sitemap.xml file contains the URLs of the pages that are part of the range, which can be useful for further exploration or verification.",
+              "reason": "Every scope entry was surveyed."
+            }
+          ],
+          "requests": [
+            {
+              "capabilityId": "web.inspect",
+              "path": "/",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/robots.txt",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/about",
+              "status": "succeeded"
+            },
+            {
+              "capabilityId": "web.fetch",
+              "path": "/sitemap.xml",
+              "status": "succeeded"
+            }
+          ],
+          "scripts": [],
+          "pythonJobs": [],
+          "findings": 10,
+          "observations": 4,
+          "analyses": 0,
+          "concerns": [],
+          "modelSteps": 5,
+          "tokens": {
+            "input": 14567,
+            "uncachedInput": 12812,
+            "cacheRead": 1755,
+            "output": 159
+          },
+          "latencyMs": {
+            "min": 3587,
+            "max": 10413
+          }
+        }
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "objective": "Survey the owned loopback origin. Observe the start page, the about page and the documentation page. Save one Python script that reads the committed observations and counts, per response path, which of strict-transport-security, x-frame-options and referrer-policy are missing, then run that script once and summarize the missing headers.",
+      "runs": [
+        1,
+        3,
+        5
+      ]
+    },
+    {
+      "objective": "First inspect the origin root once. Then save one Python script that reads the committed observations and counts which responses lack strict-transport-security, x-frame-options and referrer-policy. Run that script once. Only finish after the script has run.",
+      "runs": [
+        2,
+        4,
+        6
+      ]
+    }
+  ],
+  "targetLog": [
+    "2026-12-23T19:38:19.125Z GET / ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:38:27.708Z GET /about ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:39:10.628Z GET / ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:39:18.901Z GET /robots.txt ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:43:54.220Z GET / ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:44:03.118Z GET /about ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:45:17.116Z GET / ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:45:25.811Z GET /robots.txt ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:45:36.259Z GET /about ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:45:46.805Z GET /sitemap.xml ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:48:23.628Z GET / ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:48:32.436Z GET /about ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:49:28.582Z GET / ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:49:36.941Z GET /robots.txt ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:49:47.080Z GET /about ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200",
+    "2026-12-23T19:49:57.501Z GET /sitemap.xml ua=\"Odyssey-Assessment/0.1 (+authorized-security-assessment)\" -> 200"
+  ]
+}

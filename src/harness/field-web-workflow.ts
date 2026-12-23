@@ -178,7 +178,10 @@ export function fieldMenu(input: {
     if (offer.robots !== "allowed") continue;
     choices.push({ id: offer.id, capabilityId: offer.capabilityId, parameters: { ...offer.parameters } });
   }
-  return { choices, completionVerified: verified };
+  // A program that was saved but never ran keeps done unoffered: the model saved it for the objective and
+  // would otherwise finish the survey without the analysis. Each revision runs once, so this costs one step.
+  const awaitingFirstRun = python?.scripts.some(script => script.runs === 0) ?? false;
+  return { choices, completionVerified: verified && !awaitingFirstRun };
 }
 
 /** Route from scoped observations, not arbitrary instructions from target text. */

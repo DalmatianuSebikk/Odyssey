@@ -322,6 +322,19 @@ export function buildAssessmentMenuMessages(request: HalDomainReasoningRequest):
   return [{ role: "system", content: system }, { role: "operator", content: `${tag}_BEGIN\n${JSON.stringify(data)}\n${tag}_END` }];
 }
 
+/** Small models wrap the program in a Markdown fence although the choice asks for source only; a fence is not Python. */
+export function unfencedSource(source: string): string {
+  const trimmed = source.trim();
+  const opening = /^```[A-Za-z]*[ \t]*\n?/.exec(trimmed);
+  if (!opening) return source;
+  return trimmed.slice(opening[0].length).replace(/`+[ \t]*$/, "").trim();
+}
+
+/** Whether this menu belongs to a field web survey, whose small local models may attach a stray program to a web choice. */
+function fieldSurveyMenu(request: HalDomainReasoningRequest): boolean {
+  try { return (JSON.parse(request.assessmentStep!.state) as { mode?: unknown }).mode === "field-web"; } catch { return false; }
+}
+
 /** Resolve only a menu entry from this invocation, preserving the original strict HAL output boundary. */
 export function parseAssessmentMenuResponse(rawText: string, request: HalDomainReasoningRequest, notes: readonly string[] = []):
   { readonly ok: true; readonly output: HalUntrustedOutput } | { readonly ok: false; readonly reason: string } {
@@ -345,15 +358,18 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   const choice = request.assessmentStep!.menu!.choices.find(item => item.id === r.choice);
   if (!allowedIds(request).includes(r.choice)) return reject("Assessment choice was not offered.");
   const authoring = choice !== undefined && authorsSource(choice);
-  if (authoring ? !r.source.trim() : r.source !== "") return reject("Source is required only for script authoring choices.");
+  // In a field survey a stray program beside a non-authoring choice is never used, so a small model's slip is ignored instead of failing the step. The laboratory menu keeps refusing it.
+  const fieldSurvey = fieldSurveyMenu(request);
+  if (authoring ? !r.source.trim() : r.source !== "" && !fieldSurvey) return reject(fieldSurvey ? "Source is required for script authoring choices." : "Source is required only for script authoring choices.");
+  const source = authoring ? unfencedSource(r.source) : r.source;
   if (authoring) {
     const state = JSON.parse(request.assessmentStep!.state) as Record<string, unknown>;
-    if (Array.isArray(state.attemptedSources) && state.attemptedSources.includes(sha256Digest(r.source))) return reject("The proposed source has already been attempted with these inputs. Supply a changed program.");
+    if (Array.isArray(state.attemptedSources) && state.attemptedSources.includes(sha256Digest(source))) return reject("The proposed source has already been attempted with these inputs. Supply a changed program.");
   }
   const proposal = choice ? {
     proposalId: deriveStableId("proposal", [request.missionId, request.runId, request.assessmentStep!.step, choice.id]),
     missionId: request.missionId, runId: request.runId, capabilityId: choice.capabilityId,
-    rationale: r.reason, parameters: authoring ? { ...choice.parameters, purpose: r.reason, source: r.source } :
+    rationale: r.reason, parameters: authoring ? { ...choice.parameters, purpose: r.reason, source } :
       choice.capabilityId === "cognition.hypothesize" ? { ...choice.parameters, probability: r.probability } :
       choice.capabilityId === "cognition.verify" ? { ...choice.parameters,
         ...(choice.parameters.mcpResultPin !== undefined ? { mcpConflictCount: r.mcpConflictCount, mcpUnknownCount: r.mcpUnknownCount } : {}),

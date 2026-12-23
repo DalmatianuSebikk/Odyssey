@@ -327,6 +327,9 @@ describe("field step menu", () => {
     expect(attempted(true).choices[0]?.id).toBe("repair-1");
     expect(attempted(true).completionVerified).toBe(true);
     expect(attempted(false).completionVerified).toBe(false);
+    // A saved program that never ran keeps done unoffered, even when every origin is verified.
+    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved()]), verified: true }).completionVerified).toBe(false);
+    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([]), verified: true }).completionVerified).toBe(true);
 
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 3, runs: 1 })]), verified: false }).choices.map(choice => choice.id)).not.toContain("repair-1");
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: null, verified: false }).choices.every(choice => choice.id.startsWith("offer-"))).toBe(true);

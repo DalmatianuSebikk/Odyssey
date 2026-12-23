@@ -186,15 +186,20 @@ describe("HAL field web menu", () => {
     expect(systemOf(menuRequest([root]))).not.toContain("json.load(sys.stdin)");
     const authoring = systemOf(menuRequest([create], { python: pythonSurface(), capabilities: ["script.create"] }));
     expect(authoring).toContain("import json, sys");
-    expect(authoring).toContain('response["headers"]');
+    // The program travels inside a JSON string: an inner double quote would end it, so the example uses single quotes only.
+    expect(authoring).toContain("response['headers']");
+    expect(authoring).toContain("single quotes");
+    expect(authoring).not.toContain('entry["rawContent"]');
     expect(authoring).toContain("Each entry has evidenceId, contentHash and rawContent");
     const saved = pythonSurface([{ scriptId: "response-analysis", revision: 1, digest: sha256Digest(firstSource), runs: 0, inputs: [pin] }]);
     const running = systemOf(menuRequest([run], { python: saved, capabilities: ["python.run"] }));
     expect(running).toContain("A saved program has not run yet");
+    // The nudge sits after the action list, where a small model reads it last.
+    expect(running.indexOf("A saved program has not run yet")).toBeGreaterThan(running.indexOf("Allowed choice IDs"));
     expect(running).not.toContain("import json, sys");
   });
 
-  test("accepts only a listed choice, with source only for script authoring", () => {
+  test("accepts only a listed choice, requires source only for script authoring and ignores a stray source", () => {
     const req = menuRequest([root]);
     const picked = reply(req, R("offer-0"));
     expect(picked.ok && picked.output.assessmentIntent).toBe("continue");
@@ -205,7 +210,10 @@ describe("HAL field web menu", () => {
     expect(reviewed.ok && reviewed.output.capabilityProposals).toEqual([]);
     expect(reply(req, R("done"))).toEqual({ ok: false, reason: "Assessment choice was not offered." });
     expect(reply(req, R("offer-9"))).toEqual({ ok: false, reason: "Assessment choice was not offered." });
-    expect(reply(req, R("offer-0", "print(1)"))).toEqual({ ok: false, reason: "Source is required only for script authoring choices." });
+    // A small model fills source while selecting a web action; the program is never used there, so it is dropped.
+    expect(reply(req, R("offer-0", "print(1)"))).toEqual({ ok: true, output: expect.objectContaining({ capabilityProposals: [expect.objectContaining({ capabilityId: "web.inspect", parameters: fetchParameters })] }) });
+    expect(reply(menuRequest([create], { python: pythonSurface(), capabilities: ["script.create"] }), R("create", "", "No program")))
+      .toEqual({ ok: false, reason: "Source is required for script authoring choices." });
   });
 
   test("lets the model express only a listed choice", () => {
@@ -222,6 +230,16 @@ describe("HAL field web menu", () => {
     expect(reply(req, JSON.stringify({ choice: "repair-1", source: firstSource, reason: "Try again" })))
       .toEqual({ ok: false, reason: "The proposed source has already been attempted with these inputs. Supply a changed program." });
     expect(reply(req, JSON.stringify({ choice: "repair-1", source: `${firstSource}# changed\n`, reason: "Count the observed rows" })).ok).toBe(true);
+  });
+
+  test("strips a Markdown fence from an authored program", () => {
+    const program = "import json, sys\nprint(json.dumps({'rows': len(json.load(sys.stdin))}))";
+    const req = menuRequest([create], { python: pythonSurface(), capabilities: ["script.create"] });
+    for (const fenced of ["```python\n" + program + "\n```", "```\n" + program + "\n``````", "  ```python\n" + program + "\n```  "]) {
+      const parsed = reply(req, JSON.stringify({ choice: "create", source: fenced, reason: "Count the observed rows" }));
+      expect(parsed.ok && parsed.output.capabilityProposals[0]?.parameters.source).toBe(program);
+    }
+    expect(reply(req, JSON.stringify({ choice: "create", source: program, reason: "Count the observed rows" })).ok).toBe(true);
   });
 
   test("delivers the selected method material next to the observations, without provenance digests", () => {
