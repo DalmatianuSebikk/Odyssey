@@ -41,6 +41,7 @@ import {
 import {
   DEFAULT_PROVIDER_MAX_RETRIES,
   DEFAULT_PROVIDER_TIMEOUT_MS,
+  PROVIDER_IDLE_TIMEOUT_MS,
   resolveProfileCredential,
   validateProviderProfile,
   type ProviderProfile,
@@ -298,6 +299,8 @@ export class ProviderHalAdapter implements HalModelAdapter {
     // Buffer tool-enabled replies. Never stream a provisional message or partial arguments.
     const structuredConversation = request.mode === "conversation" && request.responseFormat === "json-object" && !offer;
     const isStreaming = !assessmentStep && !assessmentCritique && !structuredConversation && streamHandlers !== null && !offer;
+    // Buffered replies still travel as SSE so every chunk proves the provider is alive (ADR 0083).
+    const wireStream = this.profile.protocol === "openai-compatible" && !offer && (streamHandlers !== null || this.profile.includeStreamUsage === true);
     const messages =
       request.mode === "conversation"
         ? request.messages
@@ -324,7 +327,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
                   schema: assessmentCritique ? assessmentCritiqueSchema(request) : compactAssessment ? assessmentMenuSchema(request) : assessmentResponseSchema(request) },
               } } } : structuredConversation && this.profile.id === "local-openai" ? { ...this.profile, extraBody: { ...this.profile.extraBody, response_format: { type: "json_object" } } } : this.profile,
             messages,
-            stream: isStreaming,
+            stream: wireStream,
             jsonMode: request.mode === "domain-reasoning",
           });
 
@@ -392,6 +395,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
       headers,
       body,
       timeoutMs: this.profile.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS,
+      idleTimeoutMs: PROVIDER_IDLE_TIMEOUT_MS,
       metadata: {
         missionId: request.missionId,
         runId: request.runId,
@@ -460,7 +464,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
     // Parse successful response (streaming SSE or non-streaming JSON).
     const contentType = (response.headers["content-type"] ?? "").toLowerCase();
     const isSseResponse =
-      isStreaming &&
+      (wireStream || isStreaming) &&
       response.body !== null &&
       (contentType.includes("text/event-stream") || !contentType.includes("application/json"));
 

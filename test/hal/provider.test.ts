@@ -44,7 +44,7 @@ function makeTextResponse(
     ok: true,
     response: {
       status,
-      headers,
+      headers: { "content-type": "application/json", ...headers },
       body: makeStreamFromChunks([body]),
     },
     latencyMs: 12,
