@@ -253,7 +253,7 @@ Extend the existing `draft` helper with an overrides argument.
 **Interfaces:**
 - Produces: `CreateFieldWebInput.requireAnalysis?: boolean`; status fields `requiredAnalysis: boolean`, `analysisSatisfied: boolean`; `export function fieldAnalysisSatisfied(actions: readonly AssessmentActionReceipt[]): boolean` in `src/harness/field-web-workflow.ts` (true when a `python.run` receipt succeeded with evidence) — consumed by B3.
 
-- [ ] **Step 1: Write the failing CLI test**
+- [x] **Step 1: Write the failing CLI test**
 
 ```ts
 test("the operator can require one analysis before a field survey finishes", async () => {
@@ -269,10 +269,10 @@ test("the operator can require one analysis before a field survey finishes", asy
 
 `createWithWorker` gains an optional extra-arguments parameter.
 
-- [ ] **Step 2: Run `bun test test/cli/engagement-field.test.ts`** — Expected: FAIL, notice missing.
-- [ ] **Step 3: Implement** input, refusal before any mission is created ("Required analysis requires a reviewed qualified local Docker worker."), status fields and limitation line "The operator requires one isolated Python analysis before this survey can finish." while unsatisfied, CLI flag, help `[--require-analysis]`, rejection outside field creation, notice. Desk e2e test: with `PYTHON_STEPS` and `requireAnalysis: true` the final status reports `analysisSatisfied: true`.
-- [ ] **Step 4: Run `bun test test/cli/engagement-field.test.ts test/harness/engagement-desk-field.test.ts && bun check`** — Expected: PASS.
-- [ ] **Step 5: Commit** — "Let the operator require an isolated analysis for a field survey"
+- [x] **Step 2: Run `bun test test/cli/engagement-field.test.ts`** — Expected: FAIL, notice missing.
+- [x] **Step 3: Implement** input, refusal before any mission is created ("Required analysis requires a reviewed qualified local Docker worker."), status fields and limitation line "The operator requires one isolated Python analysis before this survey can finish." while unsatisfied, CLI flag, help `[--require-analysis]`, rejection outside field creation, notice. Desk e2e test: with `PYTHON_STEPS` and `requireAnalysis: true` the final status reports `analysisSatisfied: true`.
+- [x] **Step 4: Run `bun test test/cli/engagement-field.test.ts test/harness/engagement-desk-field.test.ts && bun check`** — Expected: PASS.
+- [x] **Step 5: Commit** — "Let the operator require an isolated analysis for a field survey"
 
 ### Task B3: the menu withholds review and completion
 

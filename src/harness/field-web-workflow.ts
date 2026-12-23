@@ -146,6 +146,11 @@ export function fieldPhaseVerified(phase: AssessmentPhase, receipts: readonly As
   });
 }
 
+// The operator-required analysis is satisfied by the first committed successful Python run.
+export function fieldAnalysisSatisfied(actions: readonly AssessmentActionReceipt[]): boolean {
+  return actions.some(action => action.action.capabilityId === "python.run" && action.status === "succeeded" && action.evidenceId !== null);
+}
+
 /** The action menu of a field step: script choices first, then the open read-only offers up to the cap.
  * A choice is the only thing the model can pick, so nothing outside the pinned scope can be expressed. */
 export function fieldMenu(input: {

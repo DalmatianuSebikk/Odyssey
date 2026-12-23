@@ -222,7 +222,7 @@ Usage:
   odyssey engagement offline-forecast|offline-recover-read|offline-review|offline-report|offline-retest|offline-purge|offline-retention-sweep|offline-recover-tool (see docs/milestones/ENG-09.md)
   odyssey engagement demo --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--json]
   odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--automation action|phase]
-  odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-live --field-web <origin>[,<origin>...] --objective <text> --authorization <text> --local-model <id> [--automation phase|action] [--exclude-path <path>]... [--ignore-robots] [--allow-private-addresses] [--max-actions <n>]
+  odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-live --field-web <origin>[,<origin>...] --objective <text> --authorization <text> --local-model <id> [--require-analysis] [--automation phase|action] [--exclude-path <path>]... [--ignore-robots] [--allow-private-addresses] [--max-actions <n>]
   odyssey engagement advance|pause|resume|stop --mission <id> --engagement <id> [--operator <name>]
   odyssey engagement approve --mission <id> --engagement <id> --concern <id> --operator <name>
   odyssey engagement status --db <path> --mission <id> --engagement <id> [--json]
@@ -413,6 +413,7 @@ const BOOLEAN_FLAGS = new Set([
   "confirm-lab",
   "confirm-live",
   "confirm-verify",
+  "require-analysis",
   "ignore-robots",
   "allow-private-addresses",
   "confirm-scope",
@@ -1476,7 +1477,7 @@ export async function runCli(
       // A live target needs its own explicit confirmation; laboratory options never carry over to it.
       const maxActions = maxActionsText === undefined ? undefined : Number(maxActionsText);
       const fieldOptionsUsed = parsed.booleans.has("confirm-live") || parsed.booleans.has("ignore-robots") ||
-        parsed.booleans.has("allow-private-addresses") || getAll(parsed, "exclude-path").length > 0 || maxActions !== undefined ||
+        parsed.booleans.has("allow-private-addresses") || parsed.booleans.has("require-analysis") || getAll(parsed, "exclude-path").length > 0 || maxActions !== undefined ||
         objective !== undefined || authorization !== undefined;
       if (fieldWeb === undefined && fieldOptionsUsed) throw new Error("Field web options require --field-web.");
       if (fieldWeb !== undefined) {
@@ -1516,6 +1517,7 @@ export async function runCli(
           io.stderr(fieldWorker ? `Isolated Python analysis pinned to the qualified local worker ${fieldWorker.qualification.imageId}.\n`
             : "Isolated Python analysis unavailable: no reviewed local Docker worker. The mission proceeds without it.\n");
           io.stderr(`Standard sensitive locations offered on every origin: ${FIELD_WEB_PROBE_PATHS.join(", ")}.\n`);
+          if (parsed.booleans.has("require-analysis")) io.stderr("Isolated Python analysis is required before this survey can finish.\n");
         }
         const desk = new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
           { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(fieldWorker ? { worker: fieldWorker } : {}) });
@@ -1524,7 +1526,7 @@ export async function runCli(
         else if (create && fieldWeb !== undefined) {
           result = await desk.createField({ missionId: mission, operator: operator!, objective: objective!, authorization: authorization!, fieldWeb: fieldOrigins,
             localModel: localModel!, automation, excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
-            allowPrivateAddresses: parsed.booleans.has("allow-private-addresses"), ...(maxActions !== undefined ? { maxActions } : {}) });
+            allowPrivateAddresses: parsed.booleans.has("allow-private-addresses"), requireAnalysis: parsed.booleans.has("require-analysis"), ...(maxActions !== undefined ? { maxActions } : {}) });
         }
         else if (create) {
           result = await desk.create({ missionId: mission, operator: operator!, automation,

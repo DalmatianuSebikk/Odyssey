@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -172,10 +172,10 @@ function discoveredWorker(unreviewed = false): PythonWorker {
     execute: async () => { throw new Error("Creation dispatches no Python job."); } };
 }
 
-async function createWithWorker(name: string, worker: PythonWorker | undefined) {
+async function createWithWorker(name: string, worker: PythonWorker | undefined, extraArgs: readonly string[] = []) {
   const space = workspace(name);
   let out = "", err = "";
-  const result = await runCli(["engagement", "create", "--db", space.db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD],
+  const result = await runCli(["engagement", "create", "--db", space.db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD, ...extraArgs],
     { stdout: text => { out += text; }, stderr: text => { err += text; } }, { transport: inventoryTransport(["test-model"]), discoverChatWorker: async () => worker });
   return { ...space, exitCode: result.exitCode, out, err };
 }
@@ -286,4 +286,27 @@ test("the CLI verifies stored field report totals only with an exact digest, the
     const verified = JSON.parse(result.out);
     expect(verified.fieldReportVerification).toMatchObject({ decision: "allow", metadata: { reportDigest: digest, consistent: true } });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+describe("field required analysis", () => {
+  test("a required analysis is named on stderr and pinned into the engagement", async () => {
+    const created = await createWithWorker("require-analysis", discoveredWorker(), ["--require-analysis"]);
+    try {
+      expect(created.exitCode).toBe(0);
+      expect(created.err).toContain("Isolated Python analysis is required before this survey can finish.");
+      expect(JSON.parse(created.out).engagement.requiredAnalysis).toBe(true);
+    } finally {
+      rmSync(created.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a required analysis is refused without a reviewed qualified local Docker worker", async () => {
+    const created = await createWithWorker("require-analysis-missing", undefined, ["--require-analysis"]);
+    try {
+      expect(created.exitCode).not.toBe(0);
+      expect(created.err).toContain("Required analysis requires a reviewed qualified local Docker worker.");
+    } finally {
+      rmSync(created.dir, { recursive: true, force: true });
+    }
+  });
 });

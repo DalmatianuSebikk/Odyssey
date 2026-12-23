@@ -343,3 +343,21 @@ test("a field mission that pins Python refuses to advance on a changed worker en
     expect(executions).toBe(0);
   } finally { store.close(); }
 });
+
+test("an operator-required analysis is pinned, reported and satisfied by the first successful run", async () => {
+  const worker = reviewedWorker(sha256Digest("required-worker"), async () => SUCCEEDED());
+  const { desk } = rig(PYTHON_STEPS, worker);
+  const created = await desk.createField({ ...INPUT, missionId: "field-required", requireAnalysis: true });
+  expect(created.engagement.requiredAnalysis).toBe(true);
+  expect(created.requiredAnalysis).toBe(true);
+  expect(created.analysisSatisfied).toBe(false);
+  expect(created.coverage.limitations).toContain("The operator requires one isolated Python analysis before this survey can finish.");
+  const done = await desk.advance("field-required", "field");
+  expect(done.analysisSatisfied).toBe(true);
+  expect(done.coverage.limitations).not.toContain("The operator requires one isolated Python analysis before this survey can finish.");
+});
+
+test("a required analysis is refused without a reviewed qualified local Docker worker", async () => {
+  const { desk } = rig([fieldDone]);
+  await expect(desk.createField({ ...INPUT, missionId: "field-required-refused", requireAnalysis: true })).rejects.toThrow("Required analysis requires a reviewed qualified local Docker worker.");
+});

@@ -40,6 +40,7 @@ import { projectAssessmentProfile, profileConclusion, type ProfileAssessment } f
 import type { RemediationRecord } from "../contracts/assessment-retest.ts";
 import { accountBrokerAvailable, executeAccountRead, recoverAccountCredential } from "../execution/session-broker.ts";
 import { readAssessmentProfileMethodReference } from "../knowledge/assessment-profile-methods.ts";
+import { fieldAnalysisSatisfied } from "./field-web-workflow.ts";
 
 interface CreateLaboratoryInput {
   missionId: string;
@@ -74,6 +75,8 @@ export interface CreateFieldWebInput {
   validMinutes?: number;
   maxActions?: number;
   maxSteps?: number;
+  /** The operator requires one isolated Python analysis before the survey can finish. */
+  requireAnalysis?: boolean;
 }
 
 export const FIELD_WEB_ENGAGEMENT_ID = "field";
@@ -255,6 +258,7 @@ export class EngagementDesk {
     const verifyPython = isWebLaboratory(engagement.profile) ? assessWebPythonResult : assessLabPythonResult;
     const plan = this.store.engagements.currentPlan(missionId, engagementId);
     const actions = this.store.engagements.listActions(missionId, engagementId);
+    const analysisSatisfied = fieldAnalysisSatisfied(actions);
     const scripts = this.store.engagements.listScripts(missionId, engagementId);
     const runIds = new Set([...actions.map(value => value.action.runId), ...scripts.map(value => value.runId)]);
     if (plan) runIds.add(deriveStableId("engrun", [missionId, engagementId, plan.digest]));
@@ -356,7 +360,7 @@ export class EngagementDesk {
         reservedBytes: usedBytes, byteLimit: engagement.limits.bytes, steps: steps.length, stepLimit: engagement.limits.steps },
       coverage: { fixtureObjectives: engagement.fixtures.length, fixturesAcquired: acquired.size,
         pythonVerified,
-        limitations: field ? [...FIELD_WEB_DESK_LIMITATIONS, engagement.allowedCapabilities.includes("python.run")
+        limitations: field ? [...FIELD_WEB_DESK_LIMITATIONS, ...(engagement.requiredAnalysis === true && !analysisSatisfied ? ["The operator requires one isolated Python analysis before this survey can finish."] : []), engagement.allowedCapabilities.includes("python.run")
           ? FIELD_WEB_PYTHON_LIMITATIONS.pinned : FIELD_WEB_PYTHON_LIMITATIONS.unavailable]
           : ["Synthetic laboratory data only.", "Verification covers the approved fixture and declared Python result."] },
       ...(engagement.assessmentProfile ? { profileAssessment,
@@ -368,7 +372,9 @@ export class EngagementDesk {
       fieldReport, fieldReportPreview: fieldReport ? renderFieldWebReport(fieldReport) : null,
       ...(fieldReport ? { fieldReportWorkerAvailable: !!this.fieldOptions.worker, fieldReportVerification } : {}),
       ...(fieldScopeDecisions ? { fieldScopeDecisions } : {}),
-      pythonExecution: worker ? "qualified" as const : "unavailable" as const };
+      pythonExecution: worker ? "qualified" as const : "unavailable" as const,
+      requiredAnalysis: engagement.requiredAnalysis === true,
+      analysisSatisfied };
   }
 
   private key(missionId: string, engagementId: string) { return JSON.stringify([missionId, engagementId]); }
@@ -431,6 +437,7 @@ export class EngagementDesk {
     const fixtures = fieldScopeEntries(scope);
     // Isolated Python joins the approved scope only when a reviewed qualified worker is present, and is then pinned to the engagement.
     const worker = this.fieldWorker();
+    if (input.requireAnalysis && !worker) throw new Error("Required analysis requires a reviewed qualified local Docker worker.");
     const capabilities = ["web.fetch", "web.inspect", ...(worker ? FIELD_WEB_PYTHON_CAPABILITIES : [])];
     const revision = parseEngagementRevision({
       schemaVersion: "engagement-v1", missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, revision: 1, previousDigest: null,
@@ -440,6 +447,7 @@ export class EngagementDesk {
       automation: input.automation ?? "phase",
       limits: { actions, bytes: actions * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: input.maxSteps ?? 60, wallMs: 3_600_000 },
       providerData: "local-only", localModel: input.localModel, fieldScope: scope,
+      ...(input.requireAnalysis ? { requiredAnalysis: true } : {}),
     });
     this.store.createMission({ missionId, title: "ENG field web assessment", objective: revision.objective, createdAt: now, updatedAt: now });
     const engagement = this.store.engagements.appendEngagement(revision);
