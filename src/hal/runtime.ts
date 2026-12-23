@@ -81,7 +81,8 @@ export function validateAssessmentStepRequest(request: HalDomainReasoningRequest
     return "Assessment-step evidence must be synthetic laboratory data.";
   }
   if (step.menu !== undefined) {
-    if (!exactObject(step.menu, ["choices", "completionVerified"]) || typeof step.menu.completionVerified !== "boolean" ||
+    if (!(exactObject(step.menu, ["choices", "completionVerified"]) || exactObject(step.menu, ["choices", "completionVerified", "reviewOffered"])) ||
+        typeof step.menu.completionVerified !== "boolean" || (step.menu.reviewOffered !== undefined && typeof step.menu.reviewOffered !== "boolean") ||
         !Array.isArray(step.menu.choices) || step.menu.choices.length > 16) return "Invalid assessment action menu.";
     const hypothesisChoices = step.menu.choices.filter(choice => choice?.capabilityId === "cognition.hypothesize");
     if (hypothesisChoices.length > 0 && (hypothesisChoices.length !== step.menu.choices.length || step.menu.completionVerified)) {
@@ -270,6 +271,7 @@ export function validateAssessmentStepOutput(output: unknown, request: HalDomain
   }
   const menu = request.assessmentStep?.menu;
   if (intent === "done" && menu && !menu.completionVerified) return "Assessment completion was not offered.";
+  if (intent === "seek-review" && menu && menu.reviewOffered === false) return "Assessment review was not offered.";
   if (intent === "continue") {
     const proposal = output.capabilityProposals[0] as HalCapabilityProposal;
     const proposalError = validateAssessmentProposal(proposal, request);

@@ -158,7 +158,9 @@ export function fieldMenu(input: {
   readonly offers: readonly FieldWebOffer[];
   readonly python: FieldPythonState | null;
   readonly verified: boolean;
-}): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean } {
+  readonly requiredAnalysis?: boolean;
+  readonly analysisSatisfied?: boolean;
+}): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean; readonly reviewOffered: boolean } {
   const { python, offers, verified } = input;
   const choices: HalAssessmentChoice[] = [];
   // Script choices stay available for the whole survey: each revision runs once and
@@ -186,7 +188,8 @@ export function fieldMenu(input: {
   // A program that was saved but never ran keeps done unoffered: the model saved it for the objective and
   // would otherwise finish the survey without the analysis. Each revision runs once, so this costs one step.
   const awaitingFirstRun = python?.scripts.some(script => script.runs === 0) ?? false;
-  return { choices, completionVerified: verified && !awaitingFirstRun };
+  const analysisPending = input.requiredAnalysis === true && input.analysisSatisfied !== true;
+  return { choices, completionVerified: verified && !awaitingFirstRun && !analysisPending, reviewOffered: !analysisPending };
 }
 
 /** Route from scoped observations, not arbitrary instructions from target text. */
@@ -304,6 +307,7 @@ export function compileFieldStep(input: {
     acquisitions: acquired.map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent))) });
   const python = fieldPythonState({ store, engagement, run, plan, phase, receipts, acquired });
   const verified = fieldPhaseVerified(phase, receipts);
+  const analysisSatisfied = fieldAnalysisSatisfied(receipts);
   // The compact variant drops older pins that no saved script reads and shortens
   // receipt text when the full surface would exceed the step budget. The menu is
   // built from the same surface the state carries, so every choice validates against it.
@@ -315,6 +319,8 @@ export function compileFieldStep(input: {
     attemptedSources: python.attemptedSources,
   };
   const stateFor = (surface: FieldPythonState | null) => JSON.stringify({
+    requiredAnalysis: engagement.requiredAnalysis === true,
+    analysisSatisfied,
     mode: "field-web",
     scope: { origins: scope.origins, excludePaths: scope.excludePaths, respectRobots: scope.respectRobots },
     scopeEntries: engagement.fixtures.map(fixture => ({ fixtureId: fixture.fixtureId, contentHash: fixture.contentHash })),
@@ -359,7 +365,7 @@ export function compileFieldStep(input: {
   const requestFor = (compiled: Compiled, compact: boolean): HalDomainReasoningRequest => {
     const observations=compiled.request.untrustedEvidence.map(item=>parseFieldWebAcquisition(JSON.parse(item.rawContent)));
     const surface = pythonFor(compact);
-    const menu = fieldMenu({ runId: run.runId, offers, python: surface, verified });
+    const menu = fieldMenu({ runId: run.runId, offers, python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied });
     const rules=[...compiled.request.trustedFraming];
     if(compiled.request.knowledgeReferences?.some(ref=>ref.extensionId==="knowledge-pack.odyssey-public-advisory-cache")){
       rules.push("Use the cached public advisory as reference data: mention its CVE ID and stated fix or affected-range fact when available. Record target applicability as unknown without matching inventory and patch evidence.");

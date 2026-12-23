@@ -103,7 +103,7 @@ export interface HalDomainReasoningRequest {
     readonly step: number;
     readonly phaseId: string;
     readonly state: string;
-    readonly menu?: { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean };
+    readonly menu?: { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean; readonly reviewOffered?: boolean };
   };
   readonly postDraft?: import("../contracts/review.ts").ReviewDraft;
   /** Explicit window override for protocols that require a generation maximum. */

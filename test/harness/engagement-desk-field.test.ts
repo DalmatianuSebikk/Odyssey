@@ -361,3 +361,18 @@ test("a required analysis is refused without a reviewed qualified local Docker w
   const { desk } = rig([fieldDone]);
   await expect(desk.createField({ ...INPUT, missionId: "field-required-refused", requireAnalysis: true })).rejects.toThrow("Required analysis requires a reviewed qualified local Docker worker.");
 });
+
+test("review is refused until a required analysis has run, then the survey completes", async () => {
+  const { desk } = rig(
+    [fieldMenuChoice(fieldChoiceFor("/")), fieldMenuChoice(() => "review", { reason: "Needs a human look." }), fieldMenuChoice(fieldChoice("create"), { source: SCRIPT_SOURCE, reason: "Count the observed status." }), fieldMenuChoice(fieldChoice("run-1"), { reason: "Analyse the committed acquisition inside the isolated worker." }), fieldDone],
+    reviewedWorker(sha256Digest("required-review-worker"), async () => SUCCEEDED()),
+  );
+  await desk.createField({ ...INPUT, missionId: "field-required-review", requireAnalysis: true });
+  const final = await desk.advance("field-required-review", "field");
+  expect(final.runs[0]?.state).toBe("completed");
+  const failed = final.steps.filter(step => step.status === "failed");
+  expect(failed).toHaveLength(1);
+  expect(failed[0]?.reason).toContain("review was not offered");
+  expect(final.executionResults).toHaveLength(1);
+  expect(final.analysisSatisfied).toBe(true);
+});

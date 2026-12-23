@@ -26,7 +26,7 @@ function profileInterpretationMenu(request: HalDomainReasoningRequest) {
 
 function allowedIds(request: HalDomainReasoningRequest): string[] {
   const menu = request.assessmentStep!.menu!;
-  return [...menu.choices.map(choice => choice.id), ...(menu.completionVerified ? ["done"] : []), "review"];
+  return [...menu.choices.map(choice => choice.id), ...(menu.completionVerified ? ["done"] : []), ...(menu.reviewOffered === false ? [] : ["review"])];
 }
 
 /** A compact structured reply. The model selects a host-bound action and authors source when needed. */

@@ -284,7 +284,7 @@ test("the operator can require one analysis before a field survey finishes", asy
 **Interfaces:**
 - Consumes: `fieldAnalysisSatisfied` (B2). Produces: `menu.reviewOffered?: boolean`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 test("a required analysis withholds review and completion until a program has run", () => {
@@ -302,10 +302,10 @@ test("the menu refuses review while a required analysis has not run", () => {
 });
 ```
 
-- [ ] **Step 2: Run `bun test test/harness/field-web-workflow.test.ts test/hal/field-web-step.test.ts`** — Expected: FAIL, `reviewOffered` unknown and `review` still offered.
-- [ ] **Step 3: Implement**: optional `reviewOffered` accepted by request validation (boolean); `allowedIds` adds `review` unless `reviewOffered === false`; output validation refuses `seek-review` when not offered; `fieldMenu` takes `requiredAnalysis` and `analysisSatisfied`, sets `reviewOffered` explicitly and keeps `completionVerified` false while the analysis is pending; state carries both flags; the prompt adds the requirement sentence only while unmet and names `create` or the run choice. Desk e2e: a reply of `review` before the run fails that step with `HAL malformed-adapter-output: Assessment choice was not offered.` and the run continues.
-- [ ] **Step 4: Run the three test files and `bun check`** — Expected: PASS.
-- [ ] **Step 5: Commit** — "Withhold review and completion until a required analysis has run"
+- [x] **Step 2: Run `bun test test/harness/field-web-workflow.test.ts test/hal/field-web-step.test.ts`** — Expected: FAIL, `reviewOffered` unknown and `review` still offered.
+- [x] **Step 3: Implement**: optional `reviewOffered` accepted by request validation (boolean); `allowedIds` adds `review` unless `reviewOffered === false`; output validation refuses `seek-review` when not offered; `fieldMenu` takes `requiredAnalysis` and `analysisSatisfied`, sets `reviewOffered` explicitly and keeps `completionVerified` false while the analysis is pending; state carries both flags; the prompt adds the requirement sentence only while unmet and names `create` or the run choice. Desk e2e: a reply of `review` before the run fails that step with `HAL malformed-adapter-output: Assessment choice was not offered.` and the run continues.
+- [x] **Step 4: Run the three test files and `bun check`** — Expected: PASS.
+- [x] **Step 5: Commit** — "Withhold review and completion until a required analysis has run"
 
 ### Task B4: decision and documents
 

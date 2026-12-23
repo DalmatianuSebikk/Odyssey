@@ -368,3 +368,17 @@ describe("field step menu", () => {
   });
 });
 
+describe("field step menu with a required analysis", () => {
+  const { setup } = prepared();
+  const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] });
+
+  test("withholds review and completion until the required analysis has run", () => {
+    const pending = fieldMenu({ runId: "r", offers, python: null, verified: true, requiredAnalysis: true, analysisSatisfied: false });
+    expect(pending.reviewOffered).toBe(false);
+    expect(pending.completionVerified).toBe(false);
+    const satisfied = fieldMenu({ runId: "r", offers, python: null, verified: true, requiredAnalysis: true, analysisSatisfied: true });
+    expect(satisfied.reviewOffered).toBe(true);
+    expect(satisfied.completionVerified).toBe(true);
+    expect(fieldMenu({ runId: "r", offers, python: null, verified: true }).reviewOffered).toBe(true);
+  });
+});

@@ -147,13 +147,13 @@ describe("HAL field web menu", () => {
   const run: HalAssessmentChoice = { id: "run-1", capabilityId: "python.run", parameters: { scriptId: "response-analysis", scriptDigest: sha256Digest(firstSource), environmentDigest: worker } };
   const pythonSurface = (scripts: unknown[] = [], attemptedSources: string[] = []) =>
     ({ workerEnvironmentDigest: worker, evidence: [{ evidenceId: "ev-a", contentHash: digest, path: "/", method: "GET", status: 200 }], scripts, feedback: null, attemptedSources });
-  const menuRequest = (choices: readonly HalAssessmentChoice[], options: { offers?: unknown[]; python?: unknown; completionVerified?: boolean; capabilities?: string[] } = {}) => {
+  const menuRequest = (choices: readonly HalAssessmentChoice[], options: { offers?: unknown[]; python?: unknown; completionVerified?: boolean; capabilities?: string[]; reviewOffered?: boolean } = {}) => {
     const python = options.python as { attemptedSources?: string[] } | undefined;
     return request({ allowedCapabilities: options.capabilities ?? ["web.fetch", "web.inspect"], assessmentStep: { step: 1, phaseId: "surface",
       state: JSON.stringify({ mode: "field-web", scope: { origins: ["https://target.example"], excludePaths: [], respectRobots: true }, scopeEntries: entries,
         offers: options.offers ?? [offer], fetched: [], actions: [], observations: [], previousSteps: [], verified: options.completionVerified ?? false,
         attemptedSources: python?.attemptedSources ?? [], ...(python ? { python } : {}) }),
-      menu: { choices, completionVerified: options.completionVerified ?? false } } });
+      menu: { choices, completionVerified: options.completionVerified ?? false, ...(options.reviewOffered === undefined ? {} : { reviewOffered: options.reviewOffered }) } } });
   };
   const systemOf = (req: HalDomainReasoningRequest) => buildAssessmentMenuMessages(req)[0]!.content;
   const reply = (req: HalDomainReasoningRequest, text: string) => parseAssessmentMenuResponse(text, req);
@@ -214,6 +214,16 @@ describe("HAL field web menu", () => {
     expect(reply(req, R("offer-0", "print(1)"))).toEqual({ ok: true, output: expect.objectContaining({ capabilityProposals: [expect.objectContaining({ capabilityId: "web.inspect", parameters: fetchParameters })] }) });
     expect(reply(menuRequest([create], { python: pythonSurface(), capabilities: ["script.create"] }), R("create", "", "No program")))
       .toEqual({ ok: false, reason: "Source is required for script authoring choices." });
+  });
+
+  test("review is not offered while a required analysis has not run", () => {
+    const request = menuRequest([root], { reviewOffered: false });
+    const schema = assessmentMenuSchema(request) as { properties: { choice: { enum: string[] } } };
+    expect(schema.properties.choice.enum).not.toContain("review");
+    expect(schema.properties.choice.enum).toContain("offer-0");
+    expect(reply(request, R("review", "", "x"))).toEqual({ ok: false, reason: "Assessment choice was not offered." });
+    expect(systemOf(request)).toContain("The operator requires one isolated Python analysis before this survey can finish.");
+    expect(systemOf(menuRequest([root]))).toContain("review");
   });
 
   test("lets the model express only a listed choice", () => {
