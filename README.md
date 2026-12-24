@@ -2,7 +2,7 @@
 
 # Odyssey
 
-**Odyssey v0.3.0 is an open-source, local-first cybersecurity intelligence and assessment harness.** Investigate security evidence in a local workspace and hand another reviewer the sources, decisions and open questions behind each finding.
+**Odyssey v0.1.1 is an open-source, local-first cybersecurity intelligence and assessment harness.** Investigate security evidence in a local workspace and hand another reviewer the sources, decisions and open questions behind each finding.
 
 [MVP capabilities](docs/MVP.md) · [Milestone status](docs/milestones/README.md) · [Future roadmap](docs/ROADMAP.md#after-v01) · [Operational chat and intelligence](docs/OPERATIONS.md) · [Install](#how-to-install) · [Run](#how-to-run) · [Math and benchmarks](#math-and-benchmarks) · [Skills and MCP](#skills-and-mcp) · [Components](#how-odyssey-works) · [Case review](#how-a-case-moves-through-odyssey) · [Chat](#what-reaches-a-model) · [Team review](docs/TEAM.md) · [Readiness review](docs/reviews/publication-readiness.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
@@ -13,7 +13,7 @@
 **Requirements**
 
 - Git, [Bun](https://bun.sh/docs/installation) (tested with 1.4.4), and [Python 3.10+](https://www.python.org/downloads/) with SQLite.
-- A POSIX shell. Odyssey v0.3.0 was verified on macOS (Apple silicon). Other platforms require separate qualification.
+- A POSIX shell. Odyssey v0.1.1 was verified on macOS (Apple silicon). Other platforms require separate qualification.
 - Optional for real AI reasoning: an installed [Ollama](https://ollama.com/download) model or an account/API key for a supported online model provider.
 
 Check that the prerequisites are available, clone the repository, and install to a new or empty directory:
@@ -98,7 +98,7 @@ Look for **completed** in the output. Start or reopen the workstation, select `i
 > **Local benchmark** · With Odyssey, Qwen4 gave **185/200 exact answers** versus **169/200** on its own and used **39% fewer tokens**. The [completed round](docs/BENCHMARKS.md#correction-transition-challenge) covered 100 synthetic questions at two effort levels. A second round stopped early. Independent external field performance remains unmeasured.
 
 > [!IMPORTANT]
-> **v0.3.0 · early release.** Start with synthetic and owned-laboratory records. The field profile surveys operator-named origins at the depth the operator selects: `read-only` never changes the target and `full`, the default, sends every method. See the [capability guide](docs/MVP.md) and [publication checklist](docs/reviews/publication-readiness.md#publication-checklist) for its scope and remaining external qualification.
+> **v0.1.1 · early release.** Start with synthetic and owned-laboratory records. The field profile surveys operator-named origins at the depth the operator selects: `read-only` never changes the target and `full`, the default, sends every method. See the [capability guide](docs/MVP.md) and [publication checklist](docs/reviews/publication-readiness.md#publication-checklist) for its scope and remaining external qualification.
 
 ## What v0.1 can do
 
