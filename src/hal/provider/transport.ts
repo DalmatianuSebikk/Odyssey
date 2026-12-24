@@ -51,7 +51,7 @@ export type HalTransportDecision =
 
 export type HalTransport = (request: HalHttpRequest) => Promise<HalTransportDecision>;
 
-export const MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024;
+export const MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 export async function readBoundedResponseText(
   response: HalHttpResponse,

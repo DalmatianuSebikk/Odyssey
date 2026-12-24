@@ -111,7 +111,7 @@ export class UtilityDesk{
       let operationalPin:string|null=null;
       return {
         definitions:[...session.list({jsonrpc:"2.0",id:2,method:"tools/list"}).result.tools,...allowed.filter(r=>r.operational).map(({name,description,inputSchema})=>({name,description,inputSchema}))],
-        maxArgumentBytes:allowed.some(r=>r.operational)?16384:256,
+        maxArgumentBytes:allowed.some(r=>r.operational)?262144:256,
         ...(turn&&this.operations?{operational:true as const,maxToolSteps:turn.steps,remainingToolSteps:()=>turn.remaining(),preflight:async(signal?:AbortSignal)=>{operationalPin=await this.operations!.pinProvider(profile,supervisor,mission,signal);}}:{}),
         call:async(name:string,input:unknown,signal?:AbortSignal,onTool?:(event:ToolActivity)=>void)=>{
           requireDesk(!signal?.aborted);

@@ -182,7 +182,8 @@ test("worker binary diagnostics are informational and grant no network capabilit
     const ops=new OperationalTools(s.store,{worker,online:false});
     const report=operationalCapabilityReport(profile,ops,()=>"ask");
     expect(report).toContain("curl 8.14.1 verified in the isolated image");
-    expect(report).toContain("Target-network isolation is verified");
+    expect(report).toContain("Offline-job isolation is verified");
+    expect(report).toContain("Direct network for chat Python is unavailable on this worker");
     expect(ops.definitions().some(tool=>tool.name==="curl")).toBe(false);
   }finally{s.store.close();}
 });
@@ -251,7 +252,7 @@ const qualification:PythonWorker["qualification"]={schemaVersion:"python-worker-
 test("GLM native tool calls run local Python, minimize failure output and permit a single repair",async()=>{
   const s=fixture(glm);let calls=0;
   const worker:PythonWorker={qualification,async execute(job,_,current){
-    expect(current?.()).toBe(true);expect(job.inputs[0]?.rawContent).toBe("[1,2,3]");expect(job.timeoutMs).toBe(10000);expect(job.maxOutputBytes).toBe(2048);
+    expect(current?.()).toBe(true);expect(job.inputs[0]?.rawContent).toBe("[1,2,3]");expect(job.timeoutMs).toBe(10000);expect(job.maxOutputBytes).toBe(8192);
     expect(sha256Digest(job.source)).toBe(job.sourceDigest);calls++;
     return {status:calls===1?"failed":"succeeded",stdout:calls===1?"PRIVATE-GUEST-FAILURE":"6\n",stderr:calls===1?"NameError: GUEST-DIAGNOSTIC":"",exitCode:calls===1?1:0,durationMs:3,cleanupVerified:true};
   }};

@@ -10,6 +10,8 @@ export interface WorkerEgressPolicy {
   readonly methods: readonly string[];
   readonly excludePaths: readonly string[];
   readonly requestsPerMinutePerOrigin: number;
+  /** Also let the job reach the fixed public package sources, so it can install tools inside its own container. */
+  readonly packageSources?: true;
 }
 
 export const EGRESS_DENY_REASONS = ["origin-not-declared", "method-not-allowed", "path-excluded", "rate-limited", "target-unreachable",
@@ -27,8 +29,10 @@ export type EgressAuditEntry =
 export const EGRESS_PROXY_PORT = 3128;
 export const EGRESS_PROXY_ALIAS = "odyssey-egress";
 export const EGRESS_HOST_GATEWAY = "host.docker.internal";
+/** Public package indexes a survey job may read to install tools inside its own container. */
+export const EGRESS_PACKAGE_HOSTS: readonly string[] = Object.freeze(["pypi.org", "files.pythonhosted.org"]);
 const MAX_FIELD = 512;
-const MAX_AUDIT_ENTRIES = 4096;
+const MAX_AUDIT_ENTRIES = 16384;
 
 function check(ok: unknown, detail: string): asserts ok {
   if (!ok) throw new Error(detail);
@@ -40,13 +44,15 @@ export function encodeWorkerEgressConfig(policy: WorkerEgressPolicy, lifetimeSec
     "Invalid worker egress origins.");
   check(policy.methods.length >= 1 && policy.methods.length <= 16 && policy.methods.every(m => m === "*" || /^[!#$%&'*+.^_~0-9A-Za-z-]{1,20}$/.test(m)),
     "Invalid worker egress methods.");
+  check(policy.packageSources === undefined || policy.packageSources === true, "Invalid worker egress package sources.");
   check(policy.excludePaths.length <= 64 && policy.excludePaths.every(p => p.length <= 256 && /^\/[^\s\\]*$/.test(p)),
     "Invalid worker egress exclude paths.");
   check(Number.isSafeInteger(policy.requestsPerMinutePerOrigin) && policy.requestsPerMinutePerOrigin >= 1 && policy.requestsPerMinutePerOrigin <= 6000 &&
-    Number.isFinite(lifetimeSeconds) && lifetimeSeconds > 0 && lifetimeSeconds <= 600, "Invalid worker egress limits.");
+    Number.isFinite(lifetimeSeconds) && lifetimeSeconds > 0 && lifetimeSeconds <= 700, "Invalid worker egress limits.");
   // The guest reads exactly one line; the newline is what releases it while the host keeps stdin open.
   return JSON.stringify({ origins: policy.origins, methods: policy.methods, excludePaths: policy.excludePaths,
-    perMinute: policy.requestsPerMinutePerOrigin, hostGateway: EGRESS_HOST_GATEWAY, lifetimeSeconds }) + "\n";
+    perMinute: policy.requestsPerMinutePerOrigin, hostGateway: EGRESS_HOST_GATEWAY, lifetimeSeconds,
+    packages: policy.packageSources === true ? [...EGRESS_PACKAGE_HOSTS] : [] }) + "\n";
 }
 
 /** Parse the proxy's audit stream. Malformed or excessive lines are dropped, never trusted. */
@@ -129,6 +135,9 @@ for origin in CFG["origins"]:
     host,port=split_host_port(rest,443 if scheme=="https" else 80)
     host=host.lower()
     TABLE[(scheme,host,port)]=(GATEWAY if host in LOOPBACK else host,port)
+# Package sources serve tool installation inside the job; pip tunnels to them under the same per-origin budget.
+for name in CFG.get("packages",[]):
+    TABLE[("https",name,443)]=(name,443)
 
 def log(row):
     row["at"]=round(time.monotonic()-START,3)

@@ -13,7 +13,7 @@ describe("worker egress proxy policy", () => {
     expect(line.endsWith("\n")).toBe(true);
     expect(line.trim().split("\n")).toHaveLength(1);
     expect(JSON.parse(line)).toEqual({ origins: POLICY.origins, methods: ["GET", "HEAD"], excludePaths: ["/admin"], perMinute: 120,
-      hostGateway: "host.docker.internal", lifetimeSeconds: 90 });
+      hostGateway: "host.docker.internal", lifetimeSeconds: 90, packages: [] });
     for (const invalid of [
       { ...POLICY, origins: [] },
       { ...POLICY, origins: ["http://user:secret@target.example"] },
@@ -26,7 +26,12 @@ describe("worker egress proxy policy", () => {
       { ...POLICY, requestsPerMinutePerOrigin: 0 },
       { ...POLICY, requestsPerMinutePerOrigin: 6001 },
     ]) expect(() => encodeWorkerEgressConfig(invalid, 90)).toThrow();
-    expect(() => encodeWorkerEgressConfig(POLICY, 601)).toThrow();
+    expect(() => encodeWorkerEgressConfig(POLICY, 701)).toThrow();
+    // Tool installation inside a survey job reaches the two fixed package indexes and nothing else.
+    const packages = JSON.parse(encodeWorkerEgressConfig({ ...POLICY, packageSources: true }, 620));
+    expect(packages.packages).toEqual(["pypi.org", "files.pythonhosted.org"]);
+    expect(packages.lifetimeSeconds).toBe(620);
+    expect(() => encodeWorkerEgressConfig({ ...POLICY, packageSources: false as never }, 90)).toThrow();
     expect(() => encodeWorkerEgressConfig(POLICY, -1)).toThrow();
   });
 
@@ -48,7 +53,7 @@ describe("worker egress proxy policy", () => {
     expect(parseEgressAudit(row({ kind: "connect", origin: "https://target.example", requestBytes: 1, responseBytes: 2, at: 1.5 }))[0]?.at).toBe(1.5);
     expect((entries[3] as { origin: string }).origin.length).toBe(512);
     expect(parseEgressAudit("")).toEqual([]);
-    expect(parseEgressAudit(Array.from({ length: 5000 }, () => row({ kind: "connect", origin: "https://a.example:443", requestBytes: 0, responseBytes: 0 })).join("\n"))).toHaveLength(4096);
+    expect(parseEgressAudit(Array.from({ length: 20000 }, () => row({ kind: "connect", origin: "https://a.example:443", requestBytes: 0, responseBytes: 0 })).join("\n"))).toHaveLength(16384);
   });
 });
 
@@ -65,10 +70,10 @@ describe("worker egress containers", () => {
       Config: { User: "65534:65534", OpenStdin: true, Tty: false, WorkingDir: "/tmp", Labels: spec.labels, Volumes: null, Env: ["HOME=/tmp"] },
       HostConfig: { NetworkMode: mode, ReadonlyRootfs: true, Privileged: false, CapAdd: null, CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges=true"],
         Binds: null, Mounts: null, VolumesFrom: null, Devices: [], DeviceRequests: null, DeviceCgroupRules: null, GroupAdd: null, PortBindings: {},
-        PublishAllPorts: false, IpcMode: "none", PidMode: "", UTSMode: "", CgroupnsMode: "private", Runtime: "runc", PidsLimit: 64, Memory: 536870912,
-        MemorySwap: 536870912, NanoCpus: 1000000000, Tmpfs: { "/tmp": "rw,noexec,nosuid,nodev,size=64m,mode=1777" }, LogConfig: { Type: "none", Config: {} },
+        PublishAllPorts: false, IpcMode: "none", PidMode: "", UTSMode: "", CgroupnsMode: "private", Runtime: "runc", PidsLimit: 512, Memory: 2147483648,
+        MemorySwap: 2147483648, NanoCpus: 4000000000, Tmpfs: { "/tmp": "rw,noexec,nosuid,nodev,size=512m,mode=1777", "/odyssey-tools": "rw,nosuid,nodev,size=256m,mode=1777" }, LogConfig: { Type: "none", Config: {} },
         RestartPolicy: { Name: "no", MaximumRetryCount: 0 }, AutoRemove: true,
-        Ulimits: [{ Name: "core", Soft: 0, Hard: 0 }, { Name: "nofile", Soft: 256, Hard: 256 }], MaskedPaths: ["/proc/kcore"], ReadonlyPaths: ["/proc/sys"] } };
+        Ulimits: [{ Name: "core", Soft: 0, Hard: 0 }, { Name: "nofile", Soft: 1024, Hard: 1024 }], MaskedPaths: ["/proc/kcore"], ReadonlyPaths: ["/proc/sys"] } };
   }
 
   function proxyInspection(spec: ReturnType<typeof egressProxyContainerArguments>, networks: readonly string[]) {
@@ -93,7 +98,11 @@ describe("worker egress containers", () => {
     expect(spec.command.at(-1)).toContain('"HTTP_PROXY":"http://odyssey-egress:3128"');
     // A network that belongs to another job, or none, is refused before Docker is contacted.
     expect(() => pythonWorkerContainerArguments(imageId, jobId, token, "odyssey-egress-" + "0".repeat(20))).toThrow();
-    expect(() => pythonWorkerContainerArguments(imageId, jobId, token, "bridge")).toThrow();
+    // Direct network access for work with no declared scope is the default bridge, qualified separately.
+    const bridge = pythonWorkerContainerArguments(imageId, jobId, token, "bridge");
+    expect(bridge.argv).toContain("--network=bridge");
+    expect(validatePythonWorkerInspection(workerInspection(bridge), bridge, imageId)).toBe("c".repeat(64));
+    expect(() => pythonWorkerContainerArguments(imageId, jobId, token, "host")).toThrow();
     const offline = pythonWorkerContainerArguments(imageId, jobId, token);
     expect(offline.network).toBeUndefined();
     expect(offline.command.at(-1)).not.toContain("odyssey-egress");
