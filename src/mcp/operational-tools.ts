@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
 import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
-import {CHAT_ADVISORY_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
+import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
 import type {ChandraSupervisor} from "../chandra/index.ts";
 import type {MonolithStore} from "../monolith/index.ts";
 import type {PythonWorker} from "../execution/python-worker.ts";
@@ -14,10 +14,10 @@ import {createGatedHalTransport} from "../harness/provider.ts";
 import {readBoundedResponseText} from "../hal/provider/transport.ts";
 import {WORKFLOW_PROPOSAL_TOOL,eligibleWorkflowSkillHints,type WorkflowProposalDesk} from "../harness/workflow-proposals.ts";
 import {HARNESS_STATUS_TOOL,currentScope,extensionInventory,workflowGuide,type HarnessStatusTopic} from "../harness/runtime-awareness.ts";
-import {advisoryIdPattern,lookupPublicAdvisory,type AdvisorySource} from "../knowledge/public-advisories.ts";
+import {advisoryIdPattern,lookupPublicAdvisory,advisorySearchRequest,searchPublicAdvisories,ADVISORY_ECOSYSTEMS,type AdvisorySource,type AdvisorySearchKind} from "../knowledge/public-advisories.ts";
 
-export const operationalCapabilities=[CHAT_ADVISORY_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY] as const;
-export const publicAdvisoryPolicy={optIn:true,allowedHosts:[...PUBLIC_ADVISORY_HOSTS],allowedDataClasses:[PUBLIC_ADVISORY_DATA_CLASS]};
+export const operationalCapabilities=[CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY] as const;
+export const publicAdvisoryPolicy={optIn:true,allowedHosts:[...PUBLIC_ADVISORY_HOSTS],allowedDataClasses:[PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS]};
 const PYTHON_OUTPUT=8192;
 export type ToolDefinition={readonly name:string;readonly title:string;readonly description:string;readonly inputSchema:object;readonly readOnly?:true;readonly draftOnly?:true;/** Runs inside the qualified worker: granted for the session by default instead of asking per call. */readonly isolated?:true};
 export const operationalDefinitions:readonly ToolDefinition[]=[
@@ -26,6 +26,7 @@ export const operationalDefinitions:readonly ToolDefinition[]=[
  {name:"odyssey_python",title:"Isolated Python",description:"Run Python inside Odyssey's isolated Docker worker. No host files and no host shell: everything a script reaches stays inside the worker's container. Default function entrypoint: define analyze(data), where data is JSON text; parse it and return a serializable result. Alternatively choose entrypoint script, read the supplied JSON text from stdin, and print results. Match the exact input shape. Network: the capability report says whether this worker has direct network access; when it does, the container uses Docker's default network, the operator's own machine is host.docker.internal (not 127.0.0.1), and the image's tools (see the report) run as subprocesses; install a missing Python package with pip install --target /odyssey-tools/py and add that directory to sys.path. Default 10s and 8 KiB output; request larger bounded limits (up to 10 minutes and 64 KiB output) only when needed.",inputSchema:{type:"object",properties:{source:{type:"string",maxLength:65536},data:{type:"string",maxLength:65536,description:"JSON text whose shape matches the source"},entrypoint:{type:"string",enum:["function","script"]},timeoutMs:{type:"integer",minimum:100,maximum:600000},maxOutputBytes:{type:"integer",minimum:128,maximum:65536}},required:["source","data"],additionalProperties:false},isolated:true},
   {name:"odyssey_command",title:"Run a shell command",description:"Run one shell line inside Odyssey's isolated Docker worker. No host files and no host shell: everything the command reaches stays inside the worker's container. Default 60 seconds and 8 KiB of output; request larger bounded limits (up to 10 minutes and 64 KiB) only when needed. Network: the capability report says whether this worker has direct network access; when it does, the container uses Docker's default network and the operator's own machine is host.docker.internal (not 127.0.0.1). The image's tools are listed in the capability report; install a missing Python package with pip install --target /odyssey-tools/py. The command's stdout and stderr return as data.",inputSchema:{type:"object",properties:{command:{type:"string",maxLength:16384},timeoutMs:{type:"integer",minimum:100,maximum:600000},maxOutputBytes:{type:"integer",minimum:128,maximum:65536}},required:["command"],additionalProperties:false},isolated:true},
  {name:"odyssey_cve_lookup",title:"Public CVE lookup",description:"Retrieve a compact public advisory for an exact CVE ID from the selected source. Uses local cache; online refresh requires explicit public advisory mode and an operator-named ID or advisory research/exploration request. Applicability needs installed-build evidence.",inputSchema:{type:"object",properties:{id:{type:"string",pattern:advisoryIdPattern.source},source:{type:"string",enum:["nvd","osv"]}},required:["id","source"],additionalProperties:false}},
+ {name:"odyssey_advisory_search",title:"Public advisory search",description:"Search public vulnerability records by keyword (NVD) or by open-source package name and ecosystem (OSV). Returns CVE or OSV ids, a short summary and, for a package, the versions that fix each record. Send a product or package name, never response content. Public data only; applicability to the target needs separate evidence.",inputSchema:{type:"object",properties:{kind:{type:"string",enum:["keyword","product"]},query:{type:"string",minLength:2,maxLength:160},ecosystem:{type:"string",enum:[...ADVISORY_ECOSYSTEMS]}},required:["kind","query"],additionalProperties:false}},
  {name:"odyssey_verify_detection",title:"Verify supplied detection cases",description:"Independently count exact supplied expected and observed boolean detection cases, report false-positive and false-negative labels and precision/recall. Include every case label.",inputSchema:{type:"object",properties:{cases:{type:"array",minItems:1,maxItems:64,items:{type:"object",properties:{id:{type:"string",maxLength:96},expected:{type:"boolean"},observed:{type:"boolean"}},required:["id","expected","observed"],additionalProperties:false}}},required:["cases"],additionalProperties:false}},
 ];
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
@@ -65,12 +66,15 @@ function validateArguments(name:string,input:unknown):Record<string,unknown>{
     return {command:input.command,timeoutMs,maxOutputBytes};
   }else if(name==="odyssey_cve_lookup"){
     requireTool(exact(input,["id","source"])&&typeof input.id==="string"&&advisoryIdPattern.test(input.id)&&(input.source==="nvd"||input.source==="osv"),"Exact public CVE identifier and source required.");
+  }else if(name==="odyssey_advisory_search"){
+    requireTool((input.kind==="keyword"||input.kind==="product")&&typeof input.query==="string"&&(input.kind==="keyword"||typeof input.ecosystem==="string"),"Keyword or product search required.");
+    try{advisorySearchRequest(input.kind as AdvisorySearchKind,String(input.query),input.ecosystem===undefined?undefined:String(input.ecosystem));}catch(error){requireTool(false,(error as Error).message);}
   }else if(name==="odyssey_verify_detection"){
     requireTool(exact(input,["cases"]),"Invalid detection tool input.");verifyDetectionCases(input.cases);
   }else throw Error("Unknown operational tool.");
   return input;
 }
-const capability=(name:string)=>name===WORKFLOW_PROPOSAL_TOOL?CHAT_WORKFLOW_PROPOSAL_CAPABILITY:name===HARNESS_STATUS_TOOL?CHAT_HARNESS_STATUS_CAPABILITY:name==="odyssey_python"?CHAT_PYTHON_CAPABILITY:name==="odyssey_command"?CHAT_COMMAND_CAPABILITY:name==="odyssey_cve_lookup"?CHAT_ADVISORY_CAPABILITY:CHAT_DETECTION_CAPABILITY;
+const capability=(name:string)=>name==="odyssey_advisory_search"?CHAT_ADVISORY_SEARCH_CAPABILITY:name===WORKFLOW_PROPOSAL_TOOL?CHAT_WORKFLOW_PROPOSAL_CAPABILITY:name===HARNESS_STATUS_TOOL?CHAT_HARNESS_STATUS_CAPABILITY:name==="odyssey_python"?CHAT_PYTHON_CAPABILITY:name==="odyssey_command"?CHAT_COMMAND_CAPABILITY:name==="odyssey_cve_lookup"?CHAT_ADVISORY_CAPABILITY:CHAT_DETECTION_CAPABILITY;
 export function localOperationalProfile(profile:ProviderProfile|null){
   if(!profile||profile.id!=="local-openai"||profile.protocol!=="openai-compatible"||/(?:^|[-:])cloud$/i.test(profile.model))return false;
   try {const u=new URL(profile.baseUrl);return u.origin==="http://127.0.0.1:11434"&&u.pathname.replace(/\/$/,"")==="/v1"&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}
@@ -98,6 +102,7 @@ export function operationalCapabilityReport(profile:ProviderProfile|null,operati
     `- Isolated Python: ${access("odyssey_python")}. Odyssey can execute bounded scripts in a qualified immutable worker when configured.`,
     ...(worker?[`- Docker worker: Python ${worker.pythonVersion}. ${workerToolSummary(worker.toolInventory?.tools ?? {})} verified in the isolated image. Offline-job isolation is ${worker.checks.noNetwork===true?"verified":"unverified"}. Direct network for chat Python and shell commands is ${worker.checks.bridgeNetwork===true?"available on the container's default Docker network: the operator's own machine is host.docker.internal, public sites by their host name":"unavailable on this worker"}; installed tools: ${worker.checks.commandShell===true?"curl, ffuf, dirb, sqlmap and Python run from a script or a shell command":"not verified"}.`]:[]),
     `- Shell command: ${access("odyssey_command")}. One shell line inside the qualified Docker worker when configured; stdout and stderr return as data, within the job's output limit.`,
+    `- Advisory search: ${access("odyssey_advisory_search")}. ${operations?.options.online?"Keyword search on NVD and package search on OSV return public records for a product or package name the operator or the model supplies; each request is audited":"Disabled while offline; online advisories enable it"}. Applicability to the target is not verified.`,
     `- Public CVE intelligence: ${access("odyssey_cve_lookup")}. ${operations?.options.online?"Live exact-ID NVD/OSV lookup enabled":"Offline advisory cache only; live refresh requires --online-advisories"}. Retrieved facts can extend model training knowledge.`,
     `- Detection verification: ${access("odyssey_verify_detection")}. Checks supplied labeled cases deterministically; actual rule execution needs its own evidence.`,
     "- Authorized assessment: a field survey of an origin the operator owns starts from the workstation Start panel or with `odyssey engagement start <origin>`; the operator names the origin and nothing in chat starts one. A qualified laboratory engagement runs its approved tools. CHANDRA checks each action. Local analysis of supplied data uses the local tool grants.",
@@ -140,7 +145,7 @@ export class OperationalTools {
     if(options.maxSteps!==undefined)requireTool(Number.isInteger(options.maxSteps)&&options.maxSteps>=1&&options.maxSteps<=MAX_EXPLORATION_STEPS,"Chat tool steps must be between 1 and 8.");
   }
   definitions(){return operationalDefinitions.filter(tool=>(!this.options.awarenessOnly||tool.name===HARNESS_STATUS_TOOL)&&
-    (tool.name!==WORKFLOW_PROPOSAL_TOOL||!!this.options.proposals)&&(tool.name!=="odyssey_python"||!!this.options.worker)&&(tool.name!=="odyssey_command"||!!this.options.worker)&&
+    (tool.name!==WORKFLOW_PROPOSAL_TOOL||!!this.options.proposals)&&(tool.name!=="odyssey_python"||!!this.options.worker)&&(tool.name!=="odyssey_command"||!!this.options.worker)&&(tool.name!=="odyssey_advisory_search"||this.options.online)&&
     (!this.options.approvedToolNames||tool.name===HARNESS_STATUS_TOOL||this.options.approvedToolNames.includes(tool.name)));}
   /** Every turn offers every tool the mission grants; the model chooses from the descriptions.
    * Permission mode, operator grants and request capabilities are applied elsewhere, never by wording. */
@@ -151,7 +156,7 @@ export class OperationalTools {
     return {definitions,steps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS};
   }
   select(request:HalModelRequest){return this.plan(request).definitions;}
-  fingerprint(name:string){return {revision:2,maxSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,online:name==="odyssey_cve_lookup"&&this.options.online,worker:(name==="odyssey_python"||name==="odyssey_command")?this.options.worker?.qualification.environmentDigest:null};}
+  fingerprint(name:string){return {revision:2,maxSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,online:(name==="odyssey_cve_lookup"||name==="odyssey_advisory_search")&&this.options.online,worker:(name==="odyssey_python"||name==="odyssey_command")?this.options.worker?.qualification.environmentDigest:null};}
   capabilities(){return [...this.definitions().map(tool=>capability(tool.name)),...(this.options.online?[PUBLIC_ADVISORY_CAPABILITY]:[])];}
   permitted(request:HalModelRequest,profile:ProviderProfile,agent:string){return agent==="hal"&&request.mode==="conversation"&&request.runId===null&&!!request.allowedCapabilities?.some(cap=>operationalCapabilities.includes(cap as typeof operationalCapabilities[number]))&&operationalProviderProfile(profile)&&!this.store.replayOnly(request.missionId);}
   validate(name:string,input:unknown){requireTool(this.definitions().some(tool=>tool.name===name),"Unconfigured tool.");return validateArguments(name,input);}
@@ -217,6 +222,10 @@ export class OperationalTools {
       const discovery=/^\s*\/explore\b/i.test(message)||(/\b(?:research|look up|lookup|retrieve|find|search for|check|verify)\b/i.test(message)&&/\b(?:CVEs?|public (?:vulnerabilities|advisories)|vulnerability (?:research|lookup|intelligence))\b/i.test(message));
       const lookup=await lookupPublicAdvisory({store:this.store,supervisor,missionId,id,source:args.source as AdvisorySource,online:this.options.online&&(explicit||discovery),current,...(signal?{signal}:{}),...(this.options.fetchImpl?{fetchImpl:this.options.fetchImpl}:{})});
       const record=lookup.record;result={status:lookup.status,stale:lookup.stale,record:record?{id:record.id,source:record.source,retrievedAt:record.retrievedAt,sourceDigest:record.digest,description:record.description,affectedHints:record.affectedHints.slice(0,2),references:record.references.slice(0,2),limitation:record.limitation}:null};
+    }else if(name==="odyssey_advisory_search"){
+      // A search sends a name the operator or the model wrote; the tool grant is its authorization and every request is audited.
+      requireTool(this.options.online,"Advisory search needs online advisories.");
+      result=await searchPublicAdvisories({store:this.store,supervisor,missionId,kind:args.kind as AdvisorySearchKind,query:String(args.query),...(args.ecosystem!==undefined?{ecosystem:String(args.ecosystem)}:{}),...(signal?{signal}:{}),...(this.options.fetchImpl?{fetchImpl:this.options.fetchImpl}:{})});
     }else if(name==="odyssey_command"){
       const worker=this.options.worker;requireTool(worker,"Qualified worker unavailable.");
       for(const row of this.store.unresolvedChatPython(missionId)){

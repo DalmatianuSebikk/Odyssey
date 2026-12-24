@@ -59,7 +59,7 @@ import {
   M1_PROVIDER_INFERENCE_CAPABILITY,
   MCP_INFORMATIONAL_CAPABILITY,
   KNOWLEDGE_SYNC_CAPABILITY,
-  PUBLIC_ADVISORY_CAPABILITY, PUBLIC_ADVISORY_DATA_CLASS,
+  PUBLIC_ADVISORY_CAPABILITY, PUBLIC_ADVISORY_DATA_CLASS, PUBLIC_ADVISORY_SEARCH_DATA_CLASS,
   type EngagementPolicy,
 } from "./policy.ts";
 import { evaluateReasoningRecordSet, resolveEvidenceLocatorIssues } from "./reasoning-records.ts";
@@ -808,8 +808,12 @@ export class ChandraSupervisor {
     if (capability === PUBLIC_ADVISORY_CAPABILITY) {
       const validNvd=host==="services.nvd.nist.gov" && parsed.pathname==="/rest/json/cves/2.0" && /^\?cveId=CVE-\d{4}-\d{4,8}$/.test(parsed.search);
       const validOsv=host==="api.osv.dev" && /^\/v1\/vulns\/CVE-\d{4}-\d{4,8}$/.test(parsed.pathname) && parsed.search==="";
-      if (input.runId!==null || input.dataClass!==PUBLIC_ADVISORY_DATA_CLASS || scheme!=="https:" || parsed.hash!=="" || (!validNvd&&!validOsv)) {
-        const audit=this.buildAudit({missionId:input.missionId,runId:input.runId,category:"egress",action:`egress:${capability}`,decision:"deny",reasonCode:"public-advisory-endpoint-denied",reason:"Only exact public CVE identifier endpoints are authorized.",now:input.now,metadata:baseMeta});
+      // A keyword search goes to the NVD search form of the same CVE endpoint; a package search to the OSV query endpoint (ADR 0096). Their bodies are pinned by the caller.
+      const validNvdSearch=host==="services.nvd.nist.gov" && parsed.pathname==="/rest/json/cves/2.0" && /^\?keywordSearch=[A-Za-z0-9_.!~*'()%\-]+&resultsPerPage=(?:[1-9]|[1-4][0-9]|50)$/.test(parsed.search);
+      const validOsvQuery=host==="api.osv.dev" && parsed.pathname==="/v1/query" && parsed.search==="";
+      const search=input.dataClass===PUBLIC_ADVISORY_SEARCH_DATA_CLASS;
+      if (input.runId!==null || (search?!validNvdSearch&&!validOsvQuery:input.dataClass!==PUBLIC_ADVISORY_DATA_CLASS||!validNvd&&!validOsv) || scheme!=="https:" || parsed.hash!=="") {
+        const audit=this.buildAudit({missionId:input.missionId,runId:input.runId,category:"egress",action:`egress:${capability}`,decision:"deny",reasonCode:"public-advisory-endpoint-denied",reason:search?"Only the public keyword and package search endpoints are authorized.":"Only exact public CVE identifier endpoints are authorized.",now:input.now,metadata:baseMeta});
         return {allowed:false,canonicalEndpoint:null,host,reasonCode:audit.reasonCode,reason:audit.reason,audit};
       }
     }

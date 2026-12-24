@@ -197,7 +197,7 @@ test("capability questions are answered by current scoped configuration without 
     expect(s.bodies).toHaveLength(0);
     s.replies.push(s.reply("ordinary chat"));
     expect((await harness.chat({missionId:mission,message:"Hello there"})).ok).toBe(true);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_verify_detection"]);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_advisory_search","odyssey_verify_detection"]);
   }finally{s.store.close();}
 });
 
@@ -288,9 +288,9 @@ test("GLM native tool calls run local Python, minimize failure output and permit
     const result=await s.chat(ops,"Run Python to sum [1,2,3].");
     expect(result.ok).toBe(true);expect(calls).toBe(2);expect(s.bodies).toHaveLength(3);
     expect(s.fetches).toEqual([]);expect(s.classes).toEqual(["operator-conversation","operator-tool-result","operator-tool-result"]);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_advisory_search","odyssey_verify_detection"]);
     expect(s.bodies.every(b=>b.thinking.clear_thinking===true)).toBe(true);
-    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_advisory_search","odyssey_verify_detection"]);
     expect(JSON.stringify(s.bodies)).not.toContain("GUEST-DIAGNOSTIC");expect(JSON.stringify(s.bodies)).not.toContain("PRIVATE-GUEST-FAILURE");
     const data=s.bodies[2].messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content));
     expect(data[0]).toMatchObject({status:"failed",errorType:"NameError"});expect(data[1]).toMatchObject({status:"succeeded",stdout:"6\n"});
@@ -320,13 +320,36 @@ test("GLM may retrieve a named public CVE online and reuse the offline cache",as
     expect((await s.chat(online,`Analyze ${id} with public advisory intelligence.`)).ok).toBe(true);
     expect((await s.chat(offline,`Cached ${id}?`)).ok).toBe(true);
     expect(s.fetches).toEqual([`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${id}`]);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[0].reasoning_effort).toBeUndefined();expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_advisory_search","odyssey_verify_detection"]);expect(s.bodies[0].reasoning_effort).toBeUndefined();expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_advisory_search","odyssey_verify_detection"]);
     expect(JSON.parse(s.bodies[3].messages.find((m:any)=>m.role==="tool").content).status).toBe("cached");
     // Normal reasoning stays on while Python is offered; deterministic lookups alone run low.
     const lookup=new OperationalTools(s.store,{online:false,fetchImpl:s.fetchImpl});
     s.replies.push(s.call("odyssey_cve_lookup",{id,source:"nvd"}),s.reply());
     expect((await s.chat(lookup,`Cached ${id}?`)).ok).toBe(true);
     expect(s.bodies[4].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[4].reasoning_effort).toBe("low");
+  }finally{s.store.close();}
+});
+
+test("an advisory search sends only the name it was given, through the fixed public endpoints, and returns public records",async()=>{
+  const s=fixture();try{
+    const online=new OperationalTools(s.store,{online:true,fetchImpl:s.fetchImpl});
+    const offline=new OperationalTools(s.store,{online:false,fetchImpl:s.fetchImpl});
+    s.replies.push(s.call("odyssey_advisory_search",{kind:"keyword",query:"juice shop"}),s.reply());
+    expect((await s.chat(online,"Any public advisories for juice shop?")).ok).toBe(true);
+    // The operator's wording is not a gate: the tool grant is, and the request is the one fixed search URL.
+    const sent=()=>s.fetches.filter(url=>url.startsWith("https://"));
+    expect(sent()).toEqual(["https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=juice%20shop&resultsPerPage=20"]);
+    const tool=JSON.parse(s.bodies[1].messages.find((m:any)=>m.role==="tool").content);
+    expect(tool).toMatchObject({kind:"keyword",total:1,truncated:false});expect(tool.results[0].id).toBe(id);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_advisory_search","odyssey_verify_detection"]);
+    s.replies.push(s.call("odyssey_advisory_search",{kind:"product",query:"lodash",ecosystem:"npm"}),s.reply());
+    expect((await s.chat(online,"Any advisories for lodash on npm?")).ok).toBe(true);
+    expect(sent()[1]).toBe("https://api.osv.dev/v1/query");
+    expect(sent()).toHaveLength(2);
+    // Offline the tool is not offered at all.
+    s.replies.push(s.reply("none"));
+    expect((await s.chat(offline,"Any advisories?")).ok).toBe(true);
+    expect(s.bodies.at(-1)!.tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);
   }finally{s.store.close();}
 });
 
@@ -393,7 +416,7 @@ test("exploration serializes native GLM batches and permits another distinct too
     s.replies.push(nativeBatch(s,[{name:"odyssey_python",args:{source:"import json,sys; print(json.dumps({'sum':sum(json.load(sys.stdin))}))",data:"[1,2,3]",entrypoint:"script",timeoutMs:15000,maxOutputBytes:4096}},{name:"odyssey_verify_detection",args:{cases:[{id:"A",expected:true,observed:false}]}}]),s.call("odyssey_cve_lookup",{id,source:"nvd"}),s.reply("Three tool results."));
     const result=await s.chat(ops,"/explore Investigate these synthetic cases using the tools.");
     expect(result.ok).toBe(true);expect(calls).toBe(1);expect(s.fetches).toEqual([`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${id}`]);
-    expect(s.bodies[0].tools).toHaveLength(5);expect(s.bodies[1].tools).toHaveLength(5);expect(s.bodies[2].tools).toBeUndefined();
+    expect(s.bodies[0].tools).toHaveLength(6);expect(s.bodies[1].tools).toHaveLength(6);expect(s.bodies[2].tools).toBeUndefined();
     expect(s.bodies[1].messages.filter((m:any)=>m.role==="tool")).toHaveLength(2);
     expect(s.store.listAudit(mission).filter(row=>row.action==="chat.operational-result")).toHaveLength(3);
     expect(result.result?.providerUsage?.input).toBe(36);

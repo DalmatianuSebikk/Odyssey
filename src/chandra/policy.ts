@@ -110,10 +110,13 @@ export const KNOWLEDGE_SYNC_DATA_CLASS = "knowledge-package-request" as const;
 
 export const PUBLIC_ADVISORY_CAPABILITY = "advisory.read-public" as const;
 export const PUBLIC_ADVISORY_DATA_CLASS = "public-advisory-id" as const;
+/** A name the operator or the model wrote for a keyword or package search; never a response body (ADR 0096). */
+export const PUBLIC_ADVISORY_SEARCH_DATA_CLASS = "public-advisory-keyword" as const;
 export const PUBLIC_ADVISORY_HOSTS = ["services.nvd.nist.gov", "api.osv.dev"] as const;
 export const CHAT_PYTHON_CAPABILITY = "chat.python-isolated" as const;
 export const CHAT_DETECTION_CAPABILITY = "chat.verify-detection" as const;
 export const CHAT_ADVISORY_CAPABILITY = "chat.advisory-cache" as const;
+export const CHAT_ADVISORY_SEARCH_CAPABILITY = "chat.advisory-search" as const;
 export const CHAT_HARNESS_STATUS_CAPABILITY = "chat.harness-status" as const;
 export const CHAT_WORKFLOW_PROPOSAL_CAPABILITY = "chat.workflow-proposal" as const;
 

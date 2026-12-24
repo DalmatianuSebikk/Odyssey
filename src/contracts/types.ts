@@ -41,6 +41,7 @@ export type ProviderEgressDataClass =
   | "knowledge-package-request"
   /** Public advisory identifier only, isolated from target and provider egress. */
   | "public-advisory-id"
+  | "public-advisory-keyword"
   /** ENG-15: redacted, bounded text derived from live-target responses. Never leaves the machine. */
   | "derived-target-evidence";
 
