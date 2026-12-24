@@ -42,7 +42,7 @@ import { projectAssessmentProfile, profileConclusion, type ProfileAssessment } f
 import type { RemediationRecord } from "../contracts/assessment-retest.ts";
 import { accountBrokerAvailable, executeAccountRead, recoverAccountCredential } from "../execution/session-broker.ts";
 import { readAssessmentProfileMethodReference } from "../knowledge/assessment-profile-methods.ts";
-import { fieldAnalysisSatisfied } from "./field-web-workflow.ts";
+import { fieldAnalysisSatisfied, fieldWebContextLimits } from "./field-web-workflow.ts";
 
 interface CreateLaboratoryInput {
   missionId: string;
@@ -443,11 +443,12 @@ export class EngagementDesk {
     const missionId = engagement.missionId;
     const field = isFieldWeb(engagement.profile) ? engagement.fieldScope : undefined;
     const allowed = field ? ["network.fetch", "persistence.local"] : [isWebLaboratory(engagement.profile) ? "web.lab.read" : "fixture.read", "persistence.local", ...(worker ? ["python.run"] : []), ...(engagement.localReviewer ? ["sal.review"] : []), ...(engagement.toolManifestDigest && worker ? ["command.run"] : []), ...(engagement.mcpManifestDigest && worker ? ["mcp.invoke"] : []), ...(engagement.accountGrant ? ["account.read"] : []), ...(engagement.controlArtifactDigest ? ["control.inspect"] : [])];
-    const limits = { softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 };
+    const configured = field && !engagement.localModel ? this.fieldOptions.provider?.() : undefined;
+    // A survey step's context follows its reasoner's declared window (ADR 0094); everything else keeps the conservative limits.
+    const limits = field ? fieldWebContextLimits(configured?.profile.contextWindowTokens ?? null) : { softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 };
     // A field engagement may contact exactly its approved origins and may send only
     // synthetic or derived target data to the model endpoint (local Ollama or the configured provider). CHANDRA grants python.run
     // only when the pinned qualified worker is loaded for this runtime.
-    const configured = field && !engagement.localModel ? this.fieldOptions.provider?.() : undefined;
     // A survey pinned to the configured provider never falls back to the laboratory mock.
     if (field && !engagement.localModel && !configured) throw new Error("The configured HAL provider is unavailable for this field mission.");
     const supervisor = field ? new ChandraSupervisor(createFieldWebPolicy({ missionId, providerHosts: configured ? [extractProviderHost(configured.profile.baseUrl)] : ["127.0.0.1:11434"],

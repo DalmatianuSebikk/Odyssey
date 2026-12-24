@@ -1005,6 +1005,8 @@ export class EngagementLedger {
             evidence.provenance.derivationLinks.length !== 0 || evidence.contentHash !== sha256Digest(evidence.rawContent) ||
             (acquisition.outcome === "observed") !== (status === "succeeded")) throw new Error("Field web result does not match the authorized reservation.");
         if (acquisition.outcome === "observed" && acquisition.checks.length === 0) throw new Error("Observed field web evidence must carry its deterministic checks.");
+        // A step's view is compiled, never stored (ADR 0094).
+        if (acquisition.textView !== undefined) throw new Error("Field web evidence must be the stored record, not a step's view of it.");
         failureReason = status === "failed" ? `Field web acquisition outcome: ${acquisition.outcome}${acquisition.detail ? ` (${acquisition.detail})` : ""}.` : null;
       } else if (receipt.action.capabilityId !== "python.run" && receipt.action.capabilityId !== "command.run" && receipt.action.capabilityId !== "shell.run" && receipt.action.capabilityId !== "mcp.invoke" && receipt.action.capabilityId !== "account.read" && receipt.action.capabilityId !== "control.inspect" && isWebOperation(receipt.action.capabilityId)) {
         const acquisition = parseWebAcquisition(JSON.parse(evidence.rawContent));

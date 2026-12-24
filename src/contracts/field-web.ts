@@ -1,6 +1,6 @@
 import { hashCanonicalValue, sha256Digest } from "./canonical.ts";
 import { engagementHash, engagementId, strictRecord, type FixturePin } from "./engagement.ts";
-import type { Sha256Digest } from "./types.ts";
+import type { EvidenceRecord, Sha256Digest } from "./types.ts";
 
 /** Field (live target) web assessment: read-only HTTP(S) acquisition against an
  * operator-authorized scope. Everything derived here is untrusted evidence. */
@@ -48,9 +48,9 @@ export const FIELD_WEB_DATA_BOUNDARY_NOTICE =
   "The host performs only the requests listed in availableActions, inside the approved origins and as far as the scope's depth permits, after CHANDRA authorization. Original responses stay on this machine.";
 /** Bytes of one response read from the wire (matching the ENG plan's default). */
 export const FIELD_WEB_MAX_ORIGINAL_BYTES = 1_048_576;
-/** Characters of page text kept in the derived, redacted record. Bounded so that two
- * acquisitions fit a local model's step budget; the untruncated original stays local. */
-export const FIELD_WEB_MAX_TEXT_CHARS = 8_000;
+/** Characters of page text kept in the derived, redacted record (ADR 0094). A step shows what its
+ * context budget holds (fieldWebTextShares); scripts and commands read the whole stored record. */
+export const FIELD_WEB_MAX_TEXT_CHARS = 262_144;
 /** Dispatches allowed per scope entry, path and method in one run. A transient failure
  * (timeout, rate limit) may be retried once; a succeeded acquisition is never repeated. */
 export const FIELD_WEB_MAX_ATTEMPTS = 2;
@@ -68,8 +68,13 @@ export const FIELD_WEB_WALL_MS = 12 * 60 * 60 * 1000;
 export const FIELD_WEB_VALID_MINUTES = 12 * 60;
 /** The output budget of one survey step: a step selects an action and rewrites the mission report. */
 export const FIELD_WEB_OUTPUT_TOKENS = 4096;
-/** Upper bound for the derived evidence record; reserved before each dispatch. */
-export const FIELD_WEB_EVIDENCE_MAX_BYTES = 131_072;
+/** Upper bound for the derived evidence record; reserved before each dispatch. It equals what one
+ * worker job reserves, so every action slot of a survey's byte budget covers either kind of action. */
+export const FIELD_WEB_EVIDENCE_MAX_BYTES = FIELD_WEB_JOB_RESERVATION_BYTES;
+/** Units a survey step keeps for instructions, state and menu before its page text is shared out (ADR 0094). */
+export const FIELD_WEB_VIEW_RESERVE_UNITS = 8_000;
+/** Page text one observation view may show at most: the stored maximum. */
+export const FIELD_WEB_VIEW_ITEM_BYTES = 262_144;
 export const FIELD_WEB_USER_AGENT = "Odyssey-Assessment/0.1 (+authorized-security-assessment)";
 
 export interface FieldWebScope {
@@ -384,6 +389,8 @@ export interface FieldWebAcquisition {
   readonly title: string | null;
   /** Page text only; scripts, styles and markup are removed and secrets redacted. */
   readonly text: string;
+  /** Present only on the view a step shows: how much of the stored text it carries. A stored record never has it. */
+  readonly textView?: { readonly chars: number; readonly total: number };
   readonly redactions: number;
   /** A sensitive path answered with content; the text is withheld and the original stays local. */
   readonly sensitive: boolean;
@@ -409,7 +416,7 @@ export interface FieldWebAcquisition {
 
 const ACQUISITION_KEYS = ["schemaVersion", "serviceId", "scopeId", "origin", "path", "method", "operation", "outcome", "detail", "status", "contentType", "headers", "request", "cookies",
   "redirectTarget", "redirectInScope", "tls", "addresses", "addressClass", "title", "text", "redactions", "sensitive", "links", "forms", "scripts", "technologies", "checks",
-  "bodyBytes", "bodyTruncated", "originalDigest", "originalBytes", "timingMs", "transport"] as const;
+  "bodyBytes", "bodyTruncated", "originalDigest", "originalBytes", "timingMs", "transport", "textView"] as const;
 const printable = (value: string, max: number) => value.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
 
 function list<T>(value: unknown, max: number, parse: (item: unknown) => T): T[] {
@@ -475,6 +482,13 @@ export function parseFieldWebAcquisition(input: unknown): FieldWebAcquisition {
       typeof r.bodyBytes !== "number" || !Number.isSafeInteger(r.bodyBytes) || r.bodyBytes < 0 || r.bodyBytes > FIELD_WEB_MAX_ORIGINAL_BYTES ||
       !nullOr(r.originalBytes, v => typeof v === "number" && Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= FIELD_WEB_MAX_ORIGINAL_BYTES) ||
       !nullOr(r.originalDigest, v => typeof v === "string" && /^sha256:[0-9a-f]{64}$/.test(v as string))) throw new Error("Invalid field web acquisition content.");
+  // A view marks how much of the stored page text it shows; only an observed response has text to cut.
+  const textView = r.textView === undefined ? undefined : (() => {
+    const v = strictRecord(r.textView, ["chars", "total"], "field web text view");
+    if (typeof v.chars !== "number" || !Number.isSafeInteger(v.chars) || v.chars < 0 || typeof v.total !== "number" || !Number.isSafeInteger(v.total) ||
+        v.total < v.chars || v.chars !== text.length || outcome !== "observed") throw new Error("Invalid field web text view.");
+    return { chars: v.chars, total: v.total };
+  })();
   const links = list(r.links, 64, item => {
     const l = strictRecord(item, ["target", "inScope", "excluded"], "field web link");
     if (typeof l.target !== "string" || !printable(l.target, 2083) || /[\s\\]/.test(l.target) || typeof l.inScope !== "boolean" || typeof l.excluded !== "boolean" || (l.excluded && l.inScope)) throw new Error("Invalid field web link.");
@@ -515,6 +529,74 @@ export function parseFieldWebAcquisition(input: unknown): FieldWebAcquisition {
   }
   if (new TextEncoder().encode(JSON.stringify(input)).length > FIELD_WEB_EVIDENCE_MAX_BYTES) throw new Error("Field web acquisition exceeds the reserved size.");
   return r as unknown as FieldWebAcquisition;
+}
+
+/** Encoded size of a record exactly as the store holds it. */
+export const fieldWebRecordBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The longest prefix of text whose UTF-8 length is at most maxBytes; it never ends on a lone high surrogate. */
+export function fieldWebTextPrefix(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  let low = 0;
+  let high = Math.min(text.length, maxBytes);
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (new TextEncoder().encode(text.slice(0, middle)).length <= maxBytes) low = middle;
+    else high = middle - 1;
+  }
+  return low > 0 && /[\ud800-\udbff]/.test(text[low - 1]!) ? text.slice(0, low - 1) : text.slice(0, low);
+}
+
+const FIT_LISTS = ["links", "scripts", "cookies", "forms", "technologies", "addresses"] as const;
+
+/** Fits a derived acquisition into the reserved evidence size: page text shortens first, then the
+ * trailing list items go. A response is never lost for its size; the original stays in the local store. */
+export function fitFieldWebAcquisition<T>(value: T): T {
+  const out = { ...value } as unknown as Record<string, unknown>;
+  if (fieldWebRecordBytes(out) <= FIELD_WEB_EVIDENCE_MAX_BYTES) return value;
+  let allowed = typeof out.text === "string" ? new TextEncoder().encode(out.text).length : 0;
+  while (allowed > 0 && fieldWebRecordBytes(out) > FIELD_WEB_EVIDENCE_MAX_BYTES) {
+    out.text = fieldWebTextPrefix(out.text as string, allowed);
+    allowed = Math.floor(allowed / 2);
+  }
+  if (fieldWebRecordBytes(out) > FIELD_WEB_EVIDENCE_MAX_BYTES) out.text = "";
+  for (const key of FIT_LISTS) {
+    if (!Array.isArray(out[key])) continue;
+    const items = [...(out[key] as unknown[])];
+    while (items.length > 0 && fieldWebRecordBytes({ ...out, [key]: items }) > FIELD_WEB_EVIDENCE_MAX_BYTES) items.pop();
+    out[key] = items;
+  }
+  if (fieldWebRecordBytes(out) > FIELD_WEB_EVIDENCE_MAX_BYTES) throw new Error("Field web acquisition exceeds the reserved size.");
+  return out as unknown as T;
+}
+
+/** Page text each observation of one step may show, in the order given (oldest first): the newest
+ * view may take what is left beyond half a fair share for every older view; older views split the rest. */
+export function fieldWebTextShares(sizes: readonly number[], budgetBytes: number): number[] {
+  const shares: number[] = [];
+  let remaining = Math.max(0, budgetBytes);
+  for (let index = sizes.length - 1; index >= 0; index--) {
+    const fair = Math.floor(remaining / (index + 1));
+    const limit = Math.max(0, index === sizes.length - 1 ? remaining - index * Math.floor(fair / 2) : remaining - index * fair);
+    const take = Math.min(sizes[index] ?? 0, limit, FIELD_WEB_VIEW_ITEM_BYTES);
+    shares[index] = take;
+    remaining -= take;
+  }
+  return shares;
+}
+
+/** The view of a stored acquisition a step shows: the same record with its page text cut to textBytes
+ * and a marker saying how much. The stored record itself never changes. */
+export function fieldWebTextView(acquisition: FieldWebAcquisition, textBytes: number): FieldWebAcquisition {
+  const text = fieldWebTextPrefix(acquisition.text, textBytes);
+  const { textView: _previous, ...stored } = acquisition;
+  return text.length === acquisition.text.length ? (stored as FieldWebAcquisition) : { ...stored, text, textView: { chars: text.length, total: acquisition.text.length } };
+}
+
+/** The evidence item a step compiles: the stored record's view, hashed over what it shows. */
+export function fieldWebEvidenceView(record: EvidenceRecord, acquisition: FieldWebAcquisition, textBytes: number): EvidenceRecord {
+  const rawContent = JSON.stringify(fieldWebTextView(acquisition, textBytes));
+  return { ...record, rawContent, contentHash: sha256Digest(rawContent), byteLength: fieldWebRecordBytes(rawContent) };
 }
 
 /** Paths whose successful non-HTML response is treated as a sensitive exposure. */

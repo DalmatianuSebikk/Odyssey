@@ -93,8 +93,9 @@ describe("field web page derivation", () => {
     expect(redactFieldWebText("https://admin:correct-horse@internal.example/").text).toBe("https://[REDACTED]@internal.example/");
     expect(redactFieldWebText("-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----").text).toBe("[REDACTED private key]");
     expect(redactFieldWebText("nothing secret here").redactions).toBe(0);
-    const long = parseFieldWebPage(new TextEncoder().encode(`<html><body><p>${"a".repeat(20000)}</p></body></html>`), { origin: "https://target.example", path: "/", contentType: "text/html", origins: ["https://target.example"], excludePaths: [], headerTechnologies: [] });
-    expect(long.text.length).toBe(8000);
+    const long = parseFieldWebPage(new TextEncoder().encode(`<html><body><p>${"a".repeat(300000)}</p></body></html>`), { origin: "https://target.example", path: "/", contentType: "text/html", origins: ["https://target.example"], excludePaths: [], headerTechnologies: [] });
+    // The stored record keeps up to 256 KiB of page text (ADR 0094).
+    expect(long.text.length).toBe(262144);
   });
 });
 
@@ -259,7 +260,7 @@ describe("field web acquisition", () => {
     const { acquisition, original } = await big.acquire(targetFor(scopeOf(), "scope-0", "/dump.txt"), "web.fetch");
     expect(acquisition).toMatchObject({ outcome: "observed", bodyBytes: FIELD_WEB_MAX_ORIGINAL_BYTES, bodyTruncated: true, originalBytes: FIELD_WEB_MAX_ORIGINAL_BYTES });
     expect(original?.bytes.byteLength).toBe(FIELD_WEB_MAX_ORIGINAL_BYTES);
-    expect(acquisition.text.length).toBe(8000);
+    expect(acquisition.text.length).toBe(262144);
   });
 
   test("inspect adds one authorized TLS handshake and one root request", async () => {

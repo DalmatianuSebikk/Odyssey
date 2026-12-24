@@ -18,6 +18,8 @@ import type { MonolithStore } from "../monolith/store.ts";
 import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/engagement.ts";
 import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
 import type { MissionReport } from "../contracts/mission-report.ts";
+import { FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_VIEW_RESERVE_UNITS, fieldWebEvidenceView, fieldWebTextShares } from "../contracts/field-web.ts";
+import { resolveContextBudget } from "../ae35/budget.ts";
 import type { ShellParameters } from "../contracts/assessment-action.ts";
 
 /** The model sees at most this many open actions and this much evidence per step. */
@@ -26,6 +28,19 @@ export const FIELD_WEB_MAX_OFFERS = 40;
 export const FIELD_WEB_MENU_MAX_CHOICES = 64;
 /** Offers kept when the whole surface does not fit the step budget: roots, robots, sitemap and forms come first. */
 export const FIELD_WEB_NARROW_OFFERS = 12;
+/** The step budget every engagement kept before a survey followed its reasoner's declared window. */
+export const FIELD_WEB_LEGACY_CONTEXT_LIMITS = { softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 } as const;
+/** Context limits of a survey step (ADR 0094): what the reasoner's declared window allows under the widest
+ * budget profile, or the conservative limits when the window is unknown. With a declared window a step can
+ * show a whole stored page; the operator declares the window with the HAL profile, never this code. */
+export function fieldWebContextLimits(contextWindowTokens: number | null | undefined): { softBudget: number; hardLimit: number; modelContextCapacity: number } {
+  if (contextWindowTokens === null || contextWindowTokens === undefined) return { ...FIELD_WEB_LEGACY_CONTEXT_LIMITS };
+  const resolution = resolveContextBudget({ consumer: "hal", configuration: { hal: { profile: "deep-review", outputReservation: FIELD_WEB_OUTPUT_TOKENS } },
+    legacyLimits: FIELD_WEB_LEGACY_CONTEXT_LIMITS, providerContextWindowTokens: contextWindowTokens });
+  return resolution.mode === "legacy" ? { ...FIELD_WEB_LEGACY_CONTEXT_LIMITS }
+    : { softBudget: resolution.effective.softBudget, hardLimit: resolution.effective.hardLimit, modelContextCapacity: resolution.effective.contextCapacity };
+}
+
 export const FIELD_WEB_STEP_EVIDENCE_ITEMS = 2;
 export const FIELD_WEB_STATE_FETCHED_ITEMS = 40;
 /** Isolated Python surface: newest acquisitions a script may pin, saved scripts kept in state, and receipt text kept. */
@@ -486,11 +501,17 @@ export function compileFieldStep(input: {
   if (checked.drift) throw new Error("Knowledge reference drift detected; knowledge was withheld.");
   const observed = acquired.filter(item => parseFieldWebAcquisition(JSON.parse(item.rawContent)).outcome === "observed");
   const compile = (evidence: typeof observed): Compiled | null => {
+    // The stored record keeps the whole derived text for scripts and commands; a step shows what its
+    // context budget holds, newest view first, and marks the cut (ADR 0094).
+    const stored = evidence.map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent)));
+    const textBudget = Math.max(0, Math.min(run.pinned.limits.hardLimit, run.pinned.limits.modelContextCapacity) - FIELD_WEB_VIEW_RESERVE_UNITS) * 4;
+    const shares = fieldWebTextShares(stored.map(acquisition => new TextEncoder().encode(acquisition.text).length), textBudget);
+    const views = evidence.map((item, index) => fieldWebEvidenceView(item, stored[index]!, shares[index]!));
     const ids=extractAdvisoryIds(`${engagement.objective} ${evidence.map(item=>item.rawContent).join(" ")}`);
     const advisories=publicAdvisoryReferences(store,ids);
-    const topics=fieldMethodTopics(evidence.map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent))), engagement.objective);
+    const topics=fieldMethodTopics(stored, engagement.objective);
     const compiled = compileContext({ missionId, runId: run.runId, domainDeclaration: FIELD_WEB_ENGAGEMENT_DECLARATION, question: FIELD_WEB_QUESTION,
-      limits: run.pinned.limits, evidence, unsupportedRepresentations: [], reasoningRecords: [], knowledgeReferences: [...checked.documents,...advisories],
+      limits: run.pinned.limits, evidence: views, unsupportedRepresentations: [], reasoningRecords: [], knowledgeReferences: [...checked.documents,...advisories],
       knowledgeSourceNotes: checked.notes, knowledgeTopics: [
         ...(!checked.documents.some(reference => reference.referenceId === "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md") ? ["method-assessment"] : []),
         ...topics.slice(0,1),

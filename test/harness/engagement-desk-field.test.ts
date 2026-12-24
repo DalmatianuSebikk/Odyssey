@@ -15,6 +15,7 @@ import type { PythonWorker, PythonWorkerJob, PythonWorkerResult } from "../../sr
 import { REVIEWED_TOOL_WORKER_CHECKS } from "../../src/execution/tool-registry.ts";
 import { expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST, verifyFieldReportReview } from "../../src/execution/field-report-verifier.ts";
 import { fieldAcquisition, FIELD_ORIGIN } from "../helpers/field-engagement.ts";
+import { fieldWebContextLimits } from "../../src/harness/field-web-workflow.ts";
 import { fakeFieldWebTransport, fieldBase, fieldChoice, fieldChoiceFor, fieldDone, fieldFactory, fieldMenuChoice, fieldRequestAction, recordingOriginalStore, scriptedFieldModel, type FieldScript } from "../helpers/field-rig.ts";
 
 const INPUT = {
@@ -741,4 +742,47 @@ test("a workstation desk advances a survey in slices and leaves the rest of the 
     expect(second.runs).toHaveLength(1);
     expect(hosted.requests).toHaveLength(2);
   } finally { store.close(); }
+});
+
+test("a step shows a view of a large stored page and names the cut; a script or command reads the whole record", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const { transport, fetches } = fakeFieldWebTransport(undefined, "<html><body><p>" + "a".repeat(40000) + "</p></body></html>");
+  const { store: originalStore } = recordingOriginalStore();
+  const seen: HalDomainReasoningRequest[] = [];
+  const desk = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore },
+    () => scriptedFieldModel([fieldMenuChoice(fieldChoiceFor("/")), fieldDone], seen).hal);
+  await desk.createField(INPUT);
+  const status = await desk.advance(INPUT.missionId, "field");
+  expect(fetches).toEqual([FIELD_ORIGIN + "/"]);
+  const storedRecord = store.listEvidence(INPUT.missionId, status.runs.at(-1)!.runId).find(item => item.artifactKind === "response")!;
+  const stored = parseFieldWebAcquisition(JSON.parse(storedRecord.rawContent));
+  expect(stored.text).toHaveLength(40000);
+  expect(stored.textView).toBeUndefined();
+  // The reasoner's window is unknown, so the run keeps the legacy limits: one page view gets the whole text budget.
+  const second = seen[1]!;
+  const shown = second.untrustedEvidence[0]!;
+  expect(parseFieldWebAcquisition(JSON.parse(shown.rawContent)).textView).toEqual({ chars: 32000, total: 40000 });
+  expect(shown.contentHash).toBe(sha256Digest(shown.rawContent));
+  expect(shown.evidenceId).toBe(storedRecord.evidenceId);
+  const prompt = JSON.stringify(buildFieldWebMenuMessages(second, JSON.parse(second.assessmentStep!.state), second.allowedCapabilities ?? []));
+  expect(prompt).toContain("textView shows only the first chars of total characters of its stored page text");
+  expect(storedRecord.contentHash).toBe(sha256Digest(storedRecord.rawContent));
+});
+
+test("a reasoner that declares its context window widens the survey context; an unknown window keeps today's limits", async () => {
+  expect(fieldWebContextLimits(null)).toEqual({ softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 });
+  expect(fieldWebContextLimits(200000)).toEqual({ softBudget: 72000, hardLimit: 96000, modelContextCapacity: 120000 });
+  expect(fieldWebContextLimits(100000)).toEqual({ softBudget: 72000, hardLimit: 95904, modelContextCapacity: 95904 });
+  expect(() => fieldWebContextLimits(4000)).toThrow();
+  const pinnedLimits = async (profile: ProviderProfile) => {
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    const hosted = hostedProvider();
+    const target = fakeFieldWebTransport();
+    const { store: originalStore } = recordingOriginalStore();
+    const desk = fieldDesk(store, { acquirer: fieldFactory(target.transport), originalStore, provider: () => ({ profile, env: {}, transport: hosted.transport }) });
+    await desk.createField(CONFIGURED_INPUT);
+    return (await desk.advance(CONFIGURED_INPUT.missionId, "field")).runs.at(-1)!.pinned.limits;
+  };
+  expect(await pinnedLimits({ ...CONFIGURED_PROFILE, contextWindowTokens: 200000 })).toEqual({ softBudget: 72000, hardLimit: 96000, modelContextCapacity: 120000 });
+  expect(await pinnedLimits(CONFIGURED_PROFILE)).toEqual({ softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 });
 });

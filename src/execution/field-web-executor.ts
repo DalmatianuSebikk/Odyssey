@@ -1,7 +1,7 @@
 import { sha256Digest } from "../contracts/canonical.ts";
 import {
   FIELD_WEB_MAX_ORIGINAL_BYTES, FIELD_WEB_RATE_PER_MINUTE_GLOBAL, FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN, FIELD_WEB_SERVICE,
-  FIELD_WEB_TIMEOUT_MS, FIELD_WEB_USER_AGENT, FIELD_WEB_WITHHELD_RESPONSE_HEADERS, classifyAddress, fieldScopeEntries, isAddressClassAllowed, isSensitiveFieldPath, normalizeFieldAddress, parseFieldWebAcquisition, resolveFieldWebTarget,
+  FIELD_WEB_TIMEOUT_MS, FIELD_WEB_USER_AGENT, FIELD_WEB_WITHHELD_RESPONSE_HEADERS, classifyAddress, fieldScopeEntries, isAddressClassAllowed, isSensitiveFieldPath, normalizeFieldAddress, fitFieldWebAcquisition, parseFieldWebAcquisition, resolveFieldWebTarget,
   type AddressClass, type FieldWebAcquisition, type FieldWebCapability, type FieldWebCookie, type FieldWebHeader, type FieldWebOutcome, type FieldWebScope,
   type FieldWebTarget, type FieldWebTls,
 } from "../contracts/field-web.ts";
@@ -292,12 +292,13 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
     const startedAt = now();
     const base = { schemaVersion: "field-web-acquisition-v1", serviceId: FIELD_WEB_SERVICE, scopeId: target.scopeId, origin: target.origin, path: target.path, method: target.method, operation };
     const record = (outcome: FieldWebOutcome, extra: Partial<FieldWebAcquisition> = {}, original: FieldWebOriginal | null = null): FieldWebAcquisitionResult => ({
-      acquisition: parseFieldWebAcquisition({
+      // A record never exceeds what the reservation holds (ADR 0094).
+      acquisition: parseFieldWebAcquisition(fitFieldWebAcquisition({
         ...base, outcome, detail: null, status: null, contentType: null, headers: [], cookies: [], redirectTarget: null, redirectInScope: null, tls: null, addresses: [], addressClass: null,
         title: null, text: "", redactions: 0, sensitive: false, links: [], forms: [], scripts: [], technologies: [], checks: [], bodyBytes: 0, bodyTruncated: false,
         originalDigest: null, originalBytes: null, timingMs: Math.max(0, Math.round(now() - startedAt)),
         transport: { kind: "none", requestCount: 0, redirectFollowed: false, userAgent: FIELD_WEB_USER_AGENT }, ...extra,
-      }),
+      })),
       original,
     });
     if (signal?.aborted) return record("cancelled", { detail: "cancelled before dispatch" });

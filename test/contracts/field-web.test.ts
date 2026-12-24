@@ -185,7 +185,7 @@ describe("field web acquisition", () => {
     expect(() => parseFieldWebAcquisition({ ...observed, transport: { ...observed.transport, redirectFollowed: true } })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, headers: [{ name: "set-cookie", value: "a=1" }] })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, cookies: [{ name: "sid", domain: null, path: "/", secure: true, httpOnly: false, sameSite: "lax", value: "x" }] } as unknown as Record<string, unknown>)).toThrow();
-    expect(() => parseFieldWebAcquisition({ ...observed, text: "x".repeat(16001) })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, text: "x".repeat(262145) })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, links: new Array(65).fill(0).map(() => ({ target: "https://example.com/", inScope: true, excluded: false })) })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, operation: "web.crawl" })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, operation: "web.inspect", path: "/x" })).toThrow();
