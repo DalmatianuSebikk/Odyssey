@@ -4,6 +4,7 @@ import { HalRuntime } from "../../src/hal/index.ts";
 import { OdysseyHarness } from "../../src/harness/index.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 import { LAB_CONTENT, NOW, UNTIL, setupEngagement } from "../helpers/engagement.ts";
+import { setupFieldEngagement } from "../helpers/field-engagement.ts";
 
 test("ENG-01 fixture acquisition flows through CHANDRA, MONOLITH and AE-35 with a cognitive observation", () => {
   const store = new MonolithStore({ dbPath: ":memory:" });
@@ -56,7 +57,24 @@ test("local-only engagement mission refuses a provider-linked chat before the ad
     const harness = new OdysseyHarness({ store, supervisor, registry: createDefaultDomainRegistry(), halRuntime: runtime, now: () => NOW });
     const result = await harness.chat({ missionId: "m", linkedRunId: "r", message: "Summarize engagement evidence." });
     expect(result.ok).toBe(false);
-    expect(result.errorMessage).toContain("local-only");
+    expect(result.errorMessage).toContain("chat stays local");
     expect(calls).toBe(0);
+  } finally { store.close(); }
+});
+
+test("a mission whose survey reasons on the configured provider keeps its chat on that provider", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  try {
+    const { supervisor } = setupFieldEngagement(store, { configuredProvider: true });
+    let calls = 0;
+    const runtime = new HalRuntime({
+      identity: { adapterId: "provider", providerKind: "provider", modelIdentity: "test", syntheticMock: false },
+      async invoke() { calls++; return { ok: true, providerUsage: null, adapterIdentity: { adapterId: "provider", providerKind: "provider", modelIdentity: "test", syntheticMock: false },
+        output: { syntheticMock: false, message: "Survey discussed.", draftClaim: null, capabilityProposals: [], expansionRequests: [], notes: [] } }; },
+    });
+    const harness = new OdysseyHarness({ store, supervisor, registry: createDefaultDomainRegistry(), halRuntime: runtime, now: () => NOW });
+    const result = await harness.chat({ missionId: "m", linkedRunId: "r", message: "Summarize the survey so far." });
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(1);
   } finally { store.close(); }
 });

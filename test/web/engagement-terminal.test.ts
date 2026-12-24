@@ -86,7 +86,7 @@ test("field mission opens its persisted status and shows scope decisions and rep
     expect(panel.element.textContent).toContain("Phase approval covers routine read-only actions");
     expect(panel.element.textContent).toContain("1 allowed · 1 denied gate decisions");
     expect(panel.element.textContent).toContain("Outside approved scope");
-    expect(panel.element.textContent).toContain("Read-only field assessment report");
+    expect(panel.element.textContent).toContain("Field survey report");
     expect(panel.element.textContent).toContain(hostile);
     expect(panel.element.querySelectorAll("img")).toHaveLength(0);
     expect(posts).toHaveLength(0);

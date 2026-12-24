@@ -41,7 +41,7 @@ import type {
   PlannedArtifactRef,
 } from "../contracts/index.ts";
 import { MISSION_FAMILIES, type MissionFamily } from "../contracts/index.ts";
-import { DEFAULT_FIELD_DEPTH, FIELD_WEB_DEPTHS, normalizeFieldWebOrigin, type FieldDepth } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_DEPTHS, FIELD_WEB_MAX_ACTIONS, normalizeFieldWebOrigin, type FieldDepth } from "../contracts/field-web.ts";
 import { createDefaultDomainRegistry, createReasoningRegistry, StaticDomainRegistry } from "../discovery/index.ts";
 import {
   buildEffectiveProviderSnapshot,
@@ -1492,7 +1492,7 @@ export async function runCli(
       const mission = missionFlag ?? "";
       const create = command === "demo" || command === "create";
       const maxActions = maxActionsText === undefined ? undefined : Number(maxActionsText);
-      if (maxActions !== undefined && (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > 150)) throw new Error("--max-actions must be a whole number from 1 to 150.");
+      if (maxActions !== undefined && (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > FIELD_WEB_MAX_ACTIONS)) throw new Error(`--max-actions must be a whole number from 1 to ${FIELD_WEB_MAX_ACTIONS}.`);
       // Survey options belong to `start` alone; they never carry into a laboratory or an existing engagement.
       if (!start && (parsed.booleans.has("ignore-robots") || parsed.booleans.has("require-analysis") || getAll(parsed, "exclude-path").length > 0 ||
           objective !== undefined || depthText !== undefined || maxActions !== undefined || parsed.operand !== null)) {
@@ -1566,7 +1566,7 @@ export async function runCli(
           if (status.engagement.profile === "field-web") {
             // A field report is projected from the evidence on every call; no reviewed edition exists.
             if (digest !== undefined && digest !== status.fieldReport?.digest) throw new Error("Exact field web report digest is unavailable.");
-            result = { report: status.fieldReport, preview: status.fieldReportPreview, reviewed: null, reviewedReports: [] };
+            result = { report: status.fieldReport, progress: status.fieldProgress ?? null, preview: status.fieldReportPreview, reviewed: null, reviewedReports: [] };
           } else {
           const edition = digest ? status.reviewedReports.find(item => item.reportDigest === digest) : status.reviewedReport;
           if (digest && !edition) throw new Error("Exact reviewed report edition is unavailable.");
@@ -1970,6 +1970,8 @@ export async function runCli(
       engagementDesk: new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
         { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(configured?.options.worker ? { worker: configured.options.worker } : {}),
           // A field survey without a local model reasons on the HAL connection active in this workstation.
+          // A survey advances in slices here: the page asks for the next one and shows the mission report while it runs (ADR 0091).
+          advanceSliceMs: 15_000,
           provider: () => { const hal = connections.resolve().hal; return hal ? { profile: hal.profile, env: deps?.env ?? process.env,
             ...(hal.credential ? { credential: hal.credential } : {}), ...(deps?.transport ? { transport: deps.transport } : {}) } : undefined; } }),
       ...(getOne(parsed,"hal-profile")==="mock"?{}:{caveman:new Caveman()}),

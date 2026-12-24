@@ -519,6 +519,12 @@ export class EngagementLedger {
     return this.db.query<{ present: number }>("SELECT 1 AS present FROM engagement_revisions WHERE mission_id=? LIMIT 1").get(missionId) !== null;
   }
 
+  /** The data flow each engagement of a mission is pinned to; mission chat follows it (ADR 0085, ADR 0091). */
+  missionEngagementProviderData(missionId: string): readonly ("local-only" | "configured-provider")[] {
+    return this.db.query<Row>("SELECT payload FROM engagement_revisions e WHERE mission_id=? AND revision=(SELECT MAX(revision) FROM engagement_revisions x WHERE x.mission_id=e.mission_id AND x.engagement_id=e.engagement_id)")
+      .all(missionId).map(row => parseEngagementRevision(JSON.parse(row.payload)).providerData);
+  }
+
   currentEngagement(missionId: string, engagementId: string): EngagementRevision | null {
     const row = this.db.query<Row>("SELECT payload FROM engagement_revisions WHERE mission_id=? AND engagement_id=? ORDER BY revision DESC LIMIT 1").get(missionId, engagementId);
     return row ? parseEngagementRevision(JSON.parse(row.payload)) : null;
@@ -815,12 +821,15 @@ export class EngagementLedger {
         const fingerprint = (script: ScriptRevision) => hashCanonicalValue({
           sourceDigest: script.sourceDigest, inputs: script.inputs, environmentDigest: pin.environmentDigest,
         });
-        if (this.listActions(missionId, engagementId).some(receipt => {
+        const identical = this.listActions(missionId, engagementId).filter(receipt => {
           if (receipt.action.runId !== action.runId || receipt.action.capabilityId !== "python.run") return false;
           const previousDigest = receipt.action.parameters.scriptDigest;
           const prior = scripts.find(script => script.digest === previousDigest);
           return prior && fingerprint(prior) === fingerprint(selected);
-        })) throw new Error("This source and evidence input combination has already been attempted.");
+        });
+        // A started survey may run the same analysis twice: later observations can deserve the same program (ADR 0091).
+        const allowed = engagement.profile === "field-web" ? FIELD_WEB_MAX_ATTEMPTS : 1;
+        if (identical.length >= allowed) throw new Error("This source and evidence input combination has already been attempted.");
 
       }
       const run = this.db.query<{ state: string; created_at: string; cancellation_requested_at: string | null; pinned_json: string }>(

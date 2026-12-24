@@ -1,3 +1,4 @@
+import { parseMissionReport } from "../contracts/mission-report.ts";
 import { strictJson } from "../extensions/defensive-import.ts";
 import { WEB_OPERATIONS, resolveWebResource, isWebOperation } from "../contracts/web-scope.ts";
 import { isCognitiveCapability, parseCognitiveParameters, readProfileInterpretation } from "../contracts/assessment-cognition.ts";
@@ -275,7 +276,10 @@ function validateAssessmentProposal(value: unknown, request: HalDomainReasoningR
 }
 
 /** Shared strict boundary for decoded provider replies and all HAL adapters. */
-export function validateAssessmentStepOutput(output: unknown, request: HalDomainReasoningRequest): string | null {
+export function validateAssessmentStepOutput(candidate: unknown, request: HalDomainReasoningRequest): string | null {
+  // A field survey step may also carry the mission report the model rewrote (ADR 0091); it is bounded separately.
+  const base = candidate !== null && typeof candidate === "object" && !Array.isArray(candidate) ? candidate as Record<string, unknown> : {};
+  const { assessmentReport, ...output } = base;
   if (!exactObject(output, ["syntheticMock", "message", "draftClaim", "capabilityProposals", "expansionRequests", "notes", "assessmentIntent", "assessmentRationale"]) ||
       typeof output.syntheticMock !== "boolean" || !boundedText(output.message, 4096) || !boundedText(output.assessmentRationale, 1024) ||
       output.draftClaim !== null || !Array.isArray(output.capabilityProposals) ||
@@ -283,6 +287,7 @@ export function validateAssessmentStepOutput(output: unknown, request: HalDomain
       !Array.isArray(output.notes) || output.notes.length > 8 || output.notes.some(note => !boundedText(note, 512))) {
     return "Invalid bounded assessment-step response fields.";
   }
+  if (assessmentReport !== undefined && (request.assessmentStep === undefined || !parseMissionReport(assessmentReport).ok)) return "Invalid mission report.";
   const intent = output.assessmentIntent;
   if (intent !== "continue" && intent !== "done" && intent !== "seek-review") return "Invalid assessment-step intent.";
   if (output.capabilityProposals.length !== (intent === "continue" ? 1 : 0)) {

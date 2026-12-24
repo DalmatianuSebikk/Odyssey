@@ -52,6 +52,17 @@ export const FIELD_WEB_MAX_ATTEMPTS = 2;
 export const FIELD_WEB_TIMEOUT_MS = 15_000;
 export const FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN = 120;
 export const FIELD_WEB_RATE_PER_MINUTE_GLOBAL = 240;
+
+/** A started survey runs long: it stops only after this many steps in a row failed, were refused or malformed (ADR 0091). */
+export const FIELD_WEB_FAILURE_LIMIT = 10;
+/** The budget of a started survey: actions, steps and wall time (ADR 0091). */
+export const FIELD_WEB_MAX_ACTIONS = 1000;
+export const FIELD_WEB_MAX_STEPS = 1000;
+export const FIELD_WEB_WALL_MS = 12 * 60 * 60 * 1000;
+/** The authorization of a started survey lasts as long as its wall budget. */
+export const FIELD_WEB_VALID_MINUTES = 12 * 60;
+/** The output budget of one survey step: a step selects an action and rewrites the mission report. */
+export const FIELD_WEB_OUTPUT_TOKENS = 4096;
 /** Upper bound for the derived evidence record; reserved before each dispatch. */
 export const FIELD_WEB_EVIDENCE_MAX_BYTES = 131_072;
 export const FIELD_WEB_USER_AGENT = "Odyssey-Assessment/0.1 (+authorized-security-assessment)";

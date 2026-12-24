@@ -17,6 +17,7 @@ import { checkedReferences } from "../knowledge/interoperability.ts";
 import type { MonolithStore } from "../monolith/store.ts";
 import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/engagement.ts";
 import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
+import type { MissionReport } from "../contracts/mission-report.ts";
 
 /** The model sees at most this many open actions and this much evidence per step. */
 export const FIELD_WEB_MAX_OFFERS = 40;
@@ -204,19 +205,21 @@ export function fieldMenu(input: {
 }): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean; readonly reviewOffered: boolean } {
   const { python, offers, verified } = input;
   const choices: HalAssessmentChoice[] = [];
-  // Script choices stay available for the whole survey: each revision runs once and a revision
-  // that ran is repaired, never rerun. Repairs have no cap of their own; the survey's step and
-  // action budgets bound the branch (ADR 0087).
+  // Script choices stay available for the whole survey: a saved revision runs, one that ran may run
+  // once more and is always repaired. Repairs have no cap of their own; the survey's step and
+  // action budgets bound the branch (ADR 0087, ADR 0091).
   if (python) {
     if (python.evidence.length > 0 && python.scripts.length === 0) {
       choices.push({ id: "create", capabilityId: "script.create", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null,
         inputs: python.evidence.map(item => ({ evidenceId: item.evidenceId, runId: input.runId, contentHash: item.contentHash })) } });
     }
     python.scripts.forEach((script, index) => {
-      // Each saved revision runs once; a revision that ran is repaired, never rerun.
+      // A saved revision runs; one that ran may run once more, because later observations can deserve the
+      // same analysis, and it is always repaired (ADR 0091).
       if (script.runs === 0) {
         choices.push({ id: `run-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
       } else {
+        if (script.runs === 1) choices.push({ id: `rerun-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
         choices.push({ id: `repair-${index + 1}`, capabilityId: "script.revise", parameters: { scriptId: script.scriptId, revision: script.revision + 1, previousDigest: script.digest, inputs: script.inputs } });
       }
     });
@@ -230,7 +233,9 @@ export function fieldMenu(input: {
   // would otherwise finish the survey without the analysis. Each revision runs once, so this costs one step.
   const awaitingFirstRun = python?.scripts.some(script => script.runs === 0) ?? false;
   const analysisPending = input.requiredAnalysis === true && input.analysisSatisfied !== true;
-  return { choices, completionVerified: verified && !awaitingFirstRun && !analysisPending, reviewOffered: !analysisPending };
+  // A started survey never pauses for operator review (ADR 0091): review is not offered, and what the model
+  // would have raised it for belongs in reason and in the mission report, where the operator reads it.
+  return { choices, completionVerified: verified && !awaitingFirstRun && !analysisPending, reviewOffered: false };
 }
 
 /** Route from scoped observations, not arbitrary instructions from target text. */
@@ -347,8 +352,10 @@ export function compileFieldStep(input: {
   readonly network?: boolean;
   /** Prompt lines for the tools the pinned image holds; shown when Python is offered. */
   readonly tools?: readonly string[];
+  /** The mission report the model wrote last; the next step continues from it (ADR 0091). */
+  readonly report?: MissionReport;
 }): { readonly request: HalDomainReasoningRequest; readonly provenance: Compiled["provenance"]; readonly usage: Compiled["usage"] } {
-  const { store, run, engagement, plan, step, now, network, tools } = input;
+  const { store, run, engagement, plan, step, now, network, tools, report } = input;
   const scope = engagement.fieldScope;
   const phase = plan.phases.find(item => item.phaseId === step.phaseId);
   if (!scope || !phase) throw new Error("Field web step has no scope or phase.");
@@ -403,6 +410,7 @@ export function compileFieldStep(input: {
     verified,
     attemptedSources: surface?.attemptedSources ?? [],
     ...(surface ? { python: surface } : {}),
+    ...(report ? { report } : {}),
   });
   const source = createCatalogueKnowledgeSource({ listExtensions: () => store.listExtensions() });
   const checked = checkedReferences(source.selectReferences({ missionId, missionFamily: engagementMissionFamily(engagement),

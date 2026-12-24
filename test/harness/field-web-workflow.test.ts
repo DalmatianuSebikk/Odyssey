@@ -391,8 +391,12 @@ describe("field step menu", () => {
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([]), verified: true }).completionVerified).toBe(true);
 
     // Revisions are not capped: the step and action budgets bound a script that keeps failing.
-    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 3, runs: 1 })]), verified: false }).choices[0])
-      .toEqual({ id: "repair-1", capabilityId: "script.revise", parameters: { scriptId: "response-analysis", revision: 4, previousDigest: sha256Digest("script"), inputs: [pin] } });
+    // A script that ran once may run once more; after its second run only a repair is offered (ADR 0091).
+    const scriptIds = (menu: { choices: readonly { id: string }[] }) => menu.choices.map(choice => choice.id).filter(id => !id.startsWith("offer-"));
+    const retried = fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 3, runs: 1 })]), verified: false });
+    expect(scriptIds(retried)).toEqual(["rerun-1", "repair-1"]);
+    expect(retried.choices[1]).toEqual({ id: "repair-1", capabilityId: "script.revise", parameters: { scriptId: "response-analysis", revision: 4, previousDigest: sha256Digest("script"), inputs: [pin] } });
+    expect(scriptIds(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 2, runs: 2 })]), verified: false }))).toEqual(["repair-1"]);
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: null, verified: false }).choices.every(choice => choice.id.startsWith("offer-"))).toBe(true);
   });
 
@@ -434,13 +438,14 @@ describe("field step menu with a required analysis", () => {
   const { setup } = prepared();
   const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] });
 
-  test("withholds review and completion until the required analysis has run", () => {
+  test("never offers review and withholds completion until the required analysis has run", () => {
     const pending = fieldMenu({ runId: "r", offers, python: null, verified: true, requiredAnalysis: true, analysisSatisfied: false });
     expect(pending.reviewOffered).toBe(false);
     expect(pending.completionVerified).toBe(false);
     const satisfied = fieldMenu({ runId: "r", offers, python: null, verified: true, requiredAnalysis: true, analysisSatisfied: true });
-    expect(satisfied.reviewOffered).toBe(true);
+    // A started survey never pauses for operator review (ADR 0091): the request is refused by HAL.
+    expect(satisfied.reviewOffered).toBe(false);
     expect(satisfied.completionVerified).toBe(true);
-    expect(fieldMenu({ runId: "r", offers, python: null, verified: true }).reviewOffered).toBe(true);
+    expect(fieldMenu({ runId: "r", offers, python: null, verified: true }).reviewOffered).toBe(false);
   });
 });

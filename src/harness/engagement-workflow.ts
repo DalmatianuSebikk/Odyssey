@@ -24,10 +24,12 @@ import { deriveStableId, hashCanonicalValue, sha256Digest, strictRecord, getReas
 import { ENGAGEMENT_LAB_DECLARATION, ENGAGEMENT_LAB_QUESTION, observeLabResponseRecords, observeLabPythonResult, assessLabPythonResult, describeLabPythonResult, LAB_PYTHON_OUTPUT_SCHEMA } from "../discovery/engagement-laboratory.ts";
 import { WEB_ENGAGEMENT_DECLARATION, WEB_ENGAGEMENT_QUESTION, WEB_PYTHON_OUTPUT_SCHEMA, observeWebResponseRecords, observeWebPythonResult, assessWebPythonResult, describeWebPythonResult } from "../discovery/web-engagement/index.ts";
 import { engagementMissionFamily, isFieldWeb, isWebLaboratory } from "../contracts/engagement.ts";
-import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_WORKER_EGRESS_ACTION, FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, fieldDepthMethods, fieldWebDepth, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
+import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_FAILURE_LIMIT, FIELD_WEB_WORKER_EGRESS_ACTION, FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, fieldDepthMethods, fieldWebDepth, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
 import { workerToolLines } from "../contracts/worker-tools.ts";
 import type { EgressAuditEntry } from "../execution/egress-proxy.ts";
 import type { AuditRecord } from "../contracts/types.ts";
+import { MISSION_REPORT_ARTIFACT, type MissionReport } from "../contracts/mission-report.ts";
+import { missionReportProgress } from "../views/field-web-report.ts";
 import type { FieldWebAcquirerFactory, FieldWebGate } from "../execution/field-web-executor.ts";
 import type { FieldWebOriginalStore } from "../execution/field-web-originals.ts";
 import { FIELD_WEB_ENGAGEMENT_DECLARATION, FIELD_WEB_QUESTION, applyFieldWebChecks, observeFieldWebRecords } from "../discovery/web-engagement/field.ts";
@@ -870,11 +872,46 @@ export class EngagementWorkflow {
       report: deriveEvidenceDependencies(run.missionId, records), maxExamples: 4 });
   }
 
+  /** Whether the last steps all failed. A started survey stops only after a longer run of them (ADR 0091). */
+  private stuck(run: RunRecord, profile: Parameters<typeof isFieldWeb>[0]): boolean {
+    const limit = isFieldWeb(profile) ? FIELD_WEB_FAILURE_LIMIT : 3;
+    const recent = this.store.engagements.listSteps(run.missionId, run.runId).slice(-limit);
+    return recent.length === limit && recent.every(step => step.status === "failed");
+  }
+
+  private retryLimitMessage(profile: Parameters<typeof isFieldWeb>[0], laboratory: string): string {
+    return isFieldWeb(profile) ? `${FIELD_WEB_FAILURE_LIMIT} steps in a row were refused, malformed or failed, so the survey stopped.` : laboratory;
+  }
+
+  /** The latest mission report of this run: the model's running account, which the next step continues from. */
+  private missionReport(run: RunRecord): MissionReport | null {
+    const progress = missionReportProgress(this.store.listEvidence(run.missionId, run.runId));
+    return progress === null ? null : { summary: progress.summary, findings: progress.findings, next: progress.next };
+  }
+
+  /** Store the report the model rewrote in this step as evidence; the workstation shows the latest one while the survey runs. */
+  private commitMissionReport(run: RunRecord, sequence: number, rationale: string, report: MissionReport): void {
+    const payload = JSON.stringify({ schemaVersion: "mission-report-v1", step: sequence, rationale, report });
+    const record: EvidenceRecord = {
+      evidenceId: deriveStableId("ev", [run.missionId, run.runId, MISSION_REPORT_ARTIFACT, String(sequence)]),
+      missionId: run.missionId, runId: run.runId, artifactKind: MISSION_REPORT_ARTIFACT, mediaType: "application/json",
+      // The report is the model's interpretation of the survey so far; it verifies nothing.
+      basis: "inferred", synthetic: false, trustClass: "untrusted-artifact",
+      contentHash: sha256Digest(payload), byteLength: new TextEncoder().encode(payload).length, rawContent: payload,
+      provenance: { sourceId: "hal", sourceRevision: String(sequence), sourcePath: null,
+        acquisitionMethod: "model-authored-mission-report", capturedAt: null, ingestedAt: this.now(),
+        derivationLinks: [], relationships: [] },
+    };
+    this.store.ingestEvidence(run.missionId, run.runId, record);
+  }
+
   private compileStep(run: RunRecord, engagementId: string, step: AssessmentStepRecord) {
     const { engagement, plan } = this.pins(engagementId);
     if (isFieldWeb(engagement.profile)) {
+      // The model continues its own running account of the survey (ADR 0091).
+      const report = this.missionReport(run);
       const field = compileFieldStep({ store: this.store, run, engagement, plan, step, now: this.now(), network: this.worker?.qualification.checks.egressProxy === true,
-        tools: workerToolLines(this.worker?.qualification.toolInventory?.tools ?? {}) });
+        tools: workerToolLines(this.worker?.qualification.toolInventory?.tools ?? {}), ...(report ? { report } : {}) });
       this.store.recordContextSnapshot(run.missionId, run.runId, field.provenance);
       this.store.recordUsage(run.missionId, run.runId, field.usage);
       return { request: field.request, provenance: field.provenance, cognition: null };
@@ -1329,10 +1366,8 @@ export class EngagementWorkflow {
         if (!result.ok || !result.output.assessmentIntent || !result.output.assessmentRationale) {
           const reason = result.ok ? "Incomplete HAL step." : ("HAL " + result.errorCode + ": " + result.message).slice(0, 512);
           this.store.engagements.setStepStatus(run.missionId, run.runId, step.sequence, token, this.now(), "failed", reason);
-          const failed = this.store.engagements.listSteps(run.missionId, run.runId).slice(-3);
-          if (failed.length === 3 && failed.every(s => s.status === "failed")) {
-            return finish("partial", "assessment-model-retry-limit", "Repeated malformed model replies.");
-          }
+          // A started survey stops only after a longer run of failed steps (ADR 0091).
+          if (this.stuck(run, engagement.profile)) return finish("partial", "assessment-model-retry-limit", this.retryLimitMessage(engagement.profile, "Repeated malformed model replies."));
           return run;
         }
         const proposal = result.output.capabilityProposals[0] ?? null;
@@ -1341,6 +1376,8 @@ export class EngagementWorkflow {
         step = this.store.engagements.recordStepProposal(run.missionId, run.runId, step.sequence, token, this.now(),
           { intent: result.output.assessmentIntent, rationale: result.output.assessmentRationale,
             actorId: result.adapterIdentity.adapterId, proposal, action });
+        // Every step rewrites the survey's running account: it is stored as evidence and shown while the survey runs (ADR 0091).
+        if (isFieldWeb(engagement.profile) && result.output.assessmentReport) this.commitMissionReport(run, step.sequence, result.output.assessmentRationale ?? "", result.output.assessmentReport);
       }
       const open = this.store.engagements.listConcerns(run.missionId, engagementId).find(c => c.runId === run.runId && c.step === step!.sequence && c.state === "open");
       if (open) return finish("suspended", "engagement-concern", open.message);
@@ -1378,9 +1415,9 @@ export class EngagementWorkflow {
         if (!gate.allowed) {
           this.store.recordAudit(gate.audit);
           this.store.engagements.setStepStatus(run.missionId, run.runId, step.sequence, token, this.now(), "failed", `Proposal refused (${gate.reasonCode}): ${gate.reason}`);
-          const recent = this.store.engagements.listSteps(run.missionId, run.runId).slice(-3);
-          return recent.length === 3 && recent.every(s => s.status === "failed")
-            ? finish("partial", "assessment-model-retry-limit", "Three consecutive steps were refused or malformed.") : run;
+          // A started survey stops only after a longer run of refused or malformed steps (ADR 0091).
+          if (this.stuck(run, engagement.profile)) return finish("partial", "assessment-model-retry-limit", this.retryLimitMessage(engagement.profile, "Three consecutive steps were refused or malformed."));
+          return run;
         }
       }
       if (step.action && !this.store.engagements.requireActionApproval(run.missionId, engagementId, step.action, this.now())) {
@@ -1432,9 +1469,9 @@ export class EngagementWorkflow {
       if (refusal) {
         // A refused proposal ends this step only: the next model step sees the refusal and may propose again.
         this.store.engagements.setStepStatus(run.missionId, run.runId, step.sequence, token, this.now(), "failed", refusal);
-        const recent = this.store.engagements.listSteps(run.missionId, run.runId).slice(-3);
-        return recent.length === 3 && recent.every(s => s.status === "failed")
-          ? finish("partial", "assessment-model-retry-limit", "Three consecutive steps were refused or malformed.") : run;
+        // A started survey stops only after a longer run of refused or malformed steps (ADR 0091).
+        if (this.stuck(run, engagement.profile)) return finish("partial", "assessment-model-retry-limit", this.retryLimitMessage(engagement.profile, "Three consecutive steps were refused or malformed."));
+        return run;
       }
       if (isFieldWeb(engagement.profile)) {
         // A concern raised while executing, such as a sensitive exposure, stops the next model step until an operator answers it.

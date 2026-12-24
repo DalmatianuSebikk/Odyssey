@@ -284,7 +284,7 @@ export function createEngagementPanel(api, onMissionCreated) {
       data = null;
       readError = text(error?.message, "Engagement status unknown.");
     } finally {
-      if (request === ticket && selected === missionId) { reading = false; renderStatus(); }
+      if (request === ticket && selected === missionId) { reading = false; renderStatus(); continueSurvey(); }
     }
   }
 
@@ -679,9 +679,19 @@ export function createEngagementPanel(api, onMissionCreated) {
       }
       current.append(report);
     }
+    if (data.fieldProgress) {
+      // The model's running account of the survey, rewritten after each step; interpretation, not verification (ADR 0091).
+      const liveReport = node("section", undefined, "engagement-collection");
+      liveReport.append(node("h3", "Mission report (model-written, live)"),
+        note(`Rewritten after step ${text(data.fieldProgress.step)} · ${text(data.fieldProgress.at)}`),
+        node("p", text(data.fieldProgress.summary)),
+        collection("Findings so far", data.fieldProgress.findings, item => `${text(item?.severity)} · ${text(item?.title)} · ${text(item?.evidence)}`),
+        collection("Next steps", data.fieldProgress.next, item => text(item)));
+      current.append(liveReport);
+    }
     if (data.fieldReport) {
       const report = node("section", undefined, "engagement-collection");
-      report.append(node("h3", "Read-only field assessment report"),
+      report.append(node("h3", "Field survey report"),
         note(`${data.fieldReport.requests?.observed ?? "?"} responses observed · ${data.fieldReport.requests?.failed ?? "?"} failed`),
         collection("Configuration observations", data.fieldReport.findings, item => `${text(item?.severity)} · ${text(item?.title)}`),
         collection("Local Python analyses (interpretation, not verification)", data.fieldReport.analyses, item => `${text(item?.scriptId)} · ${text(item?.status)} · read ${rows(item?.inputs)?.length ?? 0} acquisition(s)`));
@@ -701,6 +711,22 @@ export function createEngagementPanel(api, onMissionCreated) {
       report.append(verify);
       current.append(report);
     }
+  }
+
+  // A survey advances in slices (ADR 0091): each advance returns after a while so the page can show the mission
+  // report, then the panel asks for the next slice by itself while the survey runs. It continues only a survey that
+  // was started or advanced from this panel; one left waiting is continued by Refresh status or Advance.
+  const continuing = new Set();
+  function continueSurvey() {
+    const target = [...continuing][0];
+    if (target === undefined || reading || data === null || target !== missionId || currentEngagementId !== FIELD_ENGAGEMENT_ID) return;
+    const latest = data.runs?.at(-1);
+    if (latest?.state !== "running" || latest.cancellationRequestedAt) { continuing.delete(target); return; }
+    if (!active.has(target) && !activeControls.has(target)) void mutate("advance");
+  }
+  function advanceField(target) {
+    continuing.add(target);
+    continueSurvey();
   }
 
   async function mutate(action, concernId, fields = {}) {
@@ -763,6 +789,8 @@ export function createEngagementPanel(api, onMissionCreated) {
           data = response.result;
         }
         actionMessage = "Operation returned.";
+        // A slice that returned while the survey still runs is followed by the next one once the status has loaded.
+        if (action === "advance" && currentEngagementId === FIELD_ENGAGEMENT_ID && response?.result?.runs?.at(-1)?.state === "running") continuing.add(selected);
       }
     } catch (error) {
       if (selected === missionId) actionMessage = text(error?.message, "Operation not confirmed.");
@@ -814,5 +842,5 @@ export function createEngagementPanel(api, onMissionCreated) {
 
   renderStatus();
   void checkService();
-  return { element, selectMission };
+  return { element, selectMission, advanceField };
 }

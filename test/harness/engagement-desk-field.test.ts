@@ -28,13 +28,16 @@ interface DeskOptions { acquirer?: FieldWebAcquirerFactory; originalStore: Field
   /** Re-qualifies the pinned image for a desk that did not create the mission (the CLI path). */
   qualify?: ConstructorParameters<typeof EngagementDesk>[2];
   /** Resolves the configured HAL provider for a survey that names no local model. */
-  provider?: FieldProvider }
+  provider?: FieldProvider;
+  /** The workstation advances a survey in time slices (ADR 0091). */
+  advanceSliceMs?: number }
 
 /** The desk takes its collaborators positionally; keep the order in one place. */
 function fieldDesk(store: MonolithStore, options: DeskOptions, runtime: typeof localAssessmentRuntime = localAssessmentRuntime) {
   return new EngagementDesk(store, createDefaultDomainRegistry(), options.qualify, undefined, undefined, undefined, runtime,
     undefined, undefined, undefined, undefined, { originalStore: options.originalStore, ...(options.acquirer ? { acquirer: options.acquirer } : {}),
-      ...(options.worker ? { worker: options.worker } : {}), ...(options.provider ? { provider: options.provider } : {}) });
+      ...(options.worker ? { worker: options.worker } : {}), ...(options.provider ? { provider: options.provider } : {}),
+      ...(options.advanceSliceMs !== undefined ? { advanceSliceMs: options.advanceSliceMs } : {}) });
 }
 
 /** A desk whose model is scripted and whose target answers from a fake transport. */
@@ -68,7 +71,7 @@ const SCRIPT_SOURCE = "import json, sys\nacquisitions = json.load(sys.stdin)\npr
 const SCRIPT_OUTPUT = JSON.stringify({ read: 1, status: 200 });
 const SUCCEEDED = (): PythonWorkerResult => ({ status: "succeeded", stdout: SCRIPT_OUTPUT, stderr: "", exitCode: 0, durationMs: 1, cleanupVerified: true });
 
-/** A reply that ignores the menu and re-proposes the first saved revision although no run choice is listed. */
+/** A reply that ignores the menu and re-proposes the first saved revision as a capability proposal. */
 const fieldRunScript: FieldScript = request => {
   const python = pythonOf(request);
   const script = python?.scripts[0];
@@ -281,9 +284,9 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
     expect(status.coverage.pythonVerified).toBe(false);
     // The model reasons over the derived output as data; the report labels it as interpretation.
     expect(pythonOf(seen[3]!)!.feedback).toMatchObject({ scriptDigest: job.scriptDigest, status: "succeeded", exitCode: 0, stdout: SCRIPT_OUTPUT });
-    // Each step offers the next script action exactly once: author, run, then only a repair.
+    // Each step offers the next script action: author, run, then one more run and a repair (ADR 0091).
     expect(seen.slice(1, 4).map(request => request.allowedCapabilities?.filter(cap => cap.startsWith("script.") || cap === "python.run")))
-      .toEqual([["script.create"], ["python.run"], ["script.revise"]]);
+      .toEqual([["script.create"], ["python.run"], ["python.run", "script.revise"]]);
     expect(seen.every(request => !request.assessmentStep!.state.includes("<html") && request.untrustedEvidence.every(item => !item.rawContent.includes("<html")))).toBe(true);
     expect(status.fieldReport?.analyses).toMatchObject([{ scriptId: "response-analysis", scriptDigest: job.scriptDigest, status: "succeeded", exitCode: 0,
       stdout: SCRIPT_OUTPUT, inputs: [pinned.evidenceId] }]);
@@ -363,29 +366,33 @@ test("a worker qualified for egress receives the survey's network rules and ever
   } finally { store.close(); }
 });
 
-test("a saved field script is offered to run once and an insisted repeat fails its step without executing", async () => {
+test("a saved field script may run once more; an insisted third run is refused and never executes", async () => {
   let executions = 0;
   const worker = reviewedWorker(sha256Digest("field-python-worker"), async () => { executions++; return SUCCEEDED(); });
-  const { store, desk, seen } = rig([...PYTHON_STEPS.slice(0, 3), fieldRunScript, fieldDone], worker);
+  // Steps: root, create, run-1, then a reply that re-proposes the saved revision twice more and finally done.
+  const { store, desk, seen } = rig([...PYTHON_STEPS.slice(0, 3), fieldRunScript, fieldRunScript, fieldDone], worker);
   try {
     await desk.createField(INPUT);
     const status = await desk.advance(INPUT.missionId, "field");
     expect(status.runs.at(-1)?.state).toBe("completed");
-    expect(executions).toBe(1);
-    // The menu offers a repair of the saved revision, never a second run of it.
-    const offered = seen[3]!.assessmentStep!.menu!.choices;
-    expect(offered.filter(choice => choice.capabilityId.startsWith("script.") || choice.capabilityId === "python.run").map(choice => choice.id)).toEqual(["repair-1"]);
-    expect(seen[3]!.allowedCapabilities).not.toContain("python.run");
-    // A reply that insists on the repeat is refused by HAL before any reservation exists.
+    // After one run the menu offers a second run of the saved revision and a repair (ADR 0091), so the first repeat executes.
+    const scriptChoices = (index: number) => seen[index]!.assessmentStep!.menu!.choices
+      .filter(choice => choice.capabilityId.startsWith("script.") || choice.capabilityId === "python.run").map(choice => choice.id);
+    expect(scriptChoices(3)).toEqual(["rerun-1", "repair-1"]);
+    expect(seen[3]!.allowedCapabilities).toContain("python.run");
+    expect(executions).toBe(2);
+    // After two runs only a repair is offered, and a reply that insists a third time is refused by HAL before any reservation exists.
+    expect(scriptChoices(4)).toEqual(["repair-1"]);
+    expect(seen[4]!.allowedCapabilities).not.toContain("python.run");
     const failed = status.steps.filter(step => step.status === "failed");
     expect(failed.map(step => step.reason)).toEqual(["HAL malformed-adapter-output: Assessment proposal capability was not offered."]);
     expect(status.concerns).toEqual([]);
     expect(store.listAudit(INPUT.missionId, status.runs.at(-1)!.runId).filter(audit => audit.reasonCode === "field-python-reservation-denied")).toEqual([]);
-    // The next step still shows the single run and its output; nothing is offered twice.
-    const surface = pythonOf(seen[4]!)!;
-    expect(surface.scripts[0]?.runs).toBe(1);
+    // The next step still shows both runs and the latest output.
+    const surface = pythonOf(seen[5]!)!;
+    expect(surface.scripts[0]?.runs).toBe(2);
     expect(surface.feedback?.status).toBe("succeeded");
-    expect(status.fieldReport?.analyses).toHaveLength(1);
+    expect(status.fieldReport?.analyses).toHaveLength(2);
   } finally { store.close(); }
 });
 
@@ -617,5 +624,117 @@ test("one input starts a survey: the origins the operator names are the authoriz
     // Naming no reasoner at all is refused before anything is created.
     await expect(desk.startField({ origins: ["https://target.example"], missionId: "field-no-reasoner" })).rejects.toThrow("requires an installed local model or a configured HAL provider");
     expect(store.getMission("field-no-reasoner")).toBeNull();
+  } finally { store.close(); }
+});
+
+/** A hosted survey model that rewrites the mission report with every reply (ADR 0091); the first reply stays fenced. */
+function reportingProvider() {
+  const hosted = hostedProvider();
+  let replies = 0;
+  const transport: HalTransport = async request => {
+    const answer = await hosted.transport(request);
+    if (!answer.ok) throw new Error(answer.message);
+    const body = JSON.parse(answer.response.textBody ?? "{}") as { choices: { message: { content: string } }[] };
+    const content = body.choices[0]!.message.content;
+    const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.test(content);
+    const reply = JSON.parse(content.replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/, "$1")) as Record<string, unknown>;
+    replies += 1;
+    const report = replies === 1
+      ? { summary: "The root page answers.", findings: [{ title: "Root answers", severity: "info", evidence: "GET / returned 200" }], next: ["Finish the survey"] }
+      : { summary: "The survey is complete.", findings: [{ title: "Root answers", severity: "info", evidence: "GET / returned 200" }], next: [] };
+    const withReport = JSON.stringify({ ...reply, report });
+    body.choices[0]!.message.content = fenced ? "```json\n" + withReport + "\n```" : withReport;
+    return { ok: true, latencyMs: 1, response: { status: 200, headers: {}, body: null, textBody: JSON.stringify(body) } };
+  };
+  return { transport, requests: hosted.requests };
+}
+
+/** A survey model that answers an unlisted choice for its first `failures` steps, then surveys as the hosted model does. */
+function stumblingProvider(failures: number) {
+  const hosted = hostedProvider();
+  let calls = 0;
+  const transport: HalTransport = async request => {
+    calls += 1;
+    if (calls > failures) return hosted.transport(request);
+    return { ok: true, latencyMs: 1, response: { status: 200, headers: {}, body: null,
+      textBody: JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify({ choice: "offer-none", source: "", reason: "Guessing a choice." }) }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 10 } }) } };
+  };
+  return { transport, calls: () => calls };
+}
+
+/** A configured-provider survey desk whose target answers from a fake transport. */
+function hostedDesk(store: MonolithStore, transport: HalTransport, options: { sliceMs?: number } = {}) {
+  const target = fakeFieldWebTransport();
+  const { store: originalStore } = recordingOriginalStore();
+  const desk = fieldDesk(store, { acquirer: fieldFactory(target.transport), originalStore, provider: () => configuredProvider(transport),
+    ...(options.sliceMs !== undefined ? { advanceSliceMs: options.sliceMs } : {}) });
+  return { desk, fetches: target.fetches };
+}
+
+test("a survey's model rewrites the mission report with every step and the desk shows the latest", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const hosted = reportingProvider();
+  try {
+    const { desk, fetches } = hostedDesk(store, hosted.transport);
+    await desk.createField(CONFIGURED_INPUT);
+    const status = await desk.advance(CONFIGURED_INPUT.missionId, "field");
+    const run = status.runs.at(-1)!;
+    expect(run.state).toBe("completed");
+    expect(fetches).toHaveLength(1);
+    // One report per step, stored as inferred evidence: the model's account, not a verified record.
+    // The evidence listing has no step order of its own; the desk's live progress is the report of the highest step.
+    const reports = store.listEvidence(CONFIGURED_INPUT.missionId, run.runId).filter(item => item.artifactKind === "mission-report");
+    expect(reports.map(item => [JSON.parse(item.rawContent).step, item.basis, item.provenance.acquisitionMethod] as const).sort((a, b) => a[0] - b[0]))
+      .toEqual([[1, "inferred", "model-authored-mission-report"], [2, "inferred", "model-authored-mission-report"]]);
+    expect(status.fieldProgress).toMatchObject({ step: 2, summary: "The survey is complete.", findings: [{ title: "Root answers", severity: "info", evidence: "GET / returned 200" }], next: [] });
+    expect(typeof status.fieldProgress?.at).toBe("string");
+    // The second step read the first report in its data; the first step had none to read.
+    expect(hosted.requests[0]!.body).not.toContain("The root page answers.");
+    expect(hosted.requests[1]!.body).toContain("The previous report is in data.report");
+    // The state block is JSON inside the data block, so the report arrives escaped.
+    expect(hosted.requests[1]!.body).toContain('\\"summary\\":\\"The root page answers.\\"');
+    expect(hosted.requests[1]!.body).toContain("continue from it rather than starting over");
+  } finally { store.close(); }
+});
+
+test("a survey goes on after nine failed steps in a row and stops at the tenth", async () => {
+  for (const [failures, state] of [[9, "completed"], [10, "partial"]] as const) {
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    const missionId = `field-stumble-${failures}`;
+    const stumbled = stumblingProvider(failures);
+    try {
+      const { desk, fetches } = hostedDesk(store, stumbled.transport);
+      await desk.createField({ ...CONFIGURED_INPUT, missionId });
+      const status = await desk.advance(missionId, "field");
+      const run = status.runs.at(-1)!;
+      expect(run.state).toBe(state);
+      expect(store.engagements.listSteps(missionId, run.runId).filter(step => step.status === "failed")).toHaveLength(failures);
+      expect(stumbled.calls()).toBe(failures + (state === "completed" ? 2 : 0));
+      expect(fetches).toHaveLength(state === "completed" ? 1 : 0);
+      if (state === "partial") {
+        // The stop is an authorized transition and names its reason in the audit trail.
+        const stop = store.listAudit(missionId).filter(item => item.reasonCode === "assessment-model-retry-limit");
+        expect(stop.length).toBeGreaterThan(0);
+        expect(stop.every(item => item.reason.includes("10 steps in a row were refused, malformed or failed, so the survey stopped."))).toBe(true);
+      }
+    } finally { store.close(); }
+  }
+});
+
+test("a workstation desk advances a survey in slices and leaves the rest of the run running", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const hosted = hostedProvider();
+  try {
+    // A slice of no length ends after the first step, whatever the clock says.
+    const { desk } = hostedDesk(store, hosted.transport, { sliceMs: 0 });
+    await desk.createField(CONFIGURED_INPUT);
+    const first = await desk.advance(CONFIGURED_INPUT.missionId, "field");
+    expect(first.runs.at(-1)?.state).toBe("running");
+    expect(store.engagements.listSteps(CONFIGURED_INPUT.missionId, first.runs.at(-1)!.runId)).toHaveLength(1);
+    // The next slice finishes the same run.
+    const second = await desk.advance(CONFIGURED_INPUT.missionId, "field");
+    expect(second.runs.at(-1)?.state).toBe("completed");
+    expect(second.runs).toHaveLength(1);
+    expect(hosted.requests).toHaveLength(2);
   } finally { store.close(); }
 });

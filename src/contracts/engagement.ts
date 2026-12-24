@@ -239,8 +239,9 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
     objective: engagementText(r.objective, "objective"),
     authorization: { reference: engagementText(a.reference, "authorization reference"), validFrom, validUntil },
     profile, ...(fieldScope ? { fieldScope } : {}), fixtures, allowedCapabilities: capabilities, automation: oneOf(r.automation, ["action", "phase"], "automation"),
-    limits: { actions: engagementInteger(l.actions, 200, "action limit"), bytes: engagementInteger(l.bytes, 20 * 1024 * 1024, "byte limit"),
-      steps: engagementInteger(l.steps, 60, "step limit"), wallMs: engagementInteger(l.wallMs, 3600000, "wall limit") },
+    // A started survey's budget is a thousand actions and steps over twelve hours (ADR 0091).
+    limits: { actions: engagementInteger(l.actions, 1000, "action limit"), bytes: engagementInteger(l.bytes, 256 * 1024 * 1024, "byte limit"),
+      steps: engagementInteger(l.steps, 1000, "step limit"), wallMs: engagementInteger(l.wallMs, 43_200_000, "wall limit") },
     providerData,
     ...(workerEnvironmentDigest ? { workerEnvironmentDigest } : {}),
     ...(r.requiredAnalysis ? { requiredAnalysis: true } : {}),
@@ -272,7 +273,8 @@ export function parseAssessmentPlan(input: unknown): AssessmentPlanRevision {
         phaseId: engagementId(ph.phaseId, "phase ID"), objective: engagementText(ph.objective, "phase objective"),
         fixtureIds: uniqueList(ph.fixtureIds, id => engagementId(id, "fixture ID"), id => id, "phase fixture IDs"),
         capabilities: uniqueList(ph.capabilities, c => oneOf(c, LAB_CAPABILITIES, "capability"), c => c, "phase capabilities"),
-        maxActions: engagementInteger(ph.maxActions, 200, "phase action limit"),
+        // A phase may charge as many actions as the engagement itself allows (ADR 0091).
+        maxActions: engagementInteger(ph.maxActions, 1000, "phase action limit"),
       };
     }, phase => phase.phaseId, "phases"),
   } satisfies Omit<AssessmentPlanRevision, "digest">, r.digest);

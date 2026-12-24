@@ -1,5 +1,6 @@
 import { deriveStableId, hashCanonicalValue, sha256Digest } from "../../contracts/index.ts";
 import { formFieldNames, parseFieldWebParameters } from "../../contracts/field-web.ts";
+import { missionReportSchema, parseMissionReport } from "../../contracts/mission-report.ts";
 import { isCognitiveCapability, parseAssessmentProfileResultPin, profileInterpretationInstructions, readProfileInterpretation } from "../../contracts/assessment-cognition.ts";
 import { metadataVisibility, profileInterpretationChoices } from "./assessment-profile-choices.ts";
 import { strictJson } from "../../extensions/defensive-import.ts";
@@ -69,7 +70,10 @@ function allowedIds(request: HalDomainReasoningRequest): string[] {
 export function assessmentMenuSchema(request: HalDomainReasoningRequest): Record<string, unknown> {
   const needsSource = request.assessmentStep!.menu!.choices.some(authorsSource);
   const initial = initialHypothesisMenu(request), mcpInterpretation = mcpInterpretationMenu(request), profilePin = profileInterpretationMenu(request);
-  return { type: "object", additionalProperties: false, required: ["choice", "source", "reason", ...(initial ? ["probability"] : []), ...(mcpInterpretation ? ["mcpConflictCount", "mcpUnknownCount"] : []), ...(profilePin ? ["profileConclusion"] : [])], properties: {
+  // A field survey step also carries the mission report the model rewrites (ADR 0091).
+  const survey = fieldSurveyMenu(request);
+  return { type: "object", additionalProperties: false, required: ["choice", "source", "reason", ...(initial ? ["probability"] : []), ...(mcpInterpretation ? ["mcpConflictCount", "mcpUnknownCount"] : []), ...(profilePin ? ["profileConclusion"] : []), ...(survey ? ["report"] : [])], properties: {
+    ...(survey ? { report: missionReportSchema() } : {}),
     ...(profilePin ? { reason: { type: "string" } } : {}),
     choice: { type: "string", enum: allowedIds(request) },
     source: needsSource ? { type: "string" } : { const: "" },
@@ -388,9 +392,11 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   const initial = initialHypothesisMenu(request), mcpInterpretation = mcpInterpretationMenu(request), profilePin = profileInterpretationMenu(request);
   // A field survey's body-bearing choice may also carry the model's field values, body text and extra headers (ADR 0090).
   const fieldSurvey = fieldSurveyMenu(request);
+  // The report is the model's running account (ADR 0091): it is counted as a reply key but read apart from the keys that fill a request.
   const requestKeys = fieldSurvey ? ["fields", "body", "headers"].filter(key => Object.hasOwn(r, key)) : [];
+  const reportGiven = fieldSurvey && Object.hasOwn(r, "report");
   const keys = ["choice", "source", "reason", ...(initial ? ["probability"] : []), ...(mcpInterpretation ? ["mcpConflictCount", "mcpUnknownCount"] : []), ...(profilePin ? ["profileConclusion"] : [])];
-  if (Object.keys(r).length !== keys.length + requestKeys.length || !keys.every(key => Object.hasOwn(r, key)) || typeof r.choice !== "string" || typeof r.source !== "string" || typeof r.reason !== "string" ||
+  if (Object.keys(r).length !== keys.length + requestKeys.length + (reportGiven ? 1 : 0) || !keys.every(key => Object.hasOwn(r, key)) || typeof r.choice !== "string" || typeof r.source !== "string" || typeof r.reason !== "string" ||
       (initial && (typeof r.probability !== "number" || !Number.isFinite(r.probability) || r.probability < 0 || r.probability > 1))) {
     return reject(initial ? "Initial hypothesis reply requires choice, source, reason and a probability in [0,1]." : "Assessment menu reply requires exactly choice, source and reason.");
   }
@@ -411,6 +417,11 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   }
   const variant = filledFieldRequest(choice, r, requestKeys);
   if (variant?.error !== null && variant !== null) return reject(variant.error);
+  // The mission report is the model's running account (ADR 0091). A malformed one never fails the step:
+  // it is dropped, the action stands, and the model reads why in the notes of the next step.
+  const report = reportGiven ? parseMissionReport(r.report) : null;
+  const assessmentReport = report?.ok ? report.report : undefined;
+  const stepNotes = report && !report.ok ? [...notes.slice(-7), "Mission report ignored: " + report.reason] : notes;
   const proposal = choice ? {
     proposalId: deriveStableId("proposal", [request.missionId, request.runId, request.assessmentStep!.step, choice.id]),
     missionId: request.missionId, runId: request.runId, capabilityId: choice.capabilityId,
@@ -423,7 +434,8 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   } : null;
   const output: HalUntrustedOutput = {
     syntheticMock: false, message: r.reason, draftClaim: null, assessmentIntent: choice ? "continue" : r.choice === "done" ? "done" : "seek-review",
-    assessmentRationale: r.reason, capabilityProposals: proposal ? [proposal] : [], expansionRequests: [], notes,
+    assessmentRationale: r.reason, capabilityProposals: proposal ? [proposal] : [], expansionRequests: [], notes: stepNotes,
+    ...(assessmentReport ? { assessmentReport } : {}),
   };
   const error = validateAssessmentStepOutput(output, request);
   return error === null ? { ok: true, output } : reject(error);

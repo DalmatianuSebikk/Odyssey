@@ -1,3 +1,4 @@
+import { missionReportProgress } from "../views/field-web-report.ts";
 import { extractAdvisoryIds, publicAdvisoryReferences } from "../knowledge/public-advisories.ts";
 import { randomUUID } from "node:crypto";
 import { deriveStableId, engagementHash, engagementId, hashCanonicalValue, isTerminalRunState, parseAssessmentPlan, parseEngagementRevision,
@@ -6,7 +7,7 @@ import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
-import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldDepthMethods, fieldScopeEntries, fieldWebDepth, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_MAX_ACTIONS, FIELD_WEB_MAX_STEPS, FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_VALID_MINUTES, FIELD_WEB_WALL_MS, fieldDepthMethods, fieldScopeEntries, fieldWebDepth, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
 import { projectWebReport, renderReviewedWebReport } from "../views/assessment-report.ts";
 import { projectFieldWebReport, renderFieldWebReport } from "../views/field-web-report.ts";
 import { projectDeskCognition } from "./assessment-cognition.ts";
@@ -272,7 +273,9 @@ export class EngagementDesk {
     /** `worker` is the reviewed qualified worker for isolated field Python and operator report verification.
      * `provider` resolves the HAL provider the operator configured; it is read on every runtime construction. */
     private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore;
-      readonly provider?: () => ConfiguredFieldProvider | undefined; readonly worker?: PythonWorker } = {}) {}
+      readonly provider?: () => ConfiguredFieldProvider | undefined; readonly worker?: PythonWorker;
+      /** When set, a workstation call advances a survey for about this long and returns while it runs; the page then asks for the next slice (ADR 0091). */
+      readonly advanceSliceMs?: number } = {}) {}
 
   private engagement(missionId: string, engagementId: string): EngagementRevision {
     const record = this.store.engagements.currentEngagement(missionId, engagementId);
@@ -391,6 +394,8 @@ export class EngagementDesk {
       reservations: providerAudits.filter(audit => audit.action === "assessment:provider.reserve"),
       modelPins: providerAudits.filter(audit => audit.action === "assessment:provider.model-pin"),
     } : undefined;
+    // The model's running account of the survey, rewritten each step; the workstation shows it while the survey runs (ADR 0091).
+    const fieldProgress = isFieldWeb(engagement.profile) && reportRun ? missionReportProgress(evidence.filter(item => item.runId === reportRun.runId)) : null;
     const acquired = new Set(actions.flatMap(item => "fixtureId" in item.action.parameters && item.status === "succeeded"
       ? [item.action.parameters.fixtureId] : []));
     return { engagement, plan, approvals: this.store.engagements.listApprovals(missionId, engagementId), actions, scripts, runs,
@@ -409,6 +414,7 @@ export class EngagementDesk {
         remediations: this.store.engagements.retests.remediations(missionId, engagementId),
         retestLinks, retestHistory, retestComparison } : {}),
       ...(providerExecution ? { providerExecution } : {}), webCriticReview, webReport, webReportPreview: reviewedReport?.markdown ?? (webReport ? renderReviewedWebReport(webReport) : null), reviewedReport, reviewedReports,
+      ...(fieldProgress ? { fieldProgress } : {}),
       fieldReport, fieldReportPreview: fieldReport ? renderFieldWebReport(fieldReport) : null,
       ...(fieldReport ? { fieldReportWorkerAvailable: !!this.fieldOptions.worker, fieldReportVerification } : {}),
       ...(fieldScopeDecisions ? { fieldScopeDecisions } : {}),
@@ -455,10 +461,10 @@ export class EngagementDesk {
         allowedCapabilities: allowed, limits, maxRetries: 0,
       }) : createDefaultM0Policy({ missionId, allowedFixtureRoots: [], allowedCapabilities: allowed, limits }));
     const provider = engagement.localModel ? createProviderHalRuntime({
-      profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localModel, maxRetries: 0, extraBody: { temperature: 0, max_tokens: 1536 } },
+      profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localModel, maxRetries: 0, extraBody: { temperature: 0, max_tokens: field ? FIELD_WEB_OUTPUT_TOKENS : 1536 } },
       supervisor, env: {}, store: this.store,
     }) : null;
-    const configuredRuntime = configured ? createProviderHalRuntime({ profile: { ...configured.profile, maxRetries: 0, extraBody: { ...(configured.profile.extraBody ?? {}), temperature: 0, max_tokens: 1536 } },
+    const configuredRuntime = configured ? createProviderHalRuntime({ profile: { ...configured.profile, maxRetries: 0, extraBody: { ...(configured.profile.extraBody ?? {}), temperature: 0, max_tokens: FIELD_WEB_OUTPUT_TOKENS } },
       supervisor, env: configured.env, store: this.store, ...(configured.credential ? { credential: configured.credential } : {}),
       ...(configured.transport ? { transport: configured.transport } : {}) }) : null;
     const halRuntime = configuredRuntime ? new HalRuntime(configuredRuntime.adapter) : provider && engagement.localModel ? this.assessmentRuntime(provider.adapter, provider.transport, engagement.localModel) : createLabAssessmentMock();
@@ -483,8 +489,8 @@ export class EngagementDesk {
       respectRobots: input.respectRobots ?? true, allowPrivateAddresses: input.allowPrivateAddresses ?? false, depth });
     const objective = input.objective ?? standardFieldObjective(scope.origins, depth);
     const now = new Date().toISOString();
-    const validUntil = new Date(Date.parse(now) + (input.validMinutes ?? 120) * 60 * 1000).toISOString();
-    const actions = input.maxActions ?? 100;
+    const validUntil = new Date(Date.parse(now) + (input.validMinutes ?? FIELD_WEB_VALID_MINUTES) * 60 * 1000).toISOString();
+    const actions = input.maxActions ?? FIELD_WEB_MAX_ACTIONS;
     const fixtures = fieldScopeEntries(scope);
     // Isolated Python joins the approved scope only when a reviewed qualified worker is present, and is then pinned to the engagement.
     const worker = this.fieldWorker();
@@ -496,7 +502,7 @@ export class EngagementDesk {
       authorization: { reference: input.authorization ?? `Operator started this field mission for ${input.fieldWeb.join(", ")}.`, validFrom: now, validUntil },
       profile: "field-web", fixtures, allowedCapabilities: capabilities, ...(worker ? { workerEnvironmentDigest: worker.qualification.environmentDigest } : {}),
       automation: input.automation ?? "phase",
-      limits: { actions, bytes: actions * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: input.maxSteps ?? 60, wallMs: 3_600_000 },
+      limits: { actions, bytes: actions * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: input.maxSteps ?? FIELD_WEB_MAX_STEPS, wallMs: FIELD_WEB_WALL_MS },
       providerData: input.localModel ? "local-only" : "configured-provider", ...(input.localModel ? { localModel: input.localModel } : {}), fieldScope: scope,
       ...(input.requireAnalysis ? { requiredAnalysis: true } : {}),
     });
@@ -640,9 +646,16 @@ export class EngagementDesk {
 
   async advance(missionId: string, engagementId: string) {
     const workflow = await this.runtime(missionId, engagementId, true);
-    for (let count = 0; count < 60; count++) {
+    // A survey runs to its own step budget. A workstation slices it (advanceSliceMs) so the page can show the
+    // mission report while the survey runs; the page then asks for the next slice (ADR 0091).
+    const engagement = this.engagement(missionId, engagementId);
+    const sliceMs = isFieldWeb(engagement.profile) ? this.fieldOptions.advanceSliceMs : undefined;
+    const steps = engagement.limits.steps;
+    const started = Date.now();
+    for (let count = 0; count < steps; count++) {
       const run = await workflow.advance(engagementId);
       if (run.state !== "running" || run.cancellationRequestedAt !== null) break;
+      if (sliceMs !== undefined && Date.now() - started >= sliceMs) break;
     }
     return this.status(missionId, engagementId);
   }

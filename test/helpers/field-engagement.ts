@@ -33,6 +33,8 @@ export function setupFieldEngagement(store: MonolithStore, options: {
   depth?: FieldDepth;
   /** Digest of a reviewed qualified worker: pins isolated Python into the engagement, the phase and the run. */
   python?: Sha256Digest;
+  /** The survey reasons on the operator's configured HAL provider instead of an installed local model. */
+  configuredProvider?: boolean;
 } = {}): FieldSetup {
   const scope = parseFieldWebScope({
     origins: [...(options.origins ?? [FIELD_ORIGIN])], excludePaths: [...(options.excludePaths ?? [])],
@@ -57,7 +59,7 @@ export function setupFieldEngagement(store: MonolithStore, options: {
     ...(options.python ? { workerEnvironmentDigest: options.python } : {}),
     automation: options.automation ?? "action",
     limits: { actions: 6, bytes: 6 * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: 8, wallMs: 600000 },
-    providerData: "local-only", localModel: "test-model",
+    ...(options.configuredProvider ? { providerData: "configured-provider" } : { providerData: "local-only", localModel: "test-model" }),
   }));
   const plan = store.engagements.appendPlan(parseAssessmentPlan({
     schemaVersion: "assessment-plan-v1", missionId: "m", engagementId: "e", engagementDigest: engagement.digest,

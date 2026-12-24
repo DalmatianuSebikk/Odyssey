@@ -1668,7 +1668,12 @@ async function createMission(input) {
 async function startFieldSurvey(input) {
   const res = await apiFetch("/api/field/start", { method: "POST", body: JSON.stringify({ origins: input.origins, depth: input.depth }) });
   await loadMissions();
-  if (res && res.result && res.result.missionId) await loadMissionDetail(res.result.missionId);
+  if (res && res.result && res.result.missionId) {
+    await loadMissionDetail(res.result.missionId);
+    // The server advanced a first slice; the survey goes on while the page shows it (ADR 0091).
+    for (let attempt = 0; attempt < 40 && !engagementPanel; attempt++) await new Promise(resolve => setTimeout(resolve, 250));
+    if (res.result.runs?.at(-1)?.state === "running") engagementPanel?.advanceField(res.result.missionId);
+  }
   await refreshSystemAndTelemetry();
 }
 

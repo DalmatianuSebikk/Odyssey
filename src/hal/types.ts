@@ -1,3 +1,4 @@
+import type { MissionReport } from "../contracts/mission-report.ts";
 import type {
   ArtifactTrustClass,
   ContextDependencySummaryItem,
@@ -189,6 +190,8 @@ export interface HalUntrustedOutput {
   /** Present only for the dedicated engagement assessment-step response. */
   readonly assessmentIntent?: "continue" | "done" | "seek-review";
   readonly assessmentRationale?: string;
+  /** The mission report a survey's reasoner rewrote in this step; present only for a field survey step (ADR 0091). */
+  readonly assessmentReport?: MissionReport;
   readonly syntheticMock: boolean;
   readonly message: string;
   readonly draftClaim: unknown | null;

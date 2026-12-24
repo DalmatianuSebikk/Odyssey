@@ -102,7 +102,7 @@ export type ExploitabilityAssessment = "demonstrated" | "theoretically-plausible
 export type ArtifactTrustClass = "untrusted-artifact";
 
 export type AcquisitionMethod = "local-fixture-read" | "isolated-python-execution" | "owned-web-fixture-http" | "isolated-command-execution" | "isolated-mcp-execution" | "owned-account-fixture-http" | "local-control-evidence-read" | "operator-pinned-minimized-projection"
-  | "field-web-fetch" | "field-web-inspect";
+  | "field-web-fetch" | "field-web-inspect" | "model-authored-mission-report";
 
 export type ArtifactRelationshipKind =
   | "applies-to"

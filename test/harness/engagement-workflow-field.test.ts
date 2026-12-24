@@ -237,22 +237,18 @@ test("a sensitive file exposure is withheld from the model and parks the run for
   } finally { store.close(); }
 });
 
-test("a model review request suspends the run until the operator answers it", async () => {
+test("a review request from a started survey is refused and the survey goes on", async () => {
   const { store, harness, fetches, drive } = rig([seekReview("The login form posts without a visible CSRF token."), fieldMenuChoice(fieldChoiceFor("/")), done]);
   try {
     let run = await drive();
-    expect(run.state).toBe("suspended");
-    expect(fetches).toEqual([]);
-    const concern = store.engagements.listConcerns("m", "e")[0]!;
-    expect(concern.kind).toBe("review");
-    expect(concern.message).toContain("CSRF");
-    expect(store.engagements.listSteps("m", run.runId)[0]!.status).toBe("awaiting-approval");
-
-    store.engagements.resolveConcern("m", "e", concern.concernId, "operator", FIELD_NOW);
-    await harness.engagement.control("e", "resume", "operator");
     let current = store.getRun("m", run.runId)!;
     for (let i = 0; i < 6 && current.state === "running"; i++) current = await harness.engagement.advance("e");
     expect(current.state).toBe("completed");
+    // Review is never offered to a started survey (ADR 0091), so the request fails its step and nothing waits for an operator.
+    const steps = store.engagements.listSteps("m", run.runId);
+    expect(steps[0]!.status).toBe("failed");
+    expect(steps[0]!.reason).toContain("review was not offered");
+    expect(store.engagements.listConcerns("m", "e")).toEqual([]);
     expect(fetches).toEqual([FIELD_ORIGIN + "/"]);
   } finally { store.close(); }
 });

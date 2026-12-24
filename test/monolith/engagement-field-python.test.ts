@@ -117,9 +117,13 @@ test("a field Python result is stored as derived non-synthetic data only when it
     expect(store.engagements.fieldInputs("m", "e", "r").map(item => item.evidenceId)).toEqual(["ev-root"]);
     const derived = script(t, [{ evidenceId: "ev-python", runId: "r", contentHash: stored!.contentHash }], "second");
     expect(() => store.engagements.appendScriptRevision(derived.revision, derived.audit, TOKEN)).toThrow(PINNED);
-    // The same source over the same evidence is charged once per run, whatever the action ID.
+    // In a started survey the same source runs at most twice over the same evidence, whatever the action ID (ADR 0091); a third attempt is refused.
     const rerun = parseAssessmentAction({ ...draft, actionId: "run-3", parameters: action.parameters });
     expect(gate(t, rerun).allowed).toBe(true);
-    expect(() => store.engagements.reserveAction("m", "e", rerun, gate(t, rerun), 8192 * 6 + 4096, FIELD_NOW, TOKEN)).toThrow("already been attempted");
+    store.engagements.approveAction("m", "e", rerun, "operator", FIELD_NOW, FIELD_UNTIL);
+    store.engagements.reserveAction("m", "e", rerun, gate(t, rerun), 8192 * 6 + 4096, FIELD_NOW, TOKEN);
+    const third = parseAssessmentAction({ ...draft, actionId: "run-4", parameters: action.parameters });
+    store.engagements.approveAction("m", "e", third, "operator", FIELD_NOW, FIELD_UNTIL);
+    expect(() => store.engagements.reserveAction("m", "e", third, gate(t, third), 8192 * 6 + 4096, FIELD_NOW, TOKEN)).toThrow("already been attempted");
   } finally { store.close(); }
 });

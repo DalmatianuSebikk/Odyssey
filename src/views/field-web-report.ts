@@ -1,3 +1,4 @@
+import { MISSION_REPORT_ARTIFACT, parseMissionReport, type MissionReportFinding } from "../contracts/mission-report.ts";
 import { hashCanonicalValue } from "../contracts/canonical.ts";
 import type { AssessmentPlanRevision, EngagementRevision } from "../contracts/engagement.ts";
 import { FIELD_WEB_MAX_ATTEMPTS, fieldWebAttemptKey, isFieldWebParameters, parseFieldWebAcquisition, type FieldWebParameters } from "../contracts/field-web.ts";
@@ -255,4 +256,32 @@ export function renderFieldWebReport(report: FieldWebReport): string {
   for (const limitation of report.limitations) lines.push(`- ${limitation}`);
   lines.push("", `Report digest: \`${report.digest}\``);
   return lines.join("\n") + "\n";
+}
+
+
+/** The model's running account of a survey: the latest mission report it wrote, with the step it followed (ADR 0091). */
+export interface FieldWebProgress {
+  readonly step: number;
+  /** When the report was stored. */
+  readonly at: string;
+  readonly summary: string;
+  readonly findings: readonly MissionReportFinding[];
+  readonly next: readonly string[];
+}
+
+/** Read the latest mission report of a survey from its evidence; null when the model has not written one. */
+export function missionReportProgress(evidence: readonly EvidenceRecord[]): FieldWebProgress | null {
+  let latest: FieldWebProgress | null = null;
+  for (const item of evidence) {
+    if (item.artifactKind !== MISSION_REPORT_ARTIFACT) continue;
+    // A record that does not parse is not a report.
+    try {
+      const payload = JSON.parse(item.rawContent) as { step?: unknown; report?: unknown };
+      const parsed = parseMissionReport(payload.report);
+      const step = typeof payload.step === "number" && Number.isSafeInteger(payload.step) ? payload.step : 0;
+      if (!parsed.ok || (latest !== null && latest.step >= step)) continue;
+      latest = { step, at: item.provenance.ingestedAt, summary: parsed.report.summary, findings: parsed.report.findings, next: parsed.report.next };
+    } catch { /* Not a report. */ }
+  }
+  return latest;
 }

@@ -1077,8 +1077,12 @@ export class OdysseyHarness {
     });
   }
 
+  /** Mission chat follows the data flow its engagement is pinned to (ADR 0085, ADR 0091): a survey that already
+   * reasons on the configured provider may be discussed there; one kept to a local model keeps its chat local. */
   private engagementProviderBlocked(missionId: string): boolean {
-    return this.halRuntime.identity.providerKind === "provider" && this.store.engagements.hasEngagement(missionId);
+    if (this.halRuntime.identity.providerKind !== "provider") return false;
+    const flows = this.store.engagements.missionEngagementProviderData(missionId);
+    return flows.length > 0 && !flows.every(flow => flow === "configured-provider");
   }
 
   async converse(input: ConversationInput): Promise<ConversationOutcome> {
@@ -1091,7 +1095,7 @@ export class OdysseyHarness {
         result: {
           ok: false, adapterIdentity: this.halRuntime.identity, errorCode: "invalid-request",
           message: this.store.replayOnly(input.missionId) ? "Frozen replay." : this.engagementProviderBlocked(input.missionId)
-            ? "Engagement data is local-only until provider routes are qualified." : input.missionId !== this.supervisor.getPolicy().missionId
+            ? "This mission's engagement keeps its data on a local model, so its chat stays local too. Start the survey without a local model to discuss it on the configured provider." : input.missionId !== this.supervisor.getPolicy().missionId
             ? "Conversation mission does not match the active policy."
             : `Conversation input (${units} estimated units) exceeds the configured context limit.`,
           retryable: false, providerUsage: null,
@@ -1129,7 +1133,7 @@ export class OdysseyHarness {
       assistantMessage:null,result:null,omissions:[],usage:[],errorCode:"invalid-request",errorMessage:"Frozen replay cannot generate replies."};
     if (this.engagementProviderBlocked(missionId)) return {ok:false,missionId,conversation:null,operatorMessage:null,
       assistantMessage:null,result:null,omissions:[],usage:[],errorCode:"egress-denied",
-      errorMessage:"Engagement data is local-only until provider routes are qualified."};
+      errorMessage:"This mission's engagement keeps its data on a local model, so its chat stays local too. Start the survey without a local model to discuss it on the configured provider."};
     const trimmedMessage = input.message.trim();
     const log=input.commandOutput;
     if(log!==undefined && (!log || typeof log.text!=="string" || !log.text.trim() || log.text.length>224*1024 ||

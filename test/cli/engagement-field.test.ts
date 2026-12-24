@@ -63,8 +63,9 @@ test("a survey starts from the origin alone, and anything it cannot use creates 
   for (const [origins, options, message] of [
     ["ftp://target.example", ["--mission", "fm"], "Field web origins must be bare http(s) origins"],
     ["https://target.example", ["--mission", "fm", "--depth", "wider"], "--depth must be read-only, active or full"],
-    ["https://target.example", ["--mission", "fm", "--max-actions", "0"], "--max-actions must be a whole number from 1 to 150"],
-    ["https://target.example", ["--mission", "fm", "--max-actions", "1.5"], "--max-actions must be a whole number from 1 to 150"],
+    ["https://target.example", ["--mission", "fm", "--max-actions", "0"], "--max-actions must be a whole number from 1 to 1000"],
+    ["https://target.example", ["--mission", "fm", "--max-actions", "1.5"], "--max-actions must be a whole number from 1 to 1000"],
+    ["https://target.example", ["--mission", "fm", "--max-actions", "1001"], "--max-actions must be a whole number from 1 to 1000"],
   ] as const) {
     result = await run(start(db, origins, options));
     expect(result.exitCode).toBe(1);
@@ -175,7 +176,8 @@ test("a survey is created with its scope and reported through the normal command
     expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: ["/private"], respectRobots: true,
       allowPrivateAddresses: true, depth: "full" });
     expect(created.engagement.fixtures.map((pin: { fixtureId: string }) => pin.fixtureId)).toEqual(["scope-0", "scope-1"]);
-    expect(created.engagement.limits).toEqual({ actions: 20, bytes: 20 * 131072, steps: 60, wallMs: 3600000 });
+    // A survey runs to its own limits: up to 1,000 actions, 1,000 steps and twelve hours (ADR 0091).
+    expect(created.engagement.limits).toEqual({ actions: 20, bytes: 20 * 131072, steps: 1000, wallMs: 43200000 });
     expect(created.engagement.automation).toBe("phase");
     expect(created.plan.planId).toBe("field-plan");
     expect(created.plan.phases.map((phase: { phaseId: string }) => phase.phaseId)).toEqual(["survey"]);
@@ -195,6 +197,8 @@ test("a survey is created with its scope and reported through the normal command
     const status = JSON.parse(result.out);
     expect(status.engagement.digest).toBe(created.engagement.digest);
     expect(status.concerns).toEqual([]);
+    // No model has written a mission report in this survey, so the live progress is simply absent.
+    expect(status.fieldProgress).toBeUndefined();
 
     // A survey is the only engagement of its mission, so later commands need no engagement id.
     result = await run(["engagement", "status", "--db", db, "--mission", "fm"]);
@@ -207,6 +211,7 @@ test("a survey is created with its scope and reported through the normal command
     expect(report.report.digest).toBe(status.fieldReport.digest);
     expect(report.preview).toContain("## Findings");
     expect(report.reviewed).toBeNull();
+    expect(report.progress).toBeNull();
 
     result = await run(["engagement", "report", "--db", db, "--mission", "fm", "--engagement", "field", "--report-digest", status.fieldReport.digest]);
     expect(result.exitCode).toBe(0);
