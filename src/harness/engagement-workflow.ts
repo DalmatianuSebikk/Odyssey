@@ -9,6 +9,7 @@ import { observeAccountAssessment, observeControlAssessment } from "../discovery
 import { readAssessmentProfileMethodReference } from "../knowledge/assessment-profile-methods.ts";
 import { currentCognitiveVerification, ASSESSMENT_COGNITION_METHOD, isCognitiveCapability, parseCognitiveParameters, type AssessmentCognitiveParticipation, type AssessmentCognitiveState } from "../contracts/assessment-cognition.ts";
 import { readAssessmentCognition, syncAssessmentCognition, recordAssessmentPrediction } from "./assessment-cognition.ts";
+import { syncFieldWebCognition } from "./field-web-cognition.ts";
 import { readAssessmentMcpMethodReference, ASSESSMENT_METHOD_REFERENCE } from "../knowledge/assessment-method.ts";
 import { deriveEvidenceDependencies, summarizeEvidenceDependencies } from "../reasoning/dependencies.ts";
 import { buildAssessmentMenuMessages } from "../hal/provider/assessment-menu.ts";
@@ -516,6 +517,14 @@ export class EngagementWorkflow {
       commitHeuristicEvaluation({ store: this.store, supervisor: this.supervisor, currentRun: run,
         records, scopedEvidence: evidence, locatorSyntax: "json-pointer", now: this.now(),
         onDecision: decision => this.store.recordAudit(decision.audit) });
+    }
+    if (isFieldWeb(engagement.profile)) {
+      try {
+        syncFieldWebCognition({ store: this.store, supervisor: this.supervisor, run, engagement, now: this.now() });
+      } catch {
+        // Cognition sync never aborts an authorized survey acquisition; failures remain inspectable in audit records.
+      }
+      return;
     }
     const profile = projectAssessmentProfile(engagement, plan, run, this.store.engagements.listActions(run.missionId, engagementId), evidence);
     if (profile?.verified) {

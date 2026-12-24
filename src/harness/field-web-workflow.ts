@@ -20,6 +20,8 @@ import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
 import type { MissionReport } from "../contracts/mission-report.ts";
 import { FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_REQUEST_CHOICE_PREFIX, FIELD_WEB_VIEW_RESERVE_UNITS, fieldWebEvidenceView, fieldWebTextShares } from "../contracts/field-web.ts";
 import { resolveContextBudget } from "../ae35/budget.ts";
+import { deriveEvidenceDependencies, summarizeEvidenceDependencies } from "../reasoning/index.ts";
+import { critiqueFieldWebFindings } from "./field-web-cognition.ts";
 import type { ShellParameters } from "../contracts/assessment-action.ts";
 
 /** Offer and menu bounds live with the field contract, where the HAL runtime reads them too. */
@@ -492,6 +494,16 @@ export function compileFieldStep(input: {
       ? { ...python.commands, last: { ...python.commands.last, stdout: python.commands.last.stdout.slice(0, 600), stderr: python.commands.last.stderr.slice(-300) } }
       : python.commands } : {}),
   };
+  const allRunEvidence = store.listEvidence(missionId, run.runId);
+  const runReasoningRecords = store.listReasoningRecords(missionId, run.runId);
+  const dependencySummary = runReasoningRecords.length > 0
+    ? summarizeEvidenceDependencies({
+        evidence: allRunEvidence.map(item => ({ evidenceId: item.evidenceId, contentHash: item.contentHash, sourceId: item.provenance.sourceId })),
+        report: deriveEvidenceDependencies(missionId, runReasoningRecords),
+        maxExamples: 4,
+      })
+    : undefined;
+  const salCritique = critiqueFieldWebFindings({ evidence: allRunEvidence, report: report ?? null, now });
   const stateFor = (surface: FieldPythonState | null, offerLimit: number) => JSON.stringify({
     requiredAnalysis: engagement.requiredAnalysis === true,
     analysisSatisfied,
@@ -511,6 +523,7 @@ export function compileFieldStep(input: {
       rationale: item.rationale?.slice(0, 500) ?? "", concern: concerns.find(concern => concern.step === item.sequence && concern.kind === "review")?.state ?? "none" })),
     verified,
     attemptedSources: surface?.attemptedSources ?? [],
+    ...(salCritique.observationsCount > 0 ? { salCritique: { verdict: salCritique.verdict, unverifiedReportClaims: salCritique.unverifiedReportClaims.slice(0, 4), untestedAttackSurface: salCritique.untestedAttackSurface.slice(0, 4), brierCalibrationProxy: salCritique.brierCalibrationProxy } } : {}),
     ...(surface ? { python: surface } : {}),
     ...(report ? { report } : {}),
   });
@@ -520,7 +533,7 @@ export function compileFieldStep(input: {
     objective: engagement.objective, questionDescription: phase.objective }));
   if (checked.drift) throw new Error("Knowledge reference drift detected; knowledge was withheld.");
   const observed = acquired.filter(item => parseFieldWebAcquisition(JSON.parse(item.rawContent)).outcome === "observed");
-  const compile = (evidence: typeof observed): Compiled | null => {
+  const compile = (evidence: typeof observed, includeCognition = true): Compiled | null => {
     // The stored record keeps the whole derived text for scripts and commands; a step shows what its
     // context budget holds, newest view first, and marks the cut (ADR 0094).
     const stored = evidence.map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent)));
@@ -530,15 +543,19 @@ export function compileFieldStep(input: {
     const ids=extractAdvisoryIds(`${engagement.objective} ${evidence.map(item=>item.rawContent).join(" ")}`);
     const advisories=publicAdvisoryReferences(store,ids);
     const topics=fieldMethodTopics(stored, engagement.objective);
+    const cognitionRecords = includeCognition ? runReasoningRecords : [];
+    const mathBudget = includeCognition && cognitionRecords.length > 0 ? Math.min(1200, Math.floor(run.pinned.limits.softBudget * 0.2)) : 0;
+    const depBudget = includeCognition && dependencySummary ? Math.min(600, Math.floor(run.pinned.limits.softBudget * 0.1)) : 0;
     const compiled = compileContext({ missionId, runId: run.runId, domainDeclaration: FIELD_WEB_ENGAGEMENT_DECLARATION, question: FIELD_WEB_QUESTION,
-      limits: run.pinned.limits, evidence: views, unsupportedRepresentations: [], reasoningRecords: [], knowledgeReferences: [...checked.documents,...advisories],
+      limits: run.pinned.limits, evidence: views, unsupportedRepresentations: [], reasoningRecords: cognitionRecords, knowledgeReferences: [...checked.documents,...advisories],
       knowledgeSourceNotes: checked.notes, knowledgeTopics: [
         ...(!checked.documents.some(reference => reference.referenceId === "knowledge-pack.odyssey-web-assessment#web-reconnaissance-method.md") ? ["method-assessment"] : []),
         ...topics.slice(0,1),
         ...(advisories.length?["method-cve-advisory"]:[]),
         ...topics.slice(1),
       ],
-      allocations: { knowledge: ASSESSMENT_METHOD_UNITS, mathematical: 0, informational: 0, historical: 0, dependencies: 0 },
+      allocations: { knowledge: ASSESSMENT_METHOD_UNITS, mathematical: mathBudget, informational: 0, historical: 0, dependencies: depBudget },
+      ...(includeCognition && dependencySummary ? { dependencySummary } : {}),
       consumer: "hal", missionFamily: engagementMissionFamily(engagement),
       assessmentObjective: engagement.objective, attemptId: "step-" + step.sequence, compiledAt: now });
     return compiled.ok ? compiled : null;
@@ -579,10 +596,11 @@ export function compileFieldStep(input: {
     if (!compiled || compiled.metrics.requiredContextBlocked) return false;
     return estimateStructuredUnits(buildAssessmentMenuMessages(requestFor(compiled, compact, offerLimit))) <= Math.min(run.pinned.limits.hardLimit, run.pinned.limits.modelContextCapacity);
   };
-  const latest = compile(observed.slice(-FIELD_WEB_STEP_EVIDENCE_ITEMS));
-  const single = compile(observed.slice(-1));
+  const latest = compile(observed.slice(-FIELD_WEB_STEP_EVIDENCE_ITEMS), true);
+  const single = compile(observed.slice(-1), true);
+  const singleCompact = compile(observed.slice(-1), false);
   const chosen = ([[latest, false, offers.length], [latest, true, offers.length], [latest, false, FIELD_WEB_NARROW_OFFERS], [single, false, offers.length],
-    [single, true, offers.length], [single, true, FIELD_WEB_NARROW_OFFERS]] as const).find(fits);
+    [single, true, offers.length], [single, true, FIELD_WEB_NARROW_OFFERS], [singleCompact, true, FIELD_WEB_NARROW_OFFERS]] as const).find(fits);
   if (!chosen?.[0]) throw new Error("Field web step context exceeds the run budget.");
   return { request: requestFor(chosen[0], chosen[1], chosen[2]), provenance: chosen[0].provenance, usage: chosen[0].usage };
 }
