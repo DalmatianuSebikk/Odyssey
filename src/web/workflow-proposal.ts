@@ -15,7 +15,7 @@ export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,bo
     return reply(200,{ok:true,proposals:desk.list(mission),missions:deps.store.listMissions().filter(m=>!deps.store.replayOnly(m.missionId)).map(m=>({id:m.missionId,title:m.title}))});
   }
   if(request.method!=="POST")return fail(405,"Choose a supported action.");
-  if(request.headers.origin!==`http://${(request.headers.host??"").trim().toLowerCase()}`||body.confirm!==true||typeof body.approve!=="boolean"||!Object.keys(body).every(key=>["id","digest","originMission","approve","confirm","targetMissionId","fixtureDir","operator","localModel"].includes(key)))return fail(403,"Explicit same-origin operator confirmation is required.");
+  if(request.headers.origin!==`http://${(request.headers.host??"").trim().toLowerCase()}`||body.confirm!==true||typeof body.approve!=="boolean"||!Object.keys(body).every(key=>["id","digest","originMission","approve","confirm","targetMissionId","fixtureDir","operator","localModel","streamInUi"].includes(key)))return fail(403,"Explicit same-origin operator confirmation is required.");
   let proposal:WorkflowProposal;
   try{proposal=desk.inspect(String(body.id??""),String(body.originMission??""),String(body.digest??""));}catch(error){return fail(409,error instanceof Error?error.message:"Proposal is stale.");}
   if(!body.approve){desk.decline(proposal);return reply(200,{ok:true,proposal});}
@@ -53,6 +53,10 @@ export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,bo
         const now=new Date().toISOString();deps.store.createMission({missionId:target,title:plan.title,objective:plan.objective,...(plan.family&&MISSION_FAMILIES.includes(plan.family)?{missionFamily:plan.family}:{}),createdAt:now,updatedAt:now});
       }
       if(plan.workflow==="chat"){
+        if(body.streamInUi===true){
+          desk.finish(proposal,result);
+          return reply(200,{ok:true,proposal,result,streamKickoff:{missionId:target,message:plan.objective}});
+        }
         const runtime=deps.openMission(target,{...contextOptions(deps.settingsStore.load()),sal:false,workflowToolNames:plan.tools});
         const outcome=await runtime.harness.chat({missionId:target,message:plan.objective,...(guidance?{workflowGuidance:guidance}:{}),...(request.signal?{signal:request.signal}:{})});
         if(outcome.conversation)result.conversationId=outcome.conversation.conversationId;

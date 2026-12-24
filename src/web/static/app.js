@@ -2231,16 +2231,28 @@ async function bootstrap() {
   });
 
   await connectSession();
-  watchToolInbox(apiFetch,()=>state.connected && (state.streaming||els.runDialog.open||
+  watchToolInbox(apiFetch,()=>state.connected && (state.streaming||state.workflowApplying||els.runDialog.open||
     (state.activeView==="configuration"&&document.querySelector(".tool-permissions")?.offsetParent)));
   watchWorkflowProposals(apiFetch,{
     scope:()=>state.activeConversationMissionId||"general",active:()=>state.connected&&state.activeView==="conversation",
     busy:()=>state.streaming||els.runDialog.open,setBusy:value=>{state.workflowApplying=value;},
-    openResult:async result=>{
+    openResult:async (result,streamKickoff)=>{
       await loadMissions();await loadConversations();
-      if(result.conversationId){await navigate("conversation");await selectConversation({missionId:result.missionId,conversationId:result.conversationId});return;}
-      resetConversation();state.activeConversationMissionId=result.missionId==="general"?null:result.missionId;renderConversationView();
-      if(result.runId||result.engagementId){await loadMissionDetail(result.missionId);await navigate("missions");}
+      if(streamKickoff?.missionId&&streamKickoff?.message){
+        resetConversation();
+        state.activeConversationMissionId=streamKickoff.missionId==="general"?null:streamKickoff.missionId;
+        await navigate("conversation");
+        renderConversationView();
+        updateHeaderAndLens();
+        if(composerInputEl){
+          composerInputEl.value=streamKickoff.message;
+          void sendChatMessage();
+        }
+        return;
+      }
+      if(result?.conversationId){await navigate("conversation");await selectConversation({missionId:result.missionId,conversationId:result.conversationId});return;}
+      resetConversation();state.activeConversationMissionId=result?.missionId==="general"?null:(result?.missionId??null);renderConversationView();
+      if(result?.runId||result?.engagementId){await loadMissionDetail(result.missionId);await navigate("missions");}
       updateHeaderAndLens();
     },
   });
