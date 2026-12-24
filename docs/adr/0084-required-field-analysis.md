@@ -17,4 +17,6 @@ A survey with a required analysis cannot pause for review or finish before the a
 
 Validation: `bun check` (595 files); `bun test` (2,140 passed, 26,268 assertions across 214 files). Tests cover the contract rule, the creation refusal, the status fields, the menu withholding and an end-to-end survey where a review reply is refused before the run and the survey then completes with the program run.
 
+Amended by [ADR 0091](0091-longer-surveys-and-live-mission-report.md) (24 December 2026): `review` is no longer offered, so a started survey never pauses for review. A required analysis still withholds `done` until a program has run.
+
 [Milestone](../milestones/ENG-15-field-web.md) · [Code map](../CODEMAP.md#field-web-engagement)

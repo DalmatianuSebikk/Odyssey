@@ -2,6 +2,8 @@
 
 An operator with written authorization can point Odyssey at live web origins and get a read-only survey report. This is the first profile that leaves the laboratory. It sends only `GET` and `HEAD` requests, only to the origins declared at creation, and it is the subject of [ADR 0066](../adr/0066-field-web-engagement.md).
 
+> Later changes (v0.1.1 and v0.2.0): the sections below describe the original release. A survey now starts with `odyssey engagement start <origin>`, sends the methods its depth permits, runs on the configured HAL provider and lets its scripts reach the declared origins; see [ADR 0086](../adr/0086-operator-start-authorizes-the-survey.md) to [ADR 0091](../adr/0091-longer-surveys-and-live-mission-report.md).
+
 ## What an operator does
 
 ```sh

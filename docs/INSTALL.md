@@ -2,7 +2,7 @@
 
 Odyssey's local distribution is an installed application bundle with a private MONOLITH runtime directory. The installer uses the same source snapshot, bundle builder and built-in assets as the offline release verifier, and then runs the existing offline `setup` and `doctor` commands.
 
-The product baseline is v0.1.0. Use a reviewed copy, check `odyssey --version` after installation and preserve the matching source and release manifest for updates. The public source release is available under Apache-2.0; signed binary distribution and customer deployment remain subject to [publication readiness](reviews/publication-readiness.md). The installed bundle includes LICENSE and NOTICE.
+The product baseline is v0.2.0. Use a reviewed copy, check `odyssey --version` after installation and preserve the matching source and release manifest for updates. The public source release is available under Apache-2.0; signed binary distribution and customer deployment remain subject to [publication readiness](reviews/publication-readiness.md). The installed bundle includes LICENSE and NOTICE.
 
 ## Requirements
 

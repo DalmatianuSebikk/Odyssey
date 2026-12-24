@@ -2,6 +2,30 @@
 
 Product versions identify public releases. Component, schema, domain and reviewed extension versions continue to identify their own interfaces and evidence pins.
 
+## 0.2.0 — operator-started surveys · 24 December 2026
+
+Stages 1, 3, 4 and 5 of the [guardrail softening plan](docs/plans/2026-12-24-v0.1.1-guardrail-softening.md), each as its own commit. An operator starts a survey by naming the origin; the survey sends the methods its depth permits, runs Python that reaches only the declared origins with real tools, goes on for up to 1,000 steps and shows a live mission report. The decisions are recorded in [ADR 0086](docs/adr/0086-operator-start-authorizes-the-survey.md) to [ADR 0091](docs/adr/0091-longer-surveys-and-live-mission-report.md).
+
+### Delivered
+
+- **Every granted chat tool on every turn.** The keyword router that decided which tools a message receives is removed. Each turn offers every tool the mission grants, so the model picks from their descriptions; wording never hides one ([ADR 0074](docs/adr/0074-operational-exploration.md), amended).
+- **Start by naming the origin.** `odyssey engagement start <origin>` and the workstation Start panel create the mission, approve its plan and phase, and run. There is no proposal card, operator identity, authorization text or confirm flag, and a survey is never proposed in chat. The origin is normalized and echoed before anything is created ([ADR 0086](docs/adr/0086-operator-start-authorizes-the-survey.md)).
+- **Scripts reach only the declared origins.** A survey's Python job that needs the target runs in its own private Docker network whose only exit is an allowlist proxy from the same pinned image. Every request, tunnel and refusal is audited, and a qualification canary proves the boundary on the real worker ([ADR 0088](docs/adr/0088-worker-egress-through-an-allowlist-proxy.md)).
+- **Real tools, each with a purpose.** The worker image ships curl, `requests`, `beautifulsoup4`, sqlmap, ffuf and dirb. One inventory is the source for the image build, the qualification probe and the prompt, which lists each tool with its purpose and what it is not useful for. Memory, scratch, process and time limits are raised ([ADR 0089](docs/adr/0089-worker-tools-and-inventory.md)).
+- **No per-command approval.** The plan and phase approved at start cover every fetch, form submission and Python run; each is reserved and audited. `engagement start` refuses `--automation`, and chat Python is granted for the session by default ([ADR 0087](docs/adr/0087-phase-approval-covers-operator-started-work.md)).
+- **Methods, forms and headers by depth.** `read-only` sends GET, HEAD and OPTIONS; `active` adds POST, PUT and PATCH; `full`, the default, every method. A step offers up to 64 choices, including the forms of acquired pages, a wordlist and JSON endpoint probes. An observed `robots.txt` is advisory. Rates are 120 requests per minute per origin and 240 overall ([ADR 0090](docs/adr/0090-depth-methods-forms-and-headers.md)).
+- **Longer surveys and a live mission report.** A survey allows 1,000 actions, 1,000 steps and twelve hours, and stops after ten refused, malformed or failed steps in a row. The model rewrites a mission report after each step; it is stored as evidence and shown in the workstation. Mission chat uses the configured provider when the survey does ([ADR 0091](docs/adr/0091-longer-surveys-and-live-mission-report.md)).
+
+### Checked and deferred
+
+Each change was committed with a green suite: 2,146, 2,149, 2,156, 2,160, 2,162, 2,173 and 2,181 tests passed. On the release inputs `bun check` reports no type errors across 603 files; `bun test` passed 2,181 tests across 218 files; `python3 -B scripts/verify-release.py` passed (source fingerprint `sha256:a5231cf1b23e330e124443002093dded04dc104d07e6ce82ca7772a2230a682d`): two identical clean builds, compiled and standalone version `0.2.0`, three compiled domains, seven offline integration arms, six mission-science arms with replay, and migration with restore. It ran on the tree above `2ee06f9`, and the release commit changes no release input. [Measurements](docs/BENCHMARKS.md#v020-survey-egress-and-worker-tools) cover the worker and proxy on this machine's Docker.
+
+Verification is offline or against loopback servers: no live survey was run against a remote provider or a non-loopback target, and no live model drove the tool measurements. The proxy cannot inspect methods or paths inside an HTTPS tunnel. A laboratory engagement suspended for an exact-action approval still cannot be resumed, and laboratory runs keep their limit of three failed steps. The mission report is the model's interpretation, not verification.
+
+Not in this release, although the plan's inventory names them: response bodies up to 256 KiB shown to the model, 64 offers and free-form path proposals, the inventory's larger worker limits, tools installed inside a running worker, the `command.run`, `network.scan` and `exploit.exec` capabilities themselves, keyword and product searches on the advisory endpoints, and a 16 MiB provider response cap.
+
+After this release, rebuild `odyssey/security-worker:local` and restart a running workstation.
+
 ## 0.1.1 — field surveys on the configured model · 24 December 2026
 
 Stage 2 of the [guardrail softening plan](docs/plans/2026-12-24-v0.1.1-guardrail-softening.md). An authorized field survey no longer needs an installed local model: it can reason on the HAL provider the operator already configured for the CLI or the workstation ([ADR 0085](docs/adr/0085-field-surveys-on-the-configured-provider.md), amending ADR 0066).

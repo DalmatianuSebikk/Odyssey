@@ -12,6 +12,22 @@
 
 See [rights and inventory review](reviews/publication-readiness.md#public-v010-source-review--23-december-2026). Earlier private build versions in historical measurements describe those exact snapshots; their capabilities are included in the unified v0.1.0 source baseline. Independent external qualification remains open.
 
+## v0.2.0 survey egress and worker tools
+
+24 December 2026. macOS ARM64, Bun 1.4.4, Docker Desktop 29.10.2 (linux/arm64). The worker image `odyssey/security-worker:local` was rebuilt from `python:3-slim` (Debian 13) with the [tool inventory](../src/contracts/worker-tools.ts): 312 MB, from 227 MB. Each run used the real `DockerPythonWorker` against a loopback HTTP server owned by the script. Choices were scripted; no live model drove these runs, so they measure the worker and the proxy, not reasoning quality. No live survey against a remote provider or a non-loopback target was run.
+
+| Measurement | Result |
+|---|---|
+| Worker qualification, first egress build | 11.0 s; every check true, including the egress canary |
+| Worker qualification, rebuilt image with tools | 10.5 s; every check true; curl 8.14.1, requests 2.34.2, beautifulsoup4 4.15.0, sqlmap 1.10.12, ffuf 2.1.0, dirb 2.22 |
+| One proxy job, GET only, 120 requests per minute | 799 ms; allowed GET 200; second port 403 `origin-not-declared`; POST 403 `method-not-allowed`; curl 200; direct connect to the host gateway and to the internet blocked; four audit entries |
+| One tools job, every method | 39.9 s; curl 200; `requests` with `beautifulsoup4` parsed the page; ffuf found four of its words; dirb reported one directory; sqlmap stopped at the script's own 35 s bound; 47 target requests, all through the proxy (45 with 200, 2 with 403) |
+| Container and network left behind | None after either run (labels `odyssey.egress`, `odyssey.python-worker`) |
+
+Three findings from these runs decided parts of the [inventory](adr/0089-worker-tools-and-inventory.md). ffuf made no request until given `-x`. sqlmap sent ninety requests in about a second and a half with no delay, so its entry tells the model to add one. nmap ignored `--proxies` and scanned the container's own network, so it is not shipped.
+
+sqlmap's bound is a property of the proxy's rate, not of the tool: at one request per second a run needs more requests than a 60 s job holds.
+
 ## Operational chat, advisory cache and detection verification
 
 22 December 2026. macOS ARM64, Bun 1.4.4, installed local `qwen2.5:7b-instruct-q4_K_M`, temperature 0, seed 42, 512 maximum completion tokens. Matched synthetic chat cases compare a model without new operational tools against the same model with them. Native provider counters include cached input. The quality checks are exact values, labels and source assertions for these fixtures; the sample is small. One local model and synthetic data do not establish population-level quality. The field case uses the same compiled observation in both arms. Public-source responses are actual retrievals.

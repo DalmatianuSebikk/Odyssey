@@ -27,4 +27,6 @@ Mission conversation in a mission that has an engagement is still withheld from 
 
 Validation: `bun check` (595 files); `bun test` (2,145 passed, 26,400 assertions across 214 files); `python3 -B scripts/verify-release.py` passed on the same inputs with compiled and standalone version `0.1.1`. Tests cover the contract pairing, the CHANDRA host rule, the ledger limits, the CLI with and without `--local-model`, the workstation form and a complete survey against a scripted provider and target. No live survey against a remote provider or a non-loopback target was run.
 
+Amended by [ADR 0086](0086-operator-start-authorizes-the-survey.md) and [ADR 0091](0091-longer-surveys-and-live-mission-report.md) (24 December 2026): the approval card is replaced by `engagement start` and the Start panel, and mission chat follows the data flow pinned in the revision.
+
 [Milestone](../milestones/ENG-15-field-web.md) · [Code map](../CODEMAP.md#field-web-engagement) · [ADR 0084](0084-required-field-analysis.md)
