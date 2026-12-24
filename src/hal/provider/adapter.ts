@@ -622,17 +622,24 @@ export class ProviderHalAdapter implements HalModelAdapter {
         }
       }
       const wasCancelled = signal?.aborted === true;
+      const timedOut = !wasCancelled && response.bodySignal?.aborted === true;
       const partial = observed?.rawUsage != null;
       const baseToolMsg = toolFailureReason
         ? `Tool request declined, expired or invalid (${toolFailureReason}). Check Integrations for activity.`
         : "Tool request declined, expired or invalid. Check Integrations for activity.";
-      const message = wasCancelled ? "Generation cancelled by operator." : offer
-        ? baseToolMsg : parsedOutcome.ok?"Operational proposal invalid.":parsedOutcome.reason;
+      const timeoutSecs = Math.round((this.profile.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS) / 1000);
+      const message = wasCancelled
+        ? "Generation cancelled by operator."
+        : timedOut
+          ? `Provider response timed out while streaming (${timeoutSecs}s limit).`
+          : offer
+            ? baseToolMsg
+            : parsedOutcome.ok ? "Operational proposal invalid." : parsedOutcome.reason;
       return {
         ok: false,
         adapterIdentity: this.identity,
         errorCode: wasCancelled ? "cancelled"
-          : response.bodySignal?.aborted ? "timeout" : "malformed-adapter-output",
+          : timedOut ? "timeout" : "malformed-adapter-output",
         message: partial ? `${message} Reported usage is partial.` : message,
         retryable: false,
         providerUsage: observed?.providerUsage ?? null,
