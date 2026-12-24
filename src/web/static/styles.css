@@ -701,7 +701,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-width: 820px;
+  max-width: 1040px;
   width: 100%;
   margin: 0 auto;
 }
@@ -762,7 +762,7 @@ button {
 }
 
 .msg-system-event {
-  max-width: 820px;
+  max-width: 1040px;
   width: 100%;
   margin: 0 auto;
   border: 1px solid var(--border-subtle);
@@ -799,25 +799,156 @@ button {
 }
 
 .md-heading {
-  margin: 14px 0 8px;
+  margin: 16px 0 8px;
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.35;
+}
+
+.md-h1 {
+  font-size: 19px;
+  font-family: var(--font-brand);
+  letter-spacing: -0.02em;
+  margin-top: 6px;
+}
+
+.md-h2 {
+  font-size: 16.5px;
+  font-family: var(--font-brand);
+  letter-spacing: -0.015em;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-h3 {
+  font-size: 15px;
+}
+
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 
 .md-list {
   margin: 6px 0 10px;
-  padding-left: 20px;
+  padding-left: 24px;
+}
+
+ul.md-list {
+  list-style: disc;
+}
+
+ul.md-list ul.md-list {
+  list-style: circle;
+  margin: 4px 0;
+}
+
+ul.md-list ul.md-list ul.md-list {
+  list-style: square;
+}
+
+ol.md-list {
+  list-style: decimal;
+}
+
+ol.md-list ol.md-list,
+ul.md-list ol.md-list,
+ol.md-list ul.md-list {
+  margin: 4px 0;
 }
 
 .md-list li {
-  margin-bottom: 4px;
+  margin-bottom: 5px;
+}
+
+.md-list li::marker {
+  color: var(--text-secondary);
+}
+
+.md-task-item {
+  list-style: none;
+  margin-left: -18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-task-box {
+  margin-top: 4px;
+  accent-color: var(--accent-sal);
+  flex: none;
+}
+
+.md-table-wrap {
+  margin: 10px 0 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-primary);
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.md-table th,
+.md-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th:last-child,
+.md-table td:last-child {
+  border-right: 0;
+}
+
+.md-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.md-table thead th {
+  background: var(--bg-surface-secondary);
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.md-table tbody tr:hover {
+  background: var(--bg-surface-hover);
+}
+
+.md-del {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.msg-body a {
+  color: var(--accent-sal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .md-quote {
   margin: 8px 0;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-left: 2px solid var(--border-strong);
   color: var(--text-secondary);
+}
+
+.md-quote > :first-child {
+  margin-top: 0;
+}
+
+.md-quote > :last-child {
+  margin-bottom: 0;
 }
 
 .md-rule {
@@ -897,7 +1028,7 @@ button {
 }
 
 .composer-box {
-  max-width: 820px;
+  max-width: 1040px;
   margin: 0 auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -2465,7 +2596,7 @@ kbd {font:11px var(--font-mono);border:1px solid #394350;border-radius:5px;paddi
 .composer-controls select {min-width:0;max-width:min(36cqw,280px);text-overflow:ellipsis;font-size:12px}
 .composer-actions .btn {border-radius:10px;font-weight:600}
 .composer-hint {margin-left:3px}
-.msg-row {width:min(100%,820px);margin-inline:auto}
+.msg-row {width:min(100%,1040px);margin-inline:auto}
 @container chat (max-width:660px) {
   .composer-hint {display:none}
   .chat-topbar .view-actions .mono {max-width:150px}
@@ -3025,7 +3156,7 @@ button.metric-card:hover {border-color:#ad6053;background:#222731}
 /* Conversation artifacts. Fit the pane to the available workspace, including when
    the operator brings the inspector back alongside a preview. */
 .conversation-view:has(.artifact-pane) {grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
-.artifact-card {max-width:540px;font-size:12px}
+.artifact-card {max-width:680px;font-size:12px}
 .artifact-link {
   display:flex;align-items:center;text-align:left;gap:14px;width:100%;padding:14px;
   background:var(--bg-surface-primary);color:var(--text-primary);border:1px solid var(--border-strong);
@@ -3125,7 +3256,7 @@ button.metric-card:hover {border-color:#ad6053;background:#222731}
 }
 .conversation-view:has(>.artifact-pane.expanded) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .conversation-view:has(>.artifact-pane.expanded) .conversation-main {display:none}
-.artifact-pane.expanded .artifact-content {width:min(100%,1080px);margin-inline:auto}
+.artifact-pane.expanded .artifact-content {width:min(100%,1180px);margin-inline:auto}
 .artifact-pane.expanded .artifact-content:has(iframe) {width:100%}
 
 .workflow-proposal-inbox:not([hidden]){width:min(510px,calc(100vw - 24px));}

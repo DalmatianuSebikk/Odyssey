@@ -175,9 +175,58 @@ describe("workstation chat stream reader", () => {
       for (let i = 1; i <= report.length; i++) {
         expect(() => mod.renderMarkdown(report.slice(0, i))).not.toThrow();
       }
-      for (const bare of ["# ", "## ", "### ", "#### ", "intro\n## ", "### \t"]) {
+      for (const bare of ["# ", "## ", "### ", "#### ", "##### ", "###### ", "intro\n## ", "### \t"]) {
         expect(() => mod.renderMarkdown(bare)).not.toThrow();
       }
+
+      // Verify full GFM rendering: tables, nested/loose/task lists, h5/h6, blockquotes, recursive inline formatting.
+      const rich = [
+        "# Main Title",
+        "##### Deep Heading",
+        "",
+        "| # | Sev | Finding |",
+        "|---:|:---:|---|",
+        "| 1 | **CRITICAL** | **Hash `9283f1b2`** & `a|b` |",
+        "",
+        "1. First lead",
+        "   - nested bullet with ~~strike~~ and `snake_case_var`",
+        "   - [x] verified check",
+        "   - [ ] pending check",
+        "",
+        "2. Second lead",
+        "",
+        "> Quoted note",
+        "> - inside quote",
+        "",
+        "[safe](https://example.com) and [blocked](javascript:alert(1))",
+      ].join("\n");
+      const frag = mod.renderMarkdown(rich) as unknown as { children: Array<Record<string, unknown>> };
+      const collectTags = (node: Record<string, unknown>, out: string[] = []): string[] => {
+        if (typeof node.tag === "string") out.push(node.tag);
+        if (Array.isArray(node.children)) {
+          for (const child of node.children) {
+            if (child && typeof child === "object") collectTags(child as Record<string, unknown>, out);
+          }
+        }
+        return out;
+      };
+      const tags = collectTags(frag);
+      expect(tags).toContain("table");
+      expect(tags).toContain("thead");
+      expect(tags).toContain("tbody");
+      expect(tags).toContain("ol");
+      expect(tags).toContain("ul");
+      expect(tags).toContain("input");
+      expect(tags).toContain("del");
+      expect(tags).toContain("blockquote");
+      expect(tags).toContain("h6");
+      expect(tags).toContain("a");
+      // Loose ordered list stays a single <ol> with both items and nested <ul>.
+      const ols = frag.children.filter((c) => c.tag === "ol");
+      expect(ols).toHaveLength(1);
+      expect((ols[0]?.children as unknown[])).toHaveLength(2);
+      // Only the https link becomes an <a>; javascript: stays plain text.
+      expect(tags.filter((t) => t === "a")).toHaveLength(1);
     } finally {
       if (prevDoc === undefined) delete (globalThis as { document?: unknown }).document;
       else (globalThis as { document?: unknown }).document = prevDoc;
