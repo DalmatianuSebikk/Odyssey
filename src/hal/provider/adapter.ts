@@ -75,10 +75,37 @@ export interface ProviderHalAdapterOptions {
   readonly minToolRoundGapMs?: number;
 }
 
+function extractSafeProviderErrorDetail(rawText: string | undefined, secret: string | null): string | null {
+  if (!rawText) return null;
+  let code: string | null = null;
+  let message: string | null = null;
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const root = parsed as Record<string, unknown>;
+      const errObj = root["error"] && typeof root["error"] === "object" && !Array.isArray(root["error"])
+        ? (root["error"] as Record<string, unknown>)
+        : root;
+      const rawCode = errObj["code"] ?? errObj["type"];
+      if (typeof rawCode === "string" || typeof rawCode === "number") code = String(rawCode).trim().slice(0, 48);
+      const rawMsg = errObj["message"] ?? errObj["msg"] ?? root["message"];
+      if (typeof rawMsg === "string") message = rawMsg.trim().replace(/\s+/g, " ").slice(0, 200);
+    }
+  } catch {
+    return null;
+  }
+  const combined = [code ? `[${code}]` : "", message ?? ""].filter(Boolean).join(" ").trim();
+  if (!combined) return null;
+  if (secret && secret.length >= 4 && combined.includes(secret)) return null;
+  if (/\b(?:Bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|api[_-]?key\s*[:=]\s*\S+)/i.test(combined)) return null;
+  return combined;
+}
+
 function classifyHttpError(
   status: number,
   bodySignal?: AbortSignal,
   caller?: AbortSignal,
+  safeDetail?: string | null,
 ): {
   readonly errorCode: HalAdapterErrorCode;
   readonly retryable: boolean;
@@ -90,7 +117,7 @@ function classifyHttpError(
   if (bodySignal?.aborted) {
     return { errorCode: "timeout", retryable: false, message: "Provider HTTP error body timed out." };
   }
-  // Provider error bodies can echo authorization headers. Never include them in diagnostics.
+  // Provider error bodies can echo authorization headers. Never include them on auth errors.
   if (status === 401 || status === 403) {
     return {
       errorCode: "auth-error",
@@ -98,18 +125,19 @@ function classifyHttpError(
       message: `Provider rejected authentication/authorization (HTTP ${status})`,
     };
   }
+  const suffix = safeDetail ? ` — ${safeDetail}` : "";
   if (status === 429) {
     return {
       errorCode: "rate-limited",
       retryable: true,
-      message: `Provider rate limit reached (HTTP 429)`,
+      message: `Provider rate limit reached (HTTP 429)${suffix}`,
     };
   }
   const retryable = status >= 500 && status <= 599;
   return {
     errorCode: "provider-http-error",
     retryable,
-    message: `Provider returned HTTP ${status}`,
+    message: `Provider returned HTTP ${status}${suffix}`,
   };
 }
 
@@ -463,8 +491,9 @@ export class ProviderHalAdapter implements HalModelAdapter {
     const secret=slot?(value??this.env[slot])?.trim():null;
     const safeId=(id?:string|null)=>id && !(secret && id.includes(secret)) ? id : null;
     if (response.status < 200 || response.status >= 300) {
-      await readBoundedResponseText(response, 8192).catch(()=>undefined);
-      const classified = classifyHttpError(response.status, response.bodySignal, signal);
+      const errBody = await readBoundedResponseText(response, 8192).catch(()=>undefined);
+      const safeDetail = response.status === 401 || response.status === 403 ? null : extractSafeProviderErrorDetail(errBody, secret ?? null);
+      const classified = classifyHttpError(response.status, response.bodySignal, signal, safeDetail);
       return {
         ok: false,
         adapterIdentity: this.identity,
