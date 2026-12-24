@@ -359,3 +359,57 @@ describe("HAL field web menu", () => {
       .toBe("The offered command choice carries no line of its own.");
   });
 });
+
+describe("HAL free-form field requests", () => {
+  const originPins = { fixtureId: entry.fixtureId, contentHash: entry.contentHash };
+  const standing: HalAssessmentChoice = { id: "request-0", capabilityId: "web.fetch", parameters: { ...originPins, path: "/", method: "GET" } };
+  const root: HalAssessmentChoice = { id: "offer-0", capabilityId: "web.inspect", parameters: fetchParameters };
+  const req = (choices: readonly HalAssessmentChoice[] = [standing]) => request({ allowedCapabilities: ["web.fetch", "web.inspect"], assessmentStep: { step: 1, phaseId: "surface",
+    state: JSON.stringify({ mode: "field-web", scope: { origins: ["https://target.example"], excludePaths: [], respectRobots: true, depth: "full" }, scopeEntries: entries,
+      offers: [], fetched: [], actions: [], observations: [], previousSteps: [], verified: false }),
+    menu: { choices, completionVerified: false, reviewOffered: false } } });
+  const report = { summary: "Nothing established yet.", findings: [], next: [] };
+  const text = (request_: unknown, choice = "request-0") => JSON.stringify({ choice, source: "", reason: "The API answers.", report, ...(request_ === undefined ? {} : { request: request_ }) });
+  const output = (parameters: Record<string, unknown>): HalUntrustedOutput => ({ syntheticMock: false, message: "m", draftClaim: null, expansionRequests: [], notes: [], assessmentIntent: "continue", assessmentRationale: "r",
+    capabilityProposals: [{ proposalId: "p1", missionId: "m", runId: "r", capabilityId: "web.fetch", rationale: "r", parameters }] });
+
+  test("a standing request choice takes the path, method, body and headers the model names and pins them to its own origin", () => {
+    const base = req();
+    expect(validateAssessmentStepRequest(base)).toBeNull();
+    expect(JSON.stringify(assessmentMenuSchema(base))).toContain('"request"');
+    // The request property belongs to the reply of a request choice; a menu without one does not declare it.
+    expect(JSON.stringify(assessmentMenuSchema(req([root])))).not.toContain('"request"');
+    const taken = parseAssessmentMenuResponse(text({ path: "/api/users?id=1", method: "POST", body: "{\"id\":1}", contentType: "application/json", headers: { "x-test": "1" } }), base);
+    if (!taken.ok) throw new Error(taken.reason);
+    expect(taken.output.capabilityProposals[0]).toMatchObject({ capabilityId: "web.fetch", parameters: { ...originPins, path: "/api/users?id=1", method: "POST", body: "{\"id\":1}", contentType: "application/json" } });
+    expect((taken.output.capabilityProposals[0]!.parameters as { headers: { name: string; value: string }[] }).headers).toEqual([{ name: "x-test", value: "1" }]);
+    expect(validateAssessmentStepOutput(taken.output, base)).toBeNull();
+    // A plain GET needs nothing but a path.
+    const plain = parseAssessmentMenuResponse(text({ path: "/health", method: "GET" }), base);
+    if (!plain.ok) throw new Error(plain.reason);
+    expect(plain.output.capabilityProposals[0]!.parameters).toEqual({ ...originPins, path: "/health", method: "GET" });
+    // The prompt names the choice's origin and how to answer it.
+    const system = buildAssessmentMenuMessages(base)[0]!.content;
+    expect(system).toContain('"target":"https://target.example (any path)"');
+    expect(system).toContain("A request-N choice sends any request you name to that choice's origin");
+  });
+
+  test("refuses a request that is missing, malformed, credential-bearing, bound to another origin or sent from another choice", () => {
+    const base = req([standing, root]);
+    const reason = (value: unknown) => { const parsed = parseAssessmentMenuResponse(typeof value === "string" ? value : text(value), base); return parsed.ok ? "accepted" : parsed.reason; };
+    expect(reason(undefined)).toBe("The request choice needs its request object: path and method, with an optional body, contentType and headers.");
+    expect(reason({ method: "GET" })).toBe("request names a path and a method, with an optional body, contentType and headers.");
+    expect(reason({ path: "/a", method: "GET", fixtureId: "scope-1" })).toBe("request names a path and a method, with an optional body, contentType and headers.");
+    expect(reason({ path: "/a", method: "get" })).toBe("Free-form request refused: Field web actions name an uppercase HTTP method token.");
+    expect(reason({ path: "/a", method: "POST", body: "x" })).toBe("Free-form request refused: A field web request body and its content type come together.");
+    expect(reason({ path: "/a", method: "POST", body: "x", contentType: "application/json", headers: { cookie: "session=1" } })).toBe("Free-form request refused: Invalid field web request header.");
+    expect(reason({ path: "/a", method: "GET", headers: { "x-a": "1", "x-b": "2", "x-c": "3", "x-d": "4", "x-e": "5", "x-f": "6", "x-g": "7", "x-h": "8", "x-i": "9" } })).toBe("headers must be an object of at most eight request headers.");
+    // The key belongs to the request choice alone.
+    expect(parseAssessmentMenuResponse(text({ path: "/a", method: "GET" }, "offer-0"), base)).toEqual({ ok: false, reason: "request applies only to a request choice." });
+    // The runtime admits the named request only with the choice's own origin pins and valid parameters.
+    expect(validateAssessmentStepOutput(output({ ...originPins, path: "/api/users?id=1", method: "GET" }), base)).toBeNull();
+    // A pin that names an origin this request does not carry is refused by the contract parse.
+    expect(validateAssessmentStepOutput(output({ ...originPins, fixtureId: "scope-1", path: "/api/users", method: "GET" }), base)).not.toBeNull();
+    expect(validateAssessmentStepOutput(output({ ...originPins, path: "/api/users", method: "get" }), base)).not.toBeNull();
+  });
+});

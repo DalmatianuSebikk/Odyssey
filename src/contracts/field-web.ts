@@ -103,6 +103,14 @@ export const FIELD_DEPTH_METHODS: Readonly<Record<FieldDepth, readonly string[]>
   full: ["*"],
 };
 export const fieldDepthMethods = (depth: FieldDepth): readonly string[] => FIELD_DEPTH_METHODS[depth];
+
+/** The standing menu choice that sends a request the model names to one declared origin (ADR 0095): one per scope entry. */
+export const FIELD_WEB_REQUEST_CHOICE_PREFIX = "request-";
+export const isFieldWebRequestChoice = (choice: { readonly id: string }): boolean => choice.id.startsWith(FIELD_WEB_REQUEST_CHOICE_PREFIX);
+/** A field step lists up to this many open discovery actions: the plan's menu size (ADR 0095). */
+export const FIELD_WEB_MAX_OFFERS = 64;
+/** The most choices a field step menu carries: the offers plus the standing choices (shell, request per origin, script choices). */
+export const FIELD_WEB_MENU_MAX_CHOICES = 72;
 /** Requests per minute a worker script may send to one declared origin through the egress proxy. */
 export const FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN = 120;
 /** Audit action of one request or tunnel a worker script made through the egress proxy. */

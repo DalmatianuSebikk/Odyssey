@@ -8,7 +8,7 @@ import { parseControlInspectParameters } from "../contracts/assessment-profile.t
 import { expectedMcpResult, parseMcpExecutionEvidence, parseMcpInvokeParameters, parseMcpResult } from "../contracts/assessment-mcp.ts";
 import { parseCommandParameters } from "../contracts/assessment-tool.ts";
 import { parseShellParameters } from "../contracts/assessment-action.ts";
-import { FIELD_WEB_CAPABILITIES, formFieldNames, isFieldWebEvidenceItem, parseFieldWebParameters } from "../contracts/field-web.ts";
+import { FIELD_WEB_CAPABILITIES, FIELD_WEB_MENU_MAX_CHOICES, FIELD_WEB_REQUEST_CHOICE_PREFIX, formFieldNames, isFieldWebEvidenceItem, parseFieldWebParameters } from "../contracts/field-web.ts";
 import { canonicalJson, sha256Digest } from "../contracts/index.ts";
 import type {
   HalAdapterIdentity,
@@ -52,6 +52,16 @@ function fieldRequestVariant(offered: unknown, proposed: unknown): boolean {
   // A form keeps its own fields; the model may only fill them.
   if (offeredType === "application/x-www-form-urlencoded" && canonicalJson(formFieldNames(offeredBody)) !== canonicalJson(formFieldNames(proposedBody))) return false;
   try { parseFieldWebParameters(proposed); return true; } catch { return false; }
+}
+
+/** A standing request choice (ADR 0095) carries one origin's pins only: the model's path, method, body and headers
+ * complete it. Scope, depth and excluded paths are decided by the workflow and CHANDRA before a request is sent. */
+function freeFormRequest(choice: { readonly id: string; readonly capabilityId: string; readonly parameters: unknown }, proposed: unknown): boolean {
+  if (!choice.id.startsWith(FIELD_WEB_REQUEST_CHOICE_PREFIX) || choice.capabilityId !== "web.fetch" || typeof proposed !== "object" || proposed === null || Array.isArray(proposed)) return false;
+  const offered = choice.parameters as Record<string, unknown> | null;
+  const record = proposed as Record<string, unknown>;
+  if (offered === null || typeof offered !== "object" || Object.keys(record).some(key => !FIELD_WEB_PARAMETER_KEYS.includes(key)) || record.fixtureId !== offered.fixtureId || record.contentHash !== offered.contentHash) return false;
+  try { parseFieldWebParameters(record); return true; } catch { return false; }
 }
 
 function boundedText(value: unknown, bytes: number): value is string {
@@ -103,7 +113,7 @@ export function validateAssessmentStepRequest(request: HalDomainReasoningRequest
   if (step.menu !== undefined) {
     if (!(exactObject(step.menu, ["choices", "completionVerified"]) || exactObject(step.menu, ["choices", "completionVerified", "reviewOffered"])) ||
         typeof step.menu.completionVerified !== "boolean" || (step.menu.reviewOffered !== undefined && typeof step.menu.reviewOffered !== "boolean") ||
-        !Array.isArray(step.menu.choices) || step.menu.choices.length > 64) return "Invalid assessment action menu.";
+        !Array.isArray(step.menu.choices) || step.menu.choices.length > FIELD_WEB_MENU_MAX_CHOICES) return "Invalid assessment action menu.";
     const hypothesisChoices = step.menu.choices.filter(choice => choice?.capabilityId === "cognition.hypothesize");
     if (hypothesisChoices.length > 0 && (hypothesisChoices.length !== step.menu.choices.length || step.menu.completionVerified)) {
       return "Initial hypothesis choices must be offered independently of other actions or completion.";
@@ -326,7 +336,7 @@ export function validateAssessmentStepOutput(candidate: unknown, request: HalDom
       }
       // The command choice is offered with an empty line; the proposal carries the model's own text.
       const offeredPins = (value: Record<string, unknown>): Record<string, unknown> => { const { command: _command, ...pins } = value; return pins; };
-      if (!menu.choices.some(choice => choice.capabilityId === proposal.capabilityId && (canonicalJson(offeredPins(choice.parameters)) === canonicalJson(offeredPins(boundParameters)) || fieldRequestVariant(choice.parameters, boundParameters)))) {
+      if (!menu.choices.some(choice => choice.capabilityId === proposal.capabilityId && (canonicalJson(offeredPins(choice.parameters)) === canonicalJson(offeredPins(boundParameters)) || fieldRequestVariant(choice.parameters, boundParameters) || freeFormRequest(choice, boundParameters)))) {
         return "Assessment proposal did not match an exact offered action.";
       }
     }

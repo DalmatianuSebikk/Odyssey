@@ -1,5 +1,5 @@
 import { hashCanonicalValue } from "../../contracts/index.ts";
-import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_WORKER_NETWORK_NOTICE } from "../../contracts/field-web.ts";
+import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_REQUEST_CHOICE_PREFIX, FIELD_WEB_WORKER_NETWORK_NOTICE } from "../../contracts/field-web.ts";
 import type { HalAssessmentChoice, HalDomainReasoningRequest, HalMessage } from "../types.ts";
 
 const records = (value: unknown): Record<string, unknown>[] =>
@@ -43,6 +43,9 @@ export function buildFieldWebMenuMessages(
   const authoring = menu!.choices.some(authorsSource);
   const pythonState = state.python as { network?: unknown; tools?: unknown } | undefined;
   const commanding = menu!.choices.some(choice => choice.capabilityId === "shell.run");
+  // The request choices: any request the model names, pinned to one declared origin (ADR 0095).
+  const requesting = menu!.choices.some(choice => choice.id.startsWith(FIELD_WEB_REQUEST_CHOICE_PREFIX));
+  const origins = Array.isArray((state.scope as { origins?: unknown } | undefined)?.origins) ? (state.scope as { origins: unknown[] }).origins : [];
   const commandHistory = (pythonState as { commands?: unknown } | undefined)?.commands;
   // An observation is a view of the stored record: what the step's context budget holds (ADR 0094).
   const viewed = request.untrustedEvidence.some(item => { const parsed = decode(item.rawContent) as { textView?: unknown } | null; return parsed !== null && parsed.textView !== undefined && parsed.textView !== null; });
@@ -76,7 +79,12 @@ export function buildFieldWebMenuMessages(
       "The container reaches the network only through the survey proxy: the declared origins (127.0.0.1 and localhost mean the operator's own machine) and the package index. Output is cut to 64 KiB and a line may run up to ten minutes, so give a tool a delay or rate.",
       ...(commandHistory !== undefined && commandHistory !== null ? ["data.python.commands lists the lines that already ran in this survey with their status: do not repeat one that succeeded unless a later observation needs it. The same line runs at most twice."] : []),
     ] : []),
-    `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.capabilityId === "shell.run" ? "worker shell" : choice.parameters.path ?? choice.parameters.scriptId,
+    // The request choice: what it sends and what refuses it (ADR 0095).
+    ...(requesting ? [
+      'A request-N choice sends any request you name to that choice\'s origin: return "request": {"path":"<path with its query>","method":"<method>","body":"<text>","contentType":"<type>","headers":{"<name>":"<value>"}}. body, contentType and headers are optional and follow the header rules below.',
+      "The request must stay inside the origin, use a method the depth permits and avoid excluded paths; anything else is refused before it is sent, and the reason appears in previousSteps.",
+    ] : []),
+    `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.capabilityId === "shell.run" ? "worker shell" : choice.id.startsWith(FIELD_WEB_REQUEST_CHOICE_PREFIX) ? `${origins[Number(choice.id.slice(FIELD_WEB_REQUEST_CHOICE_PREFIX.length))] ?? "origin"} (any path)` : choice.parameters.path ?? choice.parameters.scriptId,
       ...(choice.parameters.method !== undefined && choice.parameters.method !== "GET" ? { method: choice.parameters.method } : {}),
       ...(typeof choice.parameters.body === "string" ? { body: choice.parameters.body.slice(0, 160) } : {}), reason: reasonOf(choice),
       ...(offered.get(choice.id)?.robots === "disallowed" ? { robots: "disallowed" } : {}) })))}.`,

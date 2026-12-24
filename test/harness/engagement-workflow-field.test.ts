@@ -97,7 +97,8 @@ test("field action identities are unique even when the model repeats its proposa
 });
 
 test("an unlisted proposal is refused before any request without ending the assessment", async () => {
-  // The menu never offers an excluded path, so the model cannot even express it.
+  // The menu never offers an excluded path. A named request can express it (ADR 0095), and the
+  // host refuses it before any request is sent.
   const { store, fetches, drive } = rig([requestAction("web.fetch", "/private/secret"), fieldMenuChoice(fieldChoiceFor("/")), done], { excludePaths: ["/private/"] });
   try {
     const run = await drive();
@@ -105,7 +106,7 @@ test("an unlisted proposal is refused before any request without ending the asse
     expect(fetches).toEqual([FIELD_ORIGIN + "/"]);
     const steps = store.engagements.listSteps("m", run.runId);
     expect(steps.map(step => step.status)).toEqual(["failed", "completed", "completed"]);
-    expect(steps[0]!.reason).toMatch(/did not match an exact offered action/);
+    expect(steps[0]!.reason).toMatch(/approved field web scope/);
     expect(store.listEvidence("m", run.runId).length).toBe(1);
     expect(store.engagements.listConcerns("m", "e")).toEqual([]);
   } finally { store.close(); }
@@ -251,4 +252,51 @@ test("a review request from a started survey is refused and the survey goes on",
     expect(store.engagements.listConcerns("m", "e")).toEqual([]);
     expect(fetches).toEqual([FIELD_ORIGIN + "/"]);
   } finally { store.close(); }
+});
+
+/** Selects the standing request choice of the first origin and names a request for it. */
+const freeForm = (named: Record<string, unknown>): Script => request => {
+  const choice = request.assessmentStep!.menu!.choices.find(item => item.id === "request-0");
+  if (!choice) throw new Error("The step offers no request choice.");
+  const rationale = "Ask the origin for a record the survey has not listed.";
+  return { ...fieldBase(), assessmentIntent: "continue", assessmentRationale: rationale,
+    capabilityProposals: [{ proposalId: "proposal-request", capabilityId: "web.fetch", missionId: request.missionId, runId: request.runId, rationale, parameters: { ...choice.parameters, ...named } }] };
+};
+
+test("a request the model names runs inside its origin with the method, body and headers it gave", async () => {
+  const { fetches, requests, seen, drive } = rig([
+    fieldMenuChoice(fieldChoiceFor("/")),
+    freeForm({ path: "/api/users?id=1", method: "GET" }),
+    freeForm({ path: "/api/users", method: "POST", body: "{\"id\":1}", contentType: "application/json", headers: [{ name: "x-test", value: "1" }] }),
+    freeForm({ path: "/api/users/1", method: "DELETE" }),
+    done,
+  ], { depth: "full" });
+  const run = await drive();
+  expect(run.state).toBe("completed");
+  expect(fetches).toEqual([FIELD_ORIGIN + "/", FIELD_ORIGIN + "/api/users?id=1", FIELD_ORIGIN + "/api/users", FIELD_ORIGIN + "/api/users/1"]);
+  expect(requests.slice(1).map(item => item.method)).toEqual(["GET", "POST", "DELETE"]);
+  expect(requests[2]!.body).toBe("{\"id\":1}");
+  expect(JSON.stringify(requests[2])).toContain("x-test");
+  // The standing choice sits in the menu before the listed offers, one per declared origin.
+  const menu = seen[1]!.assessmentStep!.menu!;
+  expect(menu.choices[0]).toMatchObject({ id: "request-0", capabilityId: "web.fetch", parameters: { path: "/", method: "GET" } });
+  expect(menu.choices.filter(choice => choice.id.startsWith("request-"))).toHaveLength(1);
+});
+
+test("a named request the scope or the depth refuses stops before any request is sent, and the model reads why", async () => {
+  // Read-only depth: the method is outside what the scope permits.
+  const readOnly = rig([freeForm({ path: "/api/users", method: "POST" }), fieldMenuChoice(fieldChoiceFor("/")), done], { depth: "read-only" });
+  const run = await readOnly.drive();
+  expect(run.state).toBe("completed");
+  expect(readOnly.fetches).toEqual([FIELD_ORIGIN + "/"]);
+  const steps = readOnly.store.engagements.listSteps("m", run.runId);
+  expect(steps.map(step => step.status)).toEqual(["failed", "completed", "completed"]);
+  expect(steps[0]!.reason).toContain("does not match the approved field web scope");
+  expect(JSON.parse(readOnly.seen[1]!.assessmentStep!.state).previousSteps[0].reason).toContain("does not match the approved field web scope");
+  // An excluded path is refused the same way at the widest depth.
+  const excluded = rig([freeForm({ path: "/api/users", method: "GET" }), fieldMenuChoice(fieldChoiceFor("/")), done], { excludePaths: ["/api"] });
+  const runExcluded = await excluded.drive();
+  expect(runExcluded.state).toBe("completed");
+  expect(excluded.fetches).toEqual([FIELD_ORIGIN + "/"]);
+  expect(excluded.store.engagements.listSteps("m", runExcluded.runId)[0]!.status).toBe("failed");
 });

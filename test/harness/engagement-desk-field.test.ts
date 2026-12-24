@@ -490,7 +490,9 @@ function hostedProvider() {
     const actions = JSON.parse(line("Available actions: ") || "[]") as { choice: string; action: string; target?: string }[];
     const allowed = line("Allowed choice IDs: ").split(", ");
     const root = actions.find(item => item.action === "web.fetch" && item.target === "/");
-    const choice = root && replies === 0 ? root.choice : allowed.includes("done") ? "done" : actions[0]!.choice;
+    // The standing request choice carries no request of its own; this scripted model takes a listed action instead.
+    const listed = actions.filter(item => !String(item.choice).startsWith("request-"));
+    const choice = root && replies === 0 ? root.choice : allowed.includes("done") ? "done" : listed[0]!.choice;
     const reply = JSON.stringify({ choice, source: "", reason: "Survey the approved surface." });
     const content = replies++ === 0 ? "```json\n" + reply + "\n```" : reply;
     return { ok: true, latencyMs: 1, response: { status: 200, headers: {}, body: null,

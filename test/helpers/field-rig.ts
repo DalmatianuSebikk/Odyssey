@@ -48,9 +48,9 @@ export interface FieldMenu { readonly choices: readonly HalAssessmentChoice[]; r
 /** A valid isolated analysis: reads every committed observation and prints one JSON object. */
 export const FIELD_SCRIPT_SOURCE = 'import json, sys\nentries = json.load(sys.stdin)\nprint(json.dumps({"rows": len(entries)}))\n';
 
-/** The offered choice that requests exactly this path. */
+/** The listed offer that requests exactly this path; a standing request choice (ADR 0095) is never taken by a script. */
 export const fieldChoiceFor = (path: string) => (menu: FieldMenu): HalAssessmentChoice => {
-  const choice = menu.choices.find(item => item.parameters.path === path);
+  const choice = menu.choices.find(item => !item.id.startsWith("request-") && item.parameters.path === path);
   if (!choice) throw new Error("No offered choice requests " + path + ".");
   return choice;
 };

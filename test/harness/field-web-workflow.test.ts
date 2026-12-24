@@ -5,7 +5,7 @@ import { FIELD_WEB_MAX_OFFERS, FIELD_WEB_MENU_MAX_CHOICES, compileFieldStep, fie
 import { MonolithStore } from "../../src/monolith/index.ts";
 import { assessmentActionDigest, type WebAssessmentAction } from "../../src/contracts/assessment-action.ts";
 import { authorizeAssessmentAction } from "../../src/chandra/assessment-policy.ts";
-import { FIELD_WEB_PROBE_PATHS, FIELD_WEB_WORDLIST } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_PROBE_PATHS, FIELD_WEB_WORDLIST, fieldScopeEntries, parseFieldWebScope } from "../../src/contracts/field-web.ts";
 import { parseScriptRevision } from "../../src/contracts/assessment-workspace.ts";
 import type { AssessmentPhase } from "../../src/contracts/engagement.ts";
 import type { AuditRecord } from "../../src/contracts/types.ts";
@@ -126,13 +126,16 @@ describe("field web offers", () => {
     expect(fresh.slice(0, 12).map(offer => offer.parameters.path)).toEqual(four(["/", "/robots.txt", "/sitemap.xml"]));
     expect(fresh.slice(0, 4).every(offer => offer.capabilityId === "web.inspect")).toBe(true);
     expect(fresh.slice(12, 28).map(offer => offer.parameters.path)).toEqual(four([...FIELD_WEB_PROBE_PATHS]));
-    expect(fresh.slice(28).map(offer => offer.parameters.path)).toEqual(four([FIELD_WEB_WORDLIST[0]!, FIELD_WEB_WORDLIST[1]!, FIELD_WEB_WORDLIST[2]!]));
+    // The menu keeps up to 64 offers (ADR 0095): after the probes the discovery wordlist fills the rest.
+    expect(fresh.slice(28)).toHaveLength(FIELD_WEB_MAX_OFFERS - 28);
+    expect(fresh.slice(28).map(offer => offer.parameters.path)).toEqual(four(FIELD_WEB_WORDLIST.slice(0, (FIELD_WEB_MAX_OFFERS - 28) / 4)));
     const roots = setup.entries.map((_, index) => receipt(setup, { actionId: `root-${index}`, fixtureIndex: index }, "succeeded", `ev-root-${index}`));
     const after = fieldWebOffers({ ...input, receipts: roots });
     expect(after).toHaveLength(FIELD_WEB_MAX_OFFERS);
     expect(after.slice(0, 8).map(offer => offer.parameters.path)).toEqual(four(["/robots.txt", "/sitemap.xml"]));
     expect(after.slice(8, 24).map(offer => offer.parameters.path)).toEqual(four([...FIELD_WEB_PROBE_PATHS]));
-    expect(after.slice(24).map(offer => offer.parameters.path)).toEqual(four(FIELD_WEB_WORDLIST.slice(0, 4)));
+    expect(after.slice(24)).toHaveLength(FIELD_WEB_MAX_OFFERS - 24);
+    expect(after.slice(24).map(offer => offer.parameters.path)).toEqual(four(FIELD_WEB_WORDLIST.slice(0, (FIELD_WEB_MAX_OFFERS - 24) / 4)));
   }));
 });
 
@@ -204,7 +207,8 @@ describe("field step compilation", () => {
       expect(request.untrustedEvidence[0]!.basis).toBe("observed");
       expect(request.allowedCapabilities).toEqual(["web.fetch"]);
       expect(request.assessmentStep!.menu?.completionVerified).toBe(true);
-      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(Array.from({ length: 2 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length }, (_, index) => `offer-${index}`));
+      // One standing request choice per declared origin precedes the offers (ADR 0095).
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["request-0", ...Array.from({ length: 2 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length }, (_, index) => `offer-${index}`)]);
       expect(request.trustedFraming.dataBoundaryNotice.startsWith("FIELD-WEB:")).toBe(true);
       expect(request.trustedFraming.requiredEvidenceRoles).toEqual(["response"]);
     } finally { store.close(); }
@@ -309,10 +313,11 @@ describe("field step menu", () => {
     const { store, setup } = prepared();
     try {
       const { request } = compileFieldStep({ store, run: setup.run, engagement: setup.engagement, plan: setup.plan, step: { sequence: 1, phaseId: "surface" } as AssessmentStepRecord, now: FIELD_NOW });
-      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(Array.from({ length: freshOffers().length }, (_, index) => `offer-${index}`));
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["request-0", ...Array.from({ length: freshOffers().length }, (_, index) => `offer-${index}`)]);
       expect(request.assessmentStep!.menu?.completionVerified).toBe(false);
       expect(request.allowedCapabilities).toEqual(["web.fetch", "web.inspect"]);
-      expect(request.assessmentStep!.menu?.choices[0]).toEqual({ id: "offer-0", capabilityId: "web.inspect",
+      // The first offer is the root of the first origin, right after the standing request choice.
+      expect(request.assessmentStep!.menu?.choices[1]).toEqual({ id: "offer-0", capabilityId: "web.inspect",
         parameters: { fixtureId: "scope-0", contentHash: setup.entries[0]!.contentHash, path: "/", method: "GET" } });
     } finally { store.close(); }
   });
@@ -429,7 +434,7 @@ describe("field step menu", () => {
       expect(state.attemptedSources).toEqual([revision.sourceDigest]);
       expect(request.allowedCapabilities).toEqual(["python.run", "web.fetch"]);
       // The run budget holds the whole menu after one acquisition; the script choice comes first.
-      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["run-1", ...Array.from({ length: 2 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length }, (_, index) => `offer-${index}`)]);
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["request-0", "run-1", ...Array.from({ length: 2 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length }, (_, index) => `offer-${index}`)]);
     } finally { store.close(); }
   });
 });
@@ -448,4 +453,24 @@ describe("field step menu with a required analysis", () => {
     expect(satisfied.completionVerified).toBe(true);
     expect(fieldMenu({ runId: "r", offers, python: null, verified: true }).reviewOffered).toBe(false);
   });
+});
+
+test("a field menu holds 64 offers behind one standing request choice per declared origin", () => {
+  const scope = parseFieldWebScope({ origins: ["https://a.example", "https://b.example", "https://c.example", "https://d.example"], excludePaths: [], respectRobots: true, allowPrivateAddresses: false });
+  const entries = fieldScopeEntries(scope);
+  expect(FIELD_WEB_MAX_OFFERS).toBe(64);
+  expect(FIELD_WEB_MENU_MAX_CHOICES).toBeGreaterThan(FIELD_WEB_MAX_OFFERS);
+  const requests = fieldMenu({ runId: "r", offers: [], python: null, verified: false, requests: entries });
+  expect(requests.choices.map(choice => choice.id)).toEqual(["request-0", "request-1", "request-2", "request-3"]);
+  expect(requests.choices.map(choice => choice.parameters.fixtureId)).toEqual(entries.map(entry => entry.fixtureId));
+  expect(requests.choices.every(choice => choice.capabilityId === "web.fetch" && choice.parameters.path === "/" && choice.parameters.method === "GET")).toBe(true);
+  // Standing choices are never crowded out: the offers fill what is left up to the menu bound.
+  const many = Array.from({ length: 80 }, (_, index) => ({ id: `offer-${index}`, capabilityId: "web.fetch" as const,
+    parameters: { fixtureId: entries[0]!.fixtureId, contentHash: entries[0]!.contentHash, path: `/p${index}`, method: "GET" }, reason: "Discovered link.", robots: "allowed" as const }));
+  const full = fieldMenu({ runId: "r", offers: many, python: null, verified: false, requests: entries });
+  expect(full.choices).toHaveLength(FIELD_WEB_MENU_MAX_CHOICES);
+  expect(full.choices.slice(0, 4).map(choice => choice.id)).toEqual(["request-0", "request-1", "request-2", "request-3"]);
+  expect(full.choices.filter(choice => choice.id.startsWith("offer-"))).toHaveLength(FIELD_WEB_MENU_MAX_CHOICES - 4);
+  // Without declared origins no request choice exists.
+  expect(fieldMenu({ runId: "r", offers: [], python: null, verified: false }).choices).toEqual([]);
 });

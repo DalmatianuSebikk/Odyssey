@@ -18,14 +18,13 @@ import type { MonolithStore } from "../monolith/store.ts";
 import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/engagement.ts";
 import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
 import type { MissionReport } from "../contracts/mission-report.ts";
-import { FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_VIEW_RESERVE_UNITS, fieldWebEvidenceView, fieldWebTextShares } from "../contracts/field-web.ts";
+import { FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_REQUEST_CHOICE_PREFIX, FIELD_WEB_VIEW_RESERVE_UNITS, fieldWebEvidenceView, fieldWebTextShares } from "../contracts/field-web.ts";
 import { resolveContextBudget } from "../ae35/budget.ts";
 import type { ShellParameters } from "../contracts/assessment-action.ts";
 
-/** The model sees at most this many open actions and this much evidence per step. */
-export const FIELD_WEB_MAX_OFFERS = 40;
-/** The most choices a field step menu carries; it equals the HAL menu bound (ADR 0090). */
-export const FIELD_WEB_MENU_MAX_CHOICES = 64;
+/** Offer and menu bounds live with the field contract, where the HAL runtime reads them too. */
+import { FIELD_WEB_MAX_OFFERS, FIELD_WEB_MENU_MAX_CHOICES } from "../contracts/field-web.ts";
+export { FIELD_WEB_MAX_OFFERS, FIELD_WEB_MENU_MAX_CHOICES };
 /** Offers kept when the whole surface does not fit the step budget: roots, robots, sitemap and forms come first. */
 export const FIELD_WEB_NARROW_OFFERS = 12;
 /** The step budget every engagement kept before a survey followed its reasoner's declared window. */
@@ -220,6 +219,8 @@ export function fieldMenu(input: {
   readonly analysisSatisfied?: boolean;
   /** The pinned worker takes a shell line: one standing choice runs it inside the worker (ADR 0093). */
   readonly shell?: boolean;
+  /** One standing request choice per declared origin (ADR 0095): the model names the request in the reply. */
+  readonly requests?: readonly FieldWebScopeEntry[];
 }): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean; readonly reviewOffered: boolean } {
   const { python, offers, verified } = input;
   const choices: HalAssessmentChoice[] = [];
@@ -228,6 +229,12 @@ export function fieldMenu(input: {
   if (python && input.shell === true) {
     choices.push({ id: "command", capabilityId: "shell.run", parameters: { command: "", environmentDigest: python.workerEnvironmentDigest } });
   }
+  // One standing request choice per declared origin (ADR 0095). The host pins the origin; the model names path,
+  // method and an optional body and headers in the reply's request object. The workflow refuses what the scope,
+  // the depth or the excluded paths do not admit before any request is sent.
+  (input.requests ?? []).forEach((entry, index) => {
+    choices.push({ id: FIELD_WEB_REQUEST_CHOICE_PREFIX + index, capabilityId: "web.fetch", parameters: { fixtureId: entry.fixtureId, contentHash: entry.contentHash, path: "/", method: "GET" } });
+  });
   // Script choices stay available for the whole survey: a saved revision runs, one that ran may run
   // once more and is always repaired. Repairs have no cap of their own; the survey's step and
   // action budgets bound the branch (ADR 0087, ADR 0091).
@@ -455,6 +462,8 @@ export function compileFieldStep(input: {
   const python = fieldPythonState({ store, engagement, run, plan, phase, receipts, acquired });
   // The shell choice exists only when the engagement, the phase and the run all admit it (ADR 0093).
   const shell = python !== null && phase.capabilities.includes("shell.run") && run.pinned.allowedCapabilities.includes("shell.run");
+  // The request choices exist when the phase admits web.fetch (ADR 0095).
+  const requests = phase.capabilities.includes("web.fetch") ? engagement.fixtures : [];
   const verified = fieldPhaseVerified(phase, receipts);
   const analysisSatisfied = fieldAnalysisSatisfied(receipts);
   // The compact variant drops older pins that no saved script reads and shortens
@@ -526,7 +535,7 @@ export function compileFieldStep(input: {
   const requestFor = (compiled: Compiled, compact: boolean, offerLimit: number): HalDomainReasoningRequest => {
     const observations=compiled.request.untrustedEvidence.map(item=>parseFieldWebAcquisition(JSON.parse(item.rawContent)));
     const surface = pythonFor(compact);
-    const menu = fieldMenu({ runId: run.runId, offers: offers.slice(0, offerLimit), python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied, shell });
+    const menu = fieldMenu({ runId: run.runId, offers: offers.slice(0, offerLimit), python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied, shell, requests });
     const rules=[...compiled.request.trustedFraming];
     if(compiled.request.knowledgeReferences?.some(ref=>ref.extensionId==="knowledge-pack.odyssey-public-advisory-cache")){
       rules.push("Use the cached public advisory as reference data: mention its CVE ID and stated fix or affected-range fact when available. Record target applicability as unknown without matching inventory and patch evidence.");

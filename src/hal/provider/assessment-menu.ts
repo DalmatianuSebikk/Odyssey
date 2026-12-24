@@ -1,5 +1,5 @@
 import { deriveStableId, hashCanonicalValue, sha256Digest } from "../../contracts/index.ts";
-import { formFieldNames, parseFieldWebParameters } from "../../contracts/field-web.ts";
+import { formFieldNames, isFieldWebRequestChoice, parseFieldWebParameters, type FieldWebParameters } from "../../contracts/field-web.ts";
 import { missionReportSchema, parseMissionReport } from "../../contracts/mission-report.ts";
 import { isCognitiveCapability, parseAssessmentProfileResultPin, profileInterpretationInstructions, readProfileInterpretation } from "../../contracts/assessment-cognition.ts";
 import { metadataVisibility, profileInterpretationChoices } from "./assessment-profile-choices.ts";
@@ -87,6 +87,9 @@ export function assessmentMenuSchema(request: HalDomainReasoningRequest): Record
     // A body-bearing choice may carry what it sends (ADR 0090); none of the three is required.
     ...(request.assessmentStep!.menu!.choices.some(carriesBody)
       ? { fields: { type: "object", additionalProperties: { type: "string" } }, body: { type: "string" }, headers: { type: "object", additionalProperties: { type: "string" } } } : {}),
+    // A request choice takes the request the model names (ADR 0095); it is present only in that choice's reply.
+    ...(request.assessmentStep!.menu!.choices.some(isFieldWebRequestChoice)
+      ? { request: { type: "object", additionalProperties: false, required: ["path", "method"], properties: { path: { type: "string" }, method: { type: "string" }, body: { type: "string" }, contentType: { type: "string" }, headers: { type: "object", additionalProperties: { type: "string" } } } } } : {}),
   } };
 }
 
@@ -398,8 +401,10 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   // The report is the model's running account (ADR 0091): it is counted as a reply key but read apart from the keys that fill a request.
   const requestKeys = fieldSurvey ? ["fields", "body", "headers"].filter(key => Object.hasOwn(r, key)) : [];
   const reportGiven = fieldSurvey && Object.hasOwn(r, "report");
+  // A standing request choice (ADR 0095) takes the request the model names in a key of its own.
+  const requestGiven = fieldSurvey && Object.hasOwn(r, "request");
   const keys = ["choice", "source", "reason", ...(initial ? ["probability"] : []), ...(mcpInterpretation ? ["mcpConflictCount", "mcpUnknownCount"] : []), ...(profilePin ? ["profileConclusion"] : [])];
-  if (Object.keys(r).length !== keys.length + requestKeys.length + (reportGiven ? 1 : 0) || !keys.every(key => Object.hasOwn(r, key)) || typeof r.choice !== "string" || typeof r.source !== "string" || typeof r.reason !== "string" ||
+  if (Object.keys(r).length !== keys.length + requestKeys.length + (reportGiven ? 1 : 0) + (requestGiven ? 1 : 0) || !keys.every(key => Object.hasOwn(r, key)) || typeof r.choice !== "string" || typeof r.source !== "string" || typeof r.reason !== "string" ||
       (initial && (typeof r.probability !== "number" || !Number.isFinite(r.probability) || r.probability < 0 || r.probability > 1))) {
     return reject(initial ? "Initial hypothesis reply requires choice, source, reason and a probability in [0,1]." : "Assessment menu reply requires exactly choice, source and reason.");
   }
@@ -413,6 +418,28 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   const authoring = choice !== undefined && authorsSource(choice);
   const commanding = choice !== undefined && authorsCommand(choice);
   if (commanding && !r.source.trim()) return reject("The command choice needs its shell line in source.");
+  const requesting = choice !== undefined && isFieldWebRequestChoice(choice);
+  if (requestGiven && !requesting) return reject("request applies only to a request choice.");
+  if (requesting && !requestGiven) return reject("The request choice needs its request object: path and method, with an optional body, contentType and headers.");
+  let namedRequest: FieldWebParameters | null = null;
+  if (requesting && requestGiven) {
+    const named = r.request as unknown;
+    const record = typeof named === "object" && named !== null && !Array.isArray(named) ? named as Record<string, unknown> : null;
+    if (record === null || Object.keys(record).some(key => !["path", "method", "body", "contentType", "headers"].includes(key)) ||
+        typeof record.path !== "string" || typeof record.method !== "string") {
+      return reject("request names a path and a method, with an optional body, contentType and headers.");
+    }
+    // The model writes headers as a name/value object; the request carries them as a list with lowercase names (ADR 0090).
+    if (record.headers !== undefined && (typeof record.headers !== "object" || record.headers === null || Array.isArray(record.headers) || Object.keys(record.headers as Record<string, unknown>).length > 8)) {
+      return reject("headers must be an object of at most eight request headers.");
+    }
+    const { headers, ...rest } = record;
+    const listed = headers === undefined ? {} : { headers: Object.entries(headers as Record<string, unknown>).map(([name, value]) => ({ name: name.toLowerCase(), value }))
+      .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) };
+    try {
+      namedRequest = parseFieldWebParameters({ ...choice.parameters, ...rest, ...listed });
+    } catch (error) { return reject("Free-form request refused: " + (error instanceof Error ? error.message : "invalid request.")); }
+  }
   // In a field survey a stray program beside a non-authoring choice is never used, so a small model's slip is ignored instead of failing the step. The laboratory menu keeps refusing it.
   if (authoring ? !r.source.trim() : r.source !== "" && !fieldSurvey) return reject(fieldSurvey ? "Source is required for script authoring choices." : "Source is required only for script authoring choices.");
   const source = authoring ? unfencedSource(r.source) : r.source;
@@ -431,6 +458,7 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
     proposalId: deriveStableId("proposal", [request.missionId, request.runId, request.assessmentStep!.step, choice.id]),
     missionId: request.missionId, runId: request.runId, capabilityId: choice.capabilityId,
     rationale: r.reason, parameters: authoring ? { ...choice.parameters, purpose: r.reason, source } :
+      namedRequest !== null ? { ...namedRequest } :
       commanding ? { ...choice.parameters, command: r.source } :
       choice.capabilityId === "cognition.hypothesize" ? { ...choice.parameters, probability: r.probability } :
       choice.capabilityId === "cognition.verify" ? { ...choice.parameters,
