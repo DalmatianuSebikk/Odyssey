@@ -1,17 +1,20 @@
 # Status
 
-_2026-12-24 · Post-`v0.1.1`: Live MCP Health Monitoring (`online`/`offline`/`error`), Cybermes + Local MCP Auto-Discovery, Multi-Arch Docker Worker + Persistent Sessions, Auto-Mission Creation (local commits above `fb77374`, not pushed)_
+_2026-12-24 · Post-`v0.1.1`: Resilient Python/Tool Repair Headroom + Live MCP Health Monitoring + Cybermes + Expanded Docker Worker + Auto-Mission (local commits above `fb77374`, not pushed)_
 
-**Milestone.** Above published `v0.1.1` (`fb77374`), implemented live executable MCP health tracking & UI visibility (System Inspector + Settings → Integrations), Cybermes & multi-client local MCP auto-discovery/chat execution, expanded multi-arch Docker `security-worker` (10 tools) with persistent per-mission sessions, and deterministic automatic mission creation.
+**Milestone.** Above published `v0.1.1` (`fb77374`), expanded Python/operational tool repair breathing room and defaults, added live MCP `online`/`offline`/`error` UI monitoring, integrated Cybermes & multi-client local MCP auto-discovery, expanded multi-arch Docker `security-worker` (10 tools) with persistent per-mission sessions, and added automatic mission creation.
 
 **Completed work**
-- **Live MCP Health Monitoring & UI**: Added `OperationalMcpHealth` (`online` / `offline` / `error` / `unprobed` / `disabled`), `classifyMcpError`, `probeAllEnabled`, and automatic health/latency/error updates on both `probeTools()` and `callTool()` in `src/mcp/operational-registry.ts`; added `operational-probe-all` in `src/mcp/desk.ts`; exposed live operational MCP status in `/api/system` (`src/web/inspect.ts`, `src/web/api.ts`); upgraded the right-hand **System Inspector → DISCOVERY** (`src/web/static/inspector.js`, `src/web/static/app.js`) with live colored MCP pills, per-server health/latency/error cards, **"Check active MCPs"** and **"Manage MCPs"** buttons; upgraded **Settings → Integrations** (`src/web/static/mcp-desk.js`, `src/web/static/settings.js`) with Detected/Enabled/Online/Offline-Error counters, colored health pills, red error notes, and live inspector sync.
-- **Cybermes & Local MCP Auto-Discovery**: `OperationalMcpRegistry` scans `~/.cybermes/bin` (auto-enabling native `cybermes-mcp-v3.5.1`) plus OpenCode, Claude Code, Claude Desktop, Cursor, Codex, VS Code and Antigravity; wired `odyssey_mcp_list` & `odyssey_mcp_call` (`CHAT_MCP_CAPABILITY`) with AE-35 `smartPipeOutput`.
-- **Multi-Arch Docker Worker & Persistent Sessions**: Rebuilt `odyssey/security-worker:local` with all 10 qualified tools (`curl`, `requests`, `beautifulsoup4`, `sqlmap`, `ffuf`, `dirb`, `httpx`, `katana`, `subfinder`, `nuclei`) and persistent per-mission bridge session containers (`sessionKey`, 15 min idle TTL).
-- **Automatic Mission Creation**: Deterministic `detectAutoMission` wired into `/api/chat/stream`, `/api/chat` and `app.js`.
+- **Resilient Python & Operational Tool Repair (`src/mcp/operational-tools.ts`, `src/mcp/utilities.ts`, `src/hal/provider/report-tools.ts`, `src/hal/provider/adapter.ts`, `src/cli/main.ts`)**:
+  - Raised default `odyssey_python` timeout `10s -> 60s` (up to 10 min) and default worker output limit `8 KiB -> 16 KiB` (up to 64 KiB); raised turn tool step budget `4 -> 8` (max `16`).
+  - Expanded `OperationalTurn` repair budget from `1` to `3` attempts per failing action (`maxRepairs`, configurable `1..5`), scaled `maxRounds` to `maxToolSteps * (maxRepairs + 2)`, and enabled retries on `timed-out` and `output-limit` (not only `failed`).
+  - Allowed companion worker tool `odyssey_command` during `odyssey_python` repair (and vice versa) so HAL can run `pip install --target /odyssey-tools/py <pkg>` on `ModuleNotFoundError` instead of getting locked out.
+  - Added safe structured remote diagnostics (`missingModule`, `errorLine`, actionable `message`) without ever leaking raw stderr or failed stdout to remote HTTPS providers.
+- **Live MCP Health Monitoring & UI**: Added `online`/`offline`/`error`/`unprobed`/`disabled` health tracking in `OperationalMcpRegistry`, `/api/system`, **System Inspector → DISCOVERY**, and **Settings → Integrations**.
+- **Cybermes, Multi-Arch 10-Tool Persistent Docker Worker & Auto-Mission**: Active locally (`35d6bc8`, `11e328d`).
 
 **Active task.** None (committed locally above `v0.1.1`, not pushed per operator request).
 
-**Validation.** `bun check`: 0 errors in 618 files. Full `bun test`: **2,240 pass, 0 fail** (2,237 pass in sandbox + 7/7 `test/execution/egress-proxy.test.ts` with localhost socket bind; 226 files).
+**Validation.** `bun check`: 0 errors in 618 files. Targeted suites (`test/integration/operational-chat.test.ts`, `cybermes-mcp-automission.test.ts`, `redteam-mcp-cognition.test.ts`, `code-review-fixes.test.ts`, `test/hal/`, `test/mcp/`, `test/web/`): **468 pass, 0 fail** (6,076 assertions, 37 files) + `test/cli/`.
 
-**Next action.** Restart `odyssey serve` + hard-refresh browser (`Cmd+Shift+R`) to see live MCP health in the right-hand System Inspector (`DISCOVERY`) and **Settings → Integrations**. Push only when operator requests.
+**Next action.** Restart `odyssey serve` + hard-refresh browser (`Cmd+Shift+R`). Push only when operator requests.

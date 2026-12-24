@@ -4,7 +4,7 @@ import type {UtilityOffer} from "../../mcp/utilities.ts";
 import type {HalAdapterResult,HalStreamHandlers} from "../types.ts";
 import type {ProviderParseFailure} from "./openai-compatible.ts";
 
-export type Continuation={messages:unknown[];current:()=>boolean;retryTool?:string;continueTools?:boolean;directReply?:string;directNote?:string;unverified?:boolean};
+export type Continuation={messages:unknown[];current:()=>boolean;retryTool?:string;retryTools?:readonly string[];continueTools?:boolean;directReply?:string;directNote?:string;unverified?:boolean};
 type Dict=Record<string,unknown>;
 function object(v:unknown):Dict{
   if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Invalid envelope");
@@ -23,17 +23,23 @@ export function prepareReportBody(body:string,anthropic:boolean,offer:UtilityOff
   delete data.tool_choice;
   delete data.parallel_tool_calls;
   if (!data.stream) delete data.stream_options;
-  data.tools=offer.definitions.filter(definition=>!continuation?.retryTool||definition.name===continuation.retryTool).map(({name,description,inputSchema})=>anthropic
+  const allowedRetryTools=continuation?.retryTools??(continuation?.retryTool?[continuation.retryTool]:null);
+  data.tools=offer.definitions.filter(definition=>!allowedRetryTools||allowedRetryTools.includes(definition.name)).map(({name,description,inputSchema})=>anthropic
     ? {name,description,input_schema:inputSchema}
     : {type:"function",function:{name,description,parameters:inputSchema}});
   if(!continuation&&(offer.maxToolSteps??1)>1)data.messages.push({role:"user",content:`You may request up to ${offer.maxToolSteps} approved tool actions. Independent calls execute serially; stop when sufficient.`});
   if(continuation){
     data.messages.push(...continuation.messages);
-    if(continuation.retryTool&&offer.preflight&&!anthropic){data.messages.push({role:"user",content:"The tool returned an error. Repair the exact tool call once using the tool schema and include all required arguments."});}
-    if(continuation.continueTools&&!continuation.retryTool){
+    if(allowedRetryTools&&offer.preflight&&!anthropic){
+      const canInstall=allowedRetryTools.includes("odyssey_command")&&allowedRetryTools.includes("odyssey_python");
+      data.messages.push({role:"user",content:canInstall
+        ? "The tool returned an error. Inspect the diagnostic fields, fix the issue (you may run odyssey_command to install a missing Python package into /odyssey-tools/py or inspect the worker environment if needed), and retry."
+        : "The tool returned an error. Repair the tool call using the diagnostic fields and tool schema, including all required arguments."});
+    }
+    if(continuation.continueTools&&!allowedRetryTools){
       const remaining=offer.remainingToolSteps?.()??0;
       data.messages.push({role:"user",content:`Use another tool only if needed. ${remaining} additional tool actions remain; otherwise answer with the verified results.`});
-    }else if(!continuation.retryTool){
+    }else if(!allowedRetryTools){
       if(offer.preflight&&!anthropic){delete data.tools;data.messages.push({role:"user",content:"Answer the original operator request using the returned tool data. The tool step is complete."});}
       else data.tool_choice=anthropic?{type:"none"}:"none";
     }
@@ -100,7 +106,7 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
   // dispatched serially and every invocation still uses its own scoped grant.
   const checks:(()=>boolean)[]=[];
   const results:{id:string;content:string}[]=[];
-  let retryTool:string|undefined,directReply:string|undefined,directNote:string|undefined,unverified=false;
+  let retryTool:string|undefined,retryTools:readonly string[]|undefined,directReply:string|undefined,directNote:string|undefined,unverified=false;
   for(const proposal of proposals){
     if(signal?.aborted||!checks.every(current=>current()))throw Error("Tool permission changed.");
     if(unverified||offer.remainingToolSteps?.()===0){
@@ -108,12 +114,17 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
     }
     const outcome=await offer.call(proposal.name,proposal.args,signal,onTool);
     checks.push(outcome.current);results.push({id:proposal.id,content:JSON.stringify(outcome.result)});
-    if(outcome.retry)retryTool=proposal.name;
+    if(outcome.retry){
+      retryTool=proposal.name;
+      const availableNames=new Set(offer.definitions.map(d=>d.name));
+      const candidateTools=(outcome.repairTools??[proposal.name]).filter(n=>availableNames.has(n));
+      retryTools=candidateTools.length?candidateTools:[proposal.name];
+    }
     if(outcome.unverified)unverified=true;
     if(outcome.directReply&&(proposals.length===1||proposal.name==="odyssey_propose_workflow")){directReply=outcome.directReply;directNote=outcome.directNote;}
   }
   const current=()=>!signal?.aborted&&checks.every(check=>check());
-  return {current,...(retryTool?{retryTool}:{}),...(directReply?{directReply}:{}),...(directNote?{directNote}:{}),...(unverified?{unverified:true}:{}),...(!unverified&&(offer.remainingToolSteps?.()??0)>0?{continueTools:true}:{}),messages:anthropic?[
+  return {current,...(retryTool?{retryTool}:{}),...(retryTools?{retryTools}:{}),...(directReply?{directReply}:{}),...(directNote?{directNote}:{}),...(unverified?{unverified:true}:{}),...(!unverified&&(offer.remainingToolSteps?.()??0)>0?{continueTools:true}:{}),messages:anthropic?[
     {role:"assistant",content:blocks},
     {role:"user",content:results.map(({id,content})=>({type:"tool_result",tool_use_id:id,content}))}
   ]:[

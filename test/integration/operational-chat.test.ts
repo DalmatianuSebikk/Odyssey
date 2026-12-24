@@ -44,7 +44,7 @@ test("normal chat runs pinned Python in the isolated worker and repairs one veri
     s.replies.push(s.call("odyssey_python",{source:"bad()",data:"[1,2,3]"}),s.call("odyssey_python",{source:"print(6)",data:"[1,2,3]"}),s.reply("6"));
     const result=await s.chat(ops,"Analyze these synthetic values.");
     expect(result.ok).toBe(true);expect(calls).toBe(2);expect(s.bodies).toHaveLength(3);
-    expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_python"]);
+    expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_python","odyssey_command"]);
     expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);expect(JSON.stringify(s.bodies[2].messages.at(-1))).toContain("additional tool actions remain");
     expect(result.result?.providerUsage?.input).toBe(36);expect(result.result?.providerUsage?.output).toBe(12);
     expect(s.store.unresolvedChatPython(mission)).toEqual([]);
@@ -73,8 +73,8 @@ test("a shell command runs inside the worker, on its default network when qualif
     // Both receipts are recorded; rows that share a timestamp are not time-ordered, so compare as a set.
     expect(receipts.map(row => String(row.metadata.command)).sort()).toEqual(["curl -s -o /dev/null -w '%{http_code}' http://host.docker.internal:3000/", "printf ok"]);
     expect(s.store.unresolvedChatPython(mission)).toEqual([]);
-    // Defaults: sixty seconds and eight KiB.
-    expect(jobs[1]!.command).toBe("printf ok");expect(jobs[1]!.timeoutMs).toBe(60000);expect(jobs[1]!.maxOutputBytes).toBe(8192);expect(jobs[1]!.network).toBe("bridge");
+    // Defaults: sixty seconds and sixteen KiB.
+    expect(jobs[1]!.command).toBe("printf ok");expect(jobs[1]!.timeoutMs).toBe(60000);expect(jobs[1]!.maxOutputBytes).toBe(16384);expect(jobs[1]!.network).toBe("bridge");
     expect(String(s.bodies[2].messages.findLast((m:any)=>m.role==="tool").content)).toContain('"stdout":"ok\\n"');
   }finally{s.store.close();}
 });
@@ -115,14 +115,67 @@ test("explicit exact JSON Python asks the local model for a constrained source p
   }finally{s.store.close();}
 });
 
-test("two unresolved Python outputs stop without a generated conclusion",async()=>{
+test("exhausting approved Python repair attempts stops without a generated conclusion",async()=>{
   const s=fixture();let calls=0;const digest=sha256Digest("environment");
   const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true}},
     async execute(){calls++;return {status:"failed",stdout:"",stderr:"no result",exitCode:1,durationMs:3,cleanupVerified:true};}};
   try{
     const ops=new OperationalTools(s.store,{worker,online:false,fetchImpl:s.fetchImpl});
-    s.replies.push(s.call("odyssey_python",{source:"bad",data:"[]"}),s.call("odyssey_python",{source:"bad again",data:"[]"}),s.reply("fabricated answer"));
-    const result=await s.chat(ops,"Run Python analysis.");expect(result.ok).toBe(false);expect(result.assistantMessage).toBeNull();expect(calls).toBe(2);expect(s.bodies).toHaveLength(2);expect(s.replies).toHaveLength(1);
+    s.replies.push(
+      s.call("odyssey_python",{source:"bad 1",data:"[]"}),
+      s.call("odyssey_python",{source:"bad 2",data:"[]"}),
+      s.call("odyssey_python",{source:"bad 3",data:"[]"}),
+      s.call("odyssey_python",{source:"bad 4",data:"[]"}),
+      s.reply("fabricated answer"),
+    );
+    const result=await s.chat(ops,"Run Python analysis.");
+    expect(result.ok).toBe(false);expect(result.assistantMessage).toBeNull();expect(calls).toBe(4);expect(s.bodies).toHaveLength(4);expect(s.replies).toHaveLength(1);
+  }finally{s.store.close();}
+});
+
+test("Python ModuleNotFoundError and timeout allow multi-step repair via odyssey_command without leaking raw stderr",async()=>{
+  const s=fixture(glm);const seen:string[]=[];
+  const worker:PythonWorker={qualification,async execute(job){
+    if(job.command){
+      seen.push("cmd:"+job.command);
+      return {status:"succeeded",stdout:"Successfully installed pyjwt\n",stderr:"",exitCode:0,durationMs:12,cleanupVerified:true};
+    }
+    seen.push("py:"+seen.length);
+    if(seen.length===1){
+      return {status:"failed",stdout:"PRIVATE-RAW-OUT",stderr:'Traceback (most recent call last):\n  File "<odyssey-analysis>", line 3, in <module>\nModuleNotFoundError: No module named \'jwt\' SECRET-DIAG\n',exitCode:1,durationMs:4,cleanupVerified:true};
+    }
+    if(seen.length===2){
+      return {status:"timed-out",stdout:"",stderr:"timeout detail PRIVATE-TIMEOUT",exitCode:null,durationMs:60000,cleanupVerified:true};
+    }
+    return {status:"succeeded",stdout:'{"ok":true}\n',stderr:"",exitCode:0,durationMs:5,cleanupVerified:true};
+  }};
+  try{
+    const ops=new OperationalTools(s.store,{worker,online:false,fetchImpl:s.fetchImpl});
+    // 1) Python hits ModuleNotFoundError -> gets safe missingModule + errorLine + companion odyssey_command
+    // 2) Python hits timed-out -> retries with larger timeoutMs
+    // 3) Model installs package via odyssey_command, then runs fixed odyssey_python -> succeeds
+    s.replies.push(
+      s.call("odyssey_python",{source:"import jwt\nprint(1)",data:"{}"}),
+      s.call("odyssey_python",{source:"import time\ntime.sleep(99)",data:"{}"}),
+      s.call("odyssey_command",{command:"pip install --target /odyssey-tools/py pyjwt"}),
+      s.call("odyssey_python",{source:"import sys; sys.path.insert(0,'/odyssey-tools/py')\ndef analyze(d): return {'ok':True}",data:"{}",timeoutMs:120000}),
+      s.reply("Fixed missing module and completed cleanly."),
+    );
+    const result=await s.chat(ops,"Run a Python JWT check on this data.");
+    expect(result.ok).toBe(true);
+    expect(result.assistantMessage?.content).toBe("Fixed missing module and completed cleanly.");
+    expect(seen).toEqual(["py:0","py:1","cmd:pip install --target /odyssey-tools/py pyjwt","py:3"]);
+    const rawSent=JSON.stringify(s.bodies);
+    expect(rawSent).not.toContain("PRIVATE-RAW-OUT");
+    expect(rawSent).not.toContain("SECRET-DIAG");
+    expect(rawSent).not.toContain("PRIVATE-TIMEOUT");
+    const firstToolMsg=JSON.parse(s.bodies[1].messages.find((m:any)=>m.role==="tool").content);
+    expect(firstToolMsg).toMatchObject({status:"failed",errorType:"ModuleNotFoundError",missingModule:"jwt",errorLine:3});
+    expect(firstToolMsg.message).toContain("pip install --target /odyssey-tools/py jwt");
+    expect(s.bodies[1].tools.map((t:any)=>t.function.name)).toEqual(["odyssey_python","odyssey_command"]);
+    const secondToolMsg=JSON.parse(s.bodies[2].messages.filter((m:any)=>m.role==="tool")[1].content);
+    expect(secondToolMsg).toMatchObject({status:"timed-out",errorType:"TimeoutError"});
+    expect(secondToolMsg.message).toContain("timeoutMs");
   }finally{s.store.close();}
 });
 
@@ -278,7 +331,7 @@ const qualification:PythonWorker["qualification"]={schemaVersion:"python-worker-
 test("GLM native tool calls run local Python, minimize failure output and permit a single repair",async()=>{
   const s=fixture(glm);let calls=0;
   const worker:PythonWorker={qualification,async execute(job,_,current){
-    expect(current?.()).toBe(true);expect(job.inputs[0]?.rawContent).toBe("[1,2,3]");expect(job.timeoutMs).toBe(10000);expect(job.maxOutputBytes).toBe(8192);
+    expect(current?.()).toBe(true);expect(job.inputs[0]?.rawContent).toBe("[1,2,3]");expect(job.timeoutMs).toBe(60000);expect(job.maxOutputBytes).toBe(16384);
     expect(sha256Digest(job.source)).toBe(job.sourceDigest);calls++;
     return {status:calls===1?"failed":"succeeded",stdout:calls===1?"PRIVATE-GUEST-FAILURE":"6\n",stderr:calls===1?"NameError: GUEST-DIAGNOSTIC":"",exitCode:calls===1?1:0,durationMs:3,cleanupVerified:true};
   }};
@@ -624,7 +677,7 @@ test("every turn offers every granted tool; wording never hides one",async()=>{
     const request={mode:"conversation",missionId:mission,runId:null,messages:[{role:"operator",content:message}],allowedCapabilities:[...ops.capabilities()]} as unknown as HalModelRequest;
     const plan=ops.plan(request);
     expect(plan.definitions.map(tool=>tool.name)).toEqual(["odyssey_propose_workflow","odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
-    expect(plan.steps).toBe(4);expect(plan.definitions.every(tool=>tool.description.length>20)).toBe(true);
+    expect(plan.steps).toBe(8);expect(plan.definitions.every(tool=>tool.description.length>20)).toBe(true);
     // A request capability still withholds its tool, and the turn budget stays the configured one.
     expect(ops.plan({...request,allowedCapabilities:[CHAT_HARNESS_STATUS_CAPABILITY]}).definitions.map(tool=>tool.name)).toEqual(["odyssey_harness_status"]);
     expect(new OperationalTools(s.store,{worker,online:false,maxSteps:2,fetchImpl:s.fetchImpl}).plan(request).steps).toBe(2);

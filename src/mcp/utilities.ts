@@ -107,13 +107,13 @@ export class UtilityDesk{
       const allowed=eligible;
       if(!allowed.length)return null;
       const session=openReportSession(allowed.filter(r=>!r.operational).map(r=>r.name));
-      const turn=operational.length?new OperationalTurn(plan!.steps):null;
+      const turn=operational.length?new OperationalTurn(plan!.steps,this.operations?.options.maxRepairs):null;
       let operationalPin:string|null=null;
       let callSeq=0;
       return {
         definitions:[...session.list({jsonrpc:"2.0",id:2,method:"tools/list"}).result.tools,...allowed.filter(r=>r.operational).map(({name,description,inputSchema})=>({name,description,inputSchema}))],
         maxArgumentBytes:allowed.some(r=>r.operational)?262144:256,
-        ...(turn&&this.operations?{operational:true as const,maxToolSteps:turn.steps,remainingToolSteps:()=>turn.remaining(),preflight:async(signal?:AbortSignal)=>{operationalPin=await this.operations!.pinProvider(profile,supervisor,mission,signal);}}:{}),
+        ...(turn&&this.operations?{operational:true as const,maxToolSteps:turn.steps,maxRepairs:turn.maxRepairs,remainingToolSteps:()=>turn.remaining(),preflight:async(signal?:AbortSignal)=>{operationalPin=await this.operations!.pinProvider(profile,supervisor,mission,signal);}}:{}),
         call:async(name:string,input:unknown,signal?:AbortSignal,onTool?:(event:ToolActivity)=>void)=>{
           requireDesk(!signal?.aborted);
           const rule=allowed.find(r=>r.name===name);
@@ -188,8 +188,9 @@ export interface UtilityOffer {
   readonly maxArgumentBytes?:number;
   readonly operational?:true;
   readonly maxToolSteps?:number;
+  readonly maxRepairs?:number;
   readonly remainingToolSteps?:()=>number;
   readonly preflight?:(signal?:AbortSignal)=>Promise<void>;
-  call(name:string,input:unknown,signal?:AbortSignal,onTool?:(event:ToolActivity)=>void):Promise<{result:unknown;current:()=>boolean;retry?:boolean;directReply?:string;directNote?:string;unverified?:boolean}>;
+  call(name:string,input:unknown,signal?:AbortSignal,onTool?:(event:ToolActivity)=>void):Promise<{result:unknown;current:()=>boolean;retry?:boolean;repairTools?:readonly string[];directReply?:string;directNote?:string;unverified?:boolean}>;
 }
 export type UtilitySelector=(request:HalModelRequest)=>UtilityOffer|null;

@@ -20,13 +20,14 @@ import {advisoryIdPattern,lookupPublicAdvisory,advisorySearchRequest,searchPubli
 
 export const operationalCapabilities=[CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY] as const;
 export const publicAdvisoryPolicy={optIn:true,allowedHosts:[...PUBLIC_ADVISORY_HOSTS],allowedDataClasses:[PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS]};
-const PYTHON_OUTPUT=8192;
+const PYTHON_OUTPUT=16384;
+const DEFAULT_PYTHON_TIMEOUT_MS=60000;
 export type ToolDefinition={readonly name:string;readonly title:string;readonly description:string;readonly inputSchema:object;readonly readOnly?:true;readonly draftOnly?:true;/** Runs inside the qualified worker: granted for the session by default instead of asking per call. */readonly isolated?:true};
 export const operationalDefinitions:readonly ToolDefinition[]=[
  {name:WORKFLOW_PROPOSAL_TOOL,title:"Propose approved workflow",description:"Draft a mission create/switch/current action and workflow for the operator to approve. Use harness status extensions for eligible skill IDs, and tools for configured tool names. Prepare only selects a mission; chat starts an investigation; fixture runs a registered domain; lab creates a dedicated reviewed engagement and selects its own methods and tools. IMPORTANT: When the operator asks to pentest, scan, or test a live or local target (e.g. OWASP Juice Shop or http://host.docker.internal:3000) directly in chat, run odyssey_command / odyssey_python immediately instead of proposing a synthetic lab or workflow card. A live field survey is never proposed: the operator names its origins in the workstation Start panel or with `odyssey engagement start <origin>`. Drafting never starts work.",inputSchema:{type:"object",properties:{missionMode:{type:"string",enum:["current","create","switch"]},missionId:{type:"string",maxLength:128},title:{type:"string",maxLength:120},objective:{type:"string",maxLength:1200,description:"Concise task and exact supplied inputs; no inferred conclusions."},family:{type:"string",enum:["red-teaming","penetration-testing","blue-teaming","purple-teaming"]},workflow:{type:"string",enum:["prepare","chat","fixture","lab-fixture","lab-python","lab-web"]},skills:{type:"array",maxItems:6,items:{type:"string"}},tools:{type:"array",maxItems:6,items:{type:"string"}},domainId:{type:"string"},questionId:{type:"string"},fixtureDir:{type:"string"}},required:["missionMode","objective","workflow"],additionalProperties:false},draftOnly:true},
  {name:HARNESS_STATUS_TOOL,title:"Current harness status",description:"Read the current selected scope, run-state counts, granted tool availability, catalogue counts or supported workflow routes. No arbitrary mission ID, evidence content or changes. Read this when navigating Odyssey or planning a mission.",inputSchema:{type:"object",properties:{topic:{type:"string",enum:["mission","tools","workflows","extensions","overview"]}},required:["topic"],additionalProperties:false},readOnly:true},
- {name:"odyssey_python",title:"Isolated Python",description:"Run Python inside Odyssey's isolated Docker worker. No host files and no host shell: everything a script reaches stays inside the worker's container. Default function entrypoint: define analyze(data), where data is JSON text; parse it and return a serializable result. Alternatively choose entrypoint script, read the supplied JSON text from stdin, and print results. data is optional and defaults to \"{}\". Network: when direct network access is available (Docker bridge), NEVER use 127.0.0.1, localhost, or 0.0.0.0 to reach local apps or other Docker containers on the operator's host (such as OWASP Juice Shop on port 3000) — inside this container those point to the empty worker itself; ALWAYS use http://host.docker.internal:<PORT> instead. The image's tools (see the report) run as subprocesses; install a missing Python package with pip install --target /odyssey-tools/py and add that directory to sys.path. Default 10s and 8 KiB output; request larger bounded limits (up to 10 minutes and 64 KiB output) only when needed.",inputSchema:{type:"object",properties:{source:{type:"string",maxLength:65536},data:{type:"string",maxLength:65536,description:"Optional JSON text whose shape matches the source (defaults to \"{}\")"},entrypoint:{type:"string",enum:["function","script"]},timeoutMs:{type:"integer",minimum:100,maximum:600000},maxOutputBytes:{type:"integer",minimum:128,maximum:65536}},required:["source"],additionalProperties:false},isolated:true},
-  {name:"odyssey_command",title:"Run a shell command",description:"Run one shell line inside Odyssey's isolated Docker worker. No host files and no host shell: everything the command reaches stays inside the worker's container. Default 60 seconds and 8 KiB of output; request larger bounded limits (up to 10 minutes and 64 KiB) only when needed. Network: when direct network access is available (Docker bridge), NEVER use 127.0.0.1, localhost, or 0.0.0.0 to reach local apps or other Docker containers on the operator's host (such as OWASP Juice Shop on port 3000) — inside this container those point to the empty worker itself; ALWAYS use http://host.docker.internal:<PORT> instead (e.g. curl http://host.docker.internal:3000). The image's tools are listed in the capability report; install a missing Python package with pip install --target /odyssey-tools/py. The command's stdout and stderr return as data.",inputSchema:{type:"object",properties:{command:{type:"string",maxLength:16384},timeoutMs:{type:"integer",minimum:100,maximum:600000},maxOutputBytes:{type:"integer",minimum:128,maximum:65536}},required:["command"],additionalProperties:false},isolated:true},
+ {name:"odyssey_python",title:"Isolated Python",description:"Run Python inside Odyssey's isolated Docker worker. No host files and no host shell: everything a script reaches stays inside the worker's container. Default function entrypoint: define analyze(data), where data is JSON text; parse it and return a serializable result. Alternatively choose entrypoint script, read the supplied JSON text from stdin, and print results. data is optional and defaults to \"{}\". Network: when direct network access is available (Docker bridge), NEVER use 127.0.0.1, localhost, or 0.0.0.0 to reach local apps or other Docker containers on the operator's host (such as OWASP Juice Shop on port 3000) — inside this container those point to the empty worker itself; ALWAYS use http://host.docker.internal:<PORT> instead. The image's tools (see the report) run as subprocesses; install a missing Python package with pip install --target /odyssey-tools/py and add that directory to sys.path. Default 60s and 16 KiB output; request larger bounded limits (up to 10 minutes and 64 KiB output) only when needed.",inputSchema:{type:"object",properties:{source:{type:"string",maxLength:65536},data:{type:"string",maxLength:65536,description:"Optional JSON text whose shape matches the source (defaults to \"{}\")"},entrypoint:{type:"string",enum:["function","script"]},timeoutMs:{type:"integer",minimum:100,maximum:600000},maxOutputBytes:{type:"integer",minimum:128,maximum:65536}},required:["source"],additionalProperties:false},isolated:true},
+  {name:"odyssey_command",title:"Run a shell command",description:"Run one shell line inside Odyssey's isolated Docker worker. No host files and no host shell: everything the command reaches stays inside the worker's container. Default 60 seconds and 16 KiB of output; request larger bounded limits (up to 10 minutes and 64 KiB) only when needed. Network: when direct network access is available (Docker bridge), NEVER use 127.0.0.1, localhost, or 0.0.0.0 to reach local apps or other Docker containers on the operator's host (such as OWASP Juice Shop on port 3000) — inside this container those point to the empty worker itself; ALWAYS use http://host.docker.internal:<PORT> instead (e.g. curl http://host.docker.internal:3000). The image's tools are listed in the capability report; install a missing Python package with pip install --target /odyssey-tools/py. The command's stdout and stderr return as data.",inputSchema:{type:"object",properties:{command:{type:"string",maxLength:16384},timeoutMs:{type:"integer",minimum:100,maximum:600000},maxOutputBytes:{type:"integer",minimum:128,maximum:65536}},required:["command"],additionalProperties:false},isolated:true},
  {name:"odyssey_cve_lookup",title:"Public CVE lookup",description:"Retrieve a compact public advisory for an exact CVE ID from the selected source. Uses local cache; online refresh requires explicit public advisory mode and an operator-named ID or advisory research/exploration request. Applicability needs installed-build evidence.",inputSchema:{type:"object",properties:{id:{type:"string",pattern:advisoryIdPattern.source},source:{type:"string",enum:["nvd","osv"]}},required:["id","source"],additionalProperties:false}},
  {name:"odyssey_advisory_search",title:"Public advisory search",description:"Search public vulnerability records by keyword (NVD) or by open-source package name and ecosystem (OSV). Returns CVE or OSV ids, a short summary and, for a package, the versions that fix each record. Send a product or package name, never response content. Public data only; applicability to the target needs separate evidence.",inputSchema:{type:"object",properties:{kind:{type:"string",enum:["keyword","product"]},query:{type:"string",minLength:2,maxLength:160},ecosystem:{type:"string",enum:[...ADVISORY_ECOSYSTEMS]}},required:["kind","query"],additionalProperties:false}},
  {name:"odyssey_verify_detection",title:"Verify supplied detection cases",description:"Independently count exact supplied expected and observed boolean detection cases, report false-positive and false-negative labels and precision/recall. Include every case label.",inputSchema:{type:"object",properties:{cases:{type:"array",minItems:1,maxItems:64,items:{type:"object",properties:{id:{type:"string",maxLength:96},expected:{type:"boolean"},observed:{type:"boolean"}},required:["id","expected","observed"],additionalProperties:false}}},required:["cases"],additionalProperties:false}},
@@ -60,7 +61,7 @@ function validateArguments(name:string,input:unknown):Record<string,unknown>{
     requireTool(Object.keys(input).every(key=>["source","data","entrypoint","timeoutMs","maxOutputBytes"].includes(key))&&typeof input.source==="string"&&input.source.length>0&&Buffer.byteLength(input.source)<=65536,"Invalid bounded Python input.");
     const data=input.data===undefined?"{}":typeof input.data==="string"?input.data:JSON.stringify(input.data);
     requireTool(typeof data==="string"&&Buffer.byteLength(data)<=65536,"Invalid bounded Python data.");strictJson(data,65536);
-    const entrypoint=input.entrypoint??"function",timeoutMs=input.timeoutMs??10000,maxOutputBytes=input.maxOutputBytes??PYTHON_OUTPUT;
+    const entrypoint=input.entrypoint??"function",timeoutMs=input.timeoutMs??DEFAULT_PYTHON_TIMEOUT_MS,maxOutputBytes=input.maxOutputBytes??PYTHON_OUTPUT;
     requireTool((entrypoint==="function"||entrypoint==="script")&&typeof timeoutMs==="number"&&Number.isInteger(timeoutMs)&&timeoutMs>=100&&timeoutMs<=600000&&typeof maxOutputBytes==="number"&&Number.isInteger(maxOutputBytes)&&maxOutputBytes>=128&&maxOutputBytes<=65536,"Invalid bounded Python entrypoint or execution limits.");
     return {source:input.source,data,entrypoint,timeoutMs,maxOutputBytes};
   }else if(name==="odyssey_command"){
@@ -129,38 +130,60 @@ export function operationalCapabilityReport(profile:ProviderProfile|null,operati
     "- Authorized assessment: a field survey of an origin the operator owns starts from the workstation Start panel or with `odyssey engagement start <origin>`; the operator names the origin and nothing in chat starts one. A qualified laboratory engagement runs its approved tools. CHANDRA checks each action. Local analysis of supplied data uses the local tool grants.",
     "- Findings: deterministic outputs and execution receipts validate specific observations. Applicability and conclusions still require appropriate evidence.",
     ...(!supported?["Choose an installed local Ollama model or configured HTTPS provider (including GLM) in AI Models."]:[]),
-    ...(operations?[`Every turn offers all granted tools; a turn allows up to ${operations.options.maxSteps??DEFAULT_EXPLORATION_STEPS} tool actions, each with one repair attempt.`]:[]),
+    ...(operations?[`Every turn offers all granted tools; a turn allows up to ${operations.options.maxSteps??DEFAULT_EXPLORATION_STEPS} tool actions, each with up to ${operations.options.maxRepairs??DEFAULT_MAX_REPAIRS} repair attempts.`]:[]),
     ...(!operations?.options.worker?["No qualified local Docker image was available at launch. Start Docker Desktop and install the worker image described in the README, or pass --chat-worker-image sha256:<qualified-local-image-id>."]:[]),
     ...(!operations||operations.options.awarenessOnly?["Operational chat tools require --chat-tools for standalone CLI chat. Normal workstation launches register offline advisory and detection tools."]:[]),
     ...(operations&&supported?["Manage mission tool grants in Settings → Integrations → Tool permissions."]:[]),
   ].join("\n");
 }
 
-const DEFAULT_EXPLORATION_STEPS=4;
-const MAX_EXPLORATION_STEPS=8;
-/** A turn can complete several actions; each action has at most one repair. */
+const DEFAULT_EXPLORATION_STEPS=8;
+const MAX_EXPLORATION_STEPS=16;
+const DEFAULT_MAX_REPAIRS=3;
+const MAX_REPAIRS_LIMIT=5;
+
+function repairCompanionTools(name:string):readonly string[]{
+  // Allow installing missing Python modules or checking environment via odyssey_command while repairing Python (and vice versa).
+  if(name==="odyssey_python")return ["odyssey_python","odyssey_command"];
+  if(name==="odyssey_command")return ["odyssey_command","odyssey_python"];
+  return [name];
+}
+
+/** A turn can complete several actions; each action has bounded repair attempts (default 3) so scripts can recover from missing modules, timeouts, or minor errors. */
 export class OperationalTurn {
   private completed=0;
-  private repair:string|null=null;
-  private repaired=false;
+  private repairTools:readonly string[]|null=null;
+  private repairAttempts=0;
   private terminal=false;
   private inFlight=false;
-  constructor(readonly steps:number){requireTool(Number.isInteger(steps)&&steps>=1&&steps<=MAX_EXPLORATION_STEPS,"Invalid tool step budget.");}
-  remaining(){return this.terminal?0:this.repair?1:this.steps-this.completed;}
+  constructor(readonly steps:number,readonly maxRepairs:number=DEFAULT_MAX_REPAIRS){
+    requireTool(Number.isInteger(steps)&&steps>=1&&steps<=MAX_EXPLORATION_STEPS,"Invalid tool step budget.");
+    requireTool(Number.isInteger(maxRepairs)&&maxRepairs>=1&&maxRepairs<=MAX_REPAIRS_LIMIT,"Invalid tool repair budget.");
+  }
+  remaining(){return this.terminal?0:this.repairTools?1:this.steps-this.completed;}
   begin(name:string){
-    requireTool(!this.inFlight&&this.remaining()>0&&(!this.repair||this.repair===name),"Operational tool budget exhausted or only the failed tool may repair.");
-    this.repaired=this.repair!==null;this.inFlight=true;
+    requireTool(!this.inFlight&&this.remaining()>0&&(!this.repairTools||this.repairTools.includes(name)),"Operational tool budget exhausted or only the failed tool may repair.");
+    this.inFlight=true;
   }
   finish<T extends {retry?:boolean;unverified?:boolean}>(name:string,result:T){
     requireTool(this.inFlight,"No tool invocation is pending.");this.inFlight=false;
-    const retry=!!result.retry&&!this.repaired;
-    if(result.unverified||result.retry){this.repair=retry?name:null;this.terminal=!retry;}
-    else{this.completed++;this.repair=null;if(name===WORKFLOW_PROPOSAL_TOOL)this.terminal=true;}
-    return {...result,retry};
+    if(result.unverified||result.retry){
+      this.repairAttempts++;
+      const retry=!!result.retry&&this.repairAttempts<=this.maxRepairs;
+      const tools=retry?repairCompanionTools(name):null;
+      this.repairTools=tools;
+      this.terminal=!retry;
+      return {...result,retry,...(tools?{repairTools:tools}:{})};
+    }
+    this.completed++;
+    this.repairTools=null;
+    this.repairAttempts=0;
+    if(name===WORKFLOW_PROPOSAL_TOOL)this.terminal=true;
+    return {...result,retry:false};
   }
 }
 
-export interface OperationalOptions {readonly worker?:PythonWorker;readonly mcpRegistry?:OperationalMcpRegistry;readonly online:boolean;readonly awarenessOnly?:boolean;readonly proposals?:WorkflowProposalDesk;readonly approvedToolNames?:readonly string[];readonly maxSteps?:number;readonly defaultAsk?:boolean;readonly fetchImpl?:typeof fetch;}
+export interface OperationalOptions {readonly worker?:PythonWorker;readonly mcpRegistry?:OperationalMcpRegistry;readonly online:boolean;readonly awarenessOnly?:boolean;readonly proposals?:WorkflowProposalDesk;readonly approvedToolNames?:readonly string[];readonly maxSteps?:number;readonly maxRepairs?:number;readonly defaultAsk?:boolean;readonly fetchImpl?:typeof fetch;}
 export function summarizeToolInput(name:string,args:Record<string,unknown>):string|undefined{
   if(name==="odyssey_command"&&typeof args.command==="string")return `$ ${args.command.trim().slice(0,220)}`;
   if(name==="odyssey_python"&&typeof args.source==="string"){
@@ -191,7 +214,8 @@ export function summarizeToolOutput(res:unknown):string|undefined{
 
 export class OperationalTools {
   constructor(private store:MonolithStore,readonly options:OperationalOptions){
-    if(options.maxSteps!==undefined)requireTool(Number.isInteger(options.maxSteps)&&options.maxSteps>=1&&options.maxSteps<=MAX_EXPLORATION_STEPS,"Chat tool steps must be between 1 and 8.");
+    if(options.maxSteps!==undefined)requireTool(Number.isInteger(options.maxSteps)&&options.maxSteps>=1&&options.maxSteps<=MAX_EXPLORATION_STEPS,`Chat tool steps must be between 1 and ${MAX_EXPLORATION_STEPS}.`);
+    if(options.maxRepairs!==undefined)requireTool(Number.isInteger(options.maxRepairs)&&options.maxRepairs>=1&&options.maxRepairs<=MAX_REPAIRS_LIMIT,`Chat tool repairs must be between 1 and ${MAX_REPAIRS_LIMIT}.`);
   }
   definitions(){return operationalDefinitions.filter(tool=>(!this.options.awarenessOnly||tool.name===HARNESS_STATUS_TOOL)&&
     (tool.name!==WORKFLOW_PROPOSAL_TOOL||!!this.options.proposals)&&(tool.name!=="odyssey_python"||!!this.options.worker)&&(tool.name!=="odyssey_command"||!!this.options.worker)&&(tool.name!=="odyssey_advisory_search"||this.options.online)&&
@@ -238,11 +262,11 @@ export class OperationalTools {
     return request=>{
       if(request.missionId!==mission||!this.permitted(request,profile,"hal"))return null;
       let pin:string|null=null;
-      const plan=this.plan(request);const turn=new OperationalTurn(plan.steps);
+      const plan=this.plan(request);const turn=new OperationalTurn(plan.steps,this.options.maxRepairs);
       const definitions=plan.definitions.map(({name,description,inputSchema})=>({name,description,inputSchema}));
       if(!definitions.length)return null;
       let callSeq=0;
-      return {definitions,operational:true,maxToolSteps:turn.steps,remainingToolSteps:()=>turn.remaining(),maxArgumentBytes:262144,preflight:async signal=>{pin=await this.pinProvider(profile,supervisor,mission,signal);},call:async(name,input,signal,onTool)=>{
+      return {definitions,operational:true,maxToolSteps:turn.steps,maxRepairs:turn.maxRepairs,remainingToolSteps:()=>turn.remaining(),maxArgumentBytes:262144,preflight:async signal=>{pin=await this.pinProvider(profile,supervisor,mission,signal);},call:async(name,input,signal,onTool)=>{
         requireTool(definitions.some(tool=>tool.name===name),"Tool not offered.");turn.begin(name);
         const callId=`${name}#${++callSeq}`;
         const startedAt=Date.now();
@@ -409,15 +433,36 @@ export class OperationalTools {
         const needsOutput=empty||(direct&&reply.status==="succeeded"&&!directReply);
         const fullReceipt={jobId,sourceDigest,authoredSourceDigest,inputDigest:contentHash,resultDigest,environmentDigest:worker.qualification.environmentDigest,...reply};
         this.store.recordAudit({auditId:randomUUID(),missionId,runId:null,category:"validation",action:"chat.python-receipt",decision:"allow",reasonCode:"isolated-worker-receipt",reason:"Worker result and cleanup verified.",decidedAt:new Date().toISOString(),metadata:{jobId,sourceDigest,authoredSourceDigest,inputDigest:contentHash,resultDigest,environmentDigest:worker.qualification.environmentDigest,status:reply.status,cleanupVerified:true,receiptDigest:hashCanonicalValue(fullReceipt)}});
-        // Only requested output and a receipt digest return to the model. The
-        // remote route never receives raw stderr, failed stdout, or guest/host details.
-        const errorType=/\b(SyntaxError|TypeError|KeyError|ValueError|NameError|IndexError|ImportError|ModuleNotFoundError|AttributeError|ZeroDivisionError|OverflowError|RuntimeError|JSONDecodeError):/.exec(reply.stderr)?.[1]??"ExecutionError";
+        // Only requested output and safe structured diagnostics return to remote routes.
+        // Remote HTTPS routes never receive raw stderr, failed stdout, or guest/host paths.
+        const errorType=reply.status==="timed-out"?"TimeoutError":reply.status==="output-limit"?"OutputLimitError":(/\b(SyntaxError|TypeError|KeyError|ValueError|NameError|IndexError|ImportError|ModuleNotFoundError|AttributeError|ZeroDivisionError|OverflowError|RuntimeError|JSONDecodeError):/.exec(reply.stderr)?.[1]??"ExecutionError");
+        const missingModuleMatch=/No module named ['"]([A-Za-z0-9_.-]{1,64})['"]/.exec(reply.stderr);
+        const missingModule=missingModuleMatch?.[1];
+        const lineMatch=/File "<odyssey-analysis>", line (\d{1,6})\b/.exec(reply.stderr);
+        const errorLine=lineMatch?Number(lineMatch[1]):undefined;
         const pyLoopbackHint=reply.status!=="succeeded"&&/\b(?:127\.0\.0\.1|localhost|0\.0\.0\.0)\b/i.test(authoredSource)
           ? "Inside the Docker worker container, 127.0.0.1, localhost, and 0.0.0.0 refer to the worker container itself, NOT the operator's Mac host. Replace with host.docker.internal:<port> (e.g. http://host.docker.internal:3000)."
           : undefined;
-        result={status:reply.status,resultDigest,...(reply.status==="succeeded"?{stdout:reply.stdout}:(localOperationalProfile(profile)||localLoopbackProfile(profile))?{stderr:reply.stderr}:{errorType}),...(pyLoopbackHint?{networkHint:pyLoopbackHint}:{}),...(needsOutput?{verification:"missing-output",message:"Return the requested JSON result."}:reply.status==="failed"?{message:"Repair the source and ensure its input shape and entrypoint match the supplied JSON data."}:{verification:"execution-receipt"})};
+        const repairMessage=needsOutput
+          ? "Return the requested JSON result."
+          : missingModule
+            ? `Module '${missingModule}' is not installed in the worker. Install it via odyssey_command ("pip install --target /odyssey-tools/py ${missingModule}") and add sys.path.insert(0, "/odyssey-tools/py"), or rewrite using stdlib / preinstalled packages (requests, bs4).`
+            : reply.status==="timed-out"
+              ? `Script timed out after ${timeoutMs}ms. Retry with a larger timeoutMs (up to 600000) or reduce the work per call.`
+              : reply.status==="output-limit"
+                ? `Output exceeded ${maxOutputBytes} bytes. Retry with a larger maxOutputBytes (up to 65536) or print concise structured output.`
+                : reply.status==="failed"
+                  ? `Repair the source${errorLine?` (near line ${errorLine})`:""} and ensure its input shape and entrypoint match the supplied JSON data.`
+                  : undefined;
+        result={
+          status:reply.status,
+          resultDigest,
+          ...(reply.status==="succeeded"?{stdout:reply.stdout}:(localOperationalProfile(profile)||localLoopbackProfile(profile))?{stderr:reply.stderr}:{errorType,...(missingModule?{missingModule}:{}),...(errorLine?{errorLine}:{})}),
+          ...(pyLoopbackHint?{networkHint:pyLoopbackHint}:{}),
+          ...(needsOutput?{verification:"missing-output",message:repairMessage}:repairMessage?{message:repairMessage}:{verification:"execution-receipt"}),
+        };
         unverified=reply.status!=="succeeded"||needsOutput;
-        retry=(reply.status==="failed"||needsOutput)&&authorized();
+        retry=(reply.status==="failed"||reply.status==="timed-out"||reply.status==="output-limit"||needsOutput)&&authorized();
       }catch(error){this.store.finishChatPython(missionId,jobId,"unknown",null);throw error;}
       finally{clearInterval(timer);signal?.removeEventListener("abort",stop);}
     }

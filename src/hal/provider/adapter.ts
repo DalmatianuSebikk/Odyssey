@@ -532,16 +532,17 @@ export class ProviderHalAdapter implements HalModelAdapter {
 
     if (!parsedOutcome.ok || Boolean(streamedToolPayload) || exactPythonProposal || follow?.step.retryTool) {
       const observed=parsedOutcome.ok?parsedOutcome.parsed:parsedOutcome.observed;
-      if(offer&&(!follow||follow.step.retryTool||follow.step.continueTools)&&candidate&&!signal?.aborted){
+      if(offer&&(!follow||follow.step.retryTool||follow.step.retryTools||follow.step.continueTools)&&candidate&&!signal?.aborted){
         try{
-          const activeOffer=follow?.step.retryTool?{...offer,definitions:offer.definitions.filter(definition=>definition.name===follow.step.retryTool),call:async(name:string,args:unknown,abort?:AbortSignal,notify?:HalStreamHandlers["onTool"])=>{if(name!==follow.step.retryTool)throw Error("Only the failed tool may retry.");return offer.call(name,args,abort,notify);}}:offer;
+          const allowedRetry=follow?.step.retryTools??(follow?.step.retryTool?[follow.step.retryTool]:null);
+          const activeOffer=allowedRetry?{...offer,definitions:offer.definitions.filter(definition=>allowedRetry.includes(definition.name)),call:async(name:string,args:unknown,abort?:AbortSignal,notify?:HalStreamHandlers["onTool"])=>{if(!allowedRetry.includes(name))throw Error("Only the failed tool or its approved repair companion may retry.");return offer.call(name,args,abort,notify);}}:offer;
           const next=exactPythonProposal&&parsedOutcome.ok&&parsedOutcome.parsed.finishReason==="stop"?await resolvePythonProposal(parsedOutcome.parsed.text,activeOffer,signal,onTool):await resolveReportCall(candidate,this.profile.protocol==="anthropic",activeOffer,signal,onTool,glmOperational&&(JSON.parse(body).thinking?.clear_thinking===false),streamedToolPayload ? undefined : onThinking);
           if(next.directReply&&next.current()){
             streamHandlers?.onDelta(next.directReply);
             return {ok:true,adapterIdentity:this.identity,output:{syntheticMock:false,message:next.directReply,draftClaim:null,capabilityProposals:[],expansionRequests:[],notes:[next.directNote??"Exact isolated Python output returned from a verified execution receipt. Semantic correctness depends on the authored script and input."]},providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
           const rounds=(follow?.rounds??0)+1;
-          const maxRounds=(offer.maxToolSteps??1)*2;
+          const maxRounds=(offer.maxToolSteps??1)*((offer.maxRepairs??3)+2);
           if(next.unverified&&(!next.retryTool||rounds>=maxRounds)){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"The operational tool did not produce a verified result within the approved attempts. No conclusion was generated from the failed action.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
@@ -549,7 +550,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
           if(offer.operational&&new TextEncoder().encode(JSON.stringify(accumulated)).byteLength>256*1024){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"Operational tool transcript limit reached. Receipts were retained; narrow the next request.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
-          const step={messages:accumulated,current:()=>next.current()&&(!follow||follow.step.current()),...(rounds<maxRounds&&next.retryTool?{retryTool:next.retryTool}:{}),...(rounds<maxRounds&&next.continueTools?{continueTools:true}:{})};
+          const step={messages:accumulated,current:()=>next.current()&&(!follow||follow.step.current()),...(rounds<maxRounds&&next.retryTool?{retryTool:next.retryTool}:{}),...(rounds<maxRounds&&next.retryTools?{retryTools:next.retryTools}:{}),...(rounds<maxRounds&&next.continueTools?{continueTools:true}:{})};
           if(step.current()){
             const final=await this.executeRequest(request,streamHandlers,signal,{offer,step,rounds});
             return joinReportUsage(observed,execResult.requestCount,execResult.totalLatencyMs,final);

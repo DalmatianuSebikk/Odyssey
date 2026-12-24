@@ -718,7 +718,7 @@ function resolveCliHalSelection(
 async function configuredOperations(parsed:ParsedArgs,store:MonolithStore,deps?:CliRuntimeDeps,mcpRegistry?:OperationalMcpRegistry){
   const enabled=parsed.booleans.has("chat-tools");const image=getOne(parsed,"chat-worker-image");const online=parsed.booleans.has("online-advisories");
   const maxSteps=parsePositiveInt(getOne(parsed,"chat-tool-steps"),"chat-tool-steps");
-  if(maxSteps!==undefined&&maxSteps>8)throw Error("Chat tool steps must be between 1 and 8.");
+  if(maxSteps!==undefined&&maxSteps>16)throw Error("Chat tool steps must be between 1 and 16.");
   const workstation=parsed.command==="serve"&&getOne(parsed,"hal-profile")!=="mock";
   if(!enabled&&!workstation){if(image||online||maxSteps!==undefined)throw Error("Use --chat-tools to grant standalone chat operational tools.");return parsed.command==="serve"?undefined:new OperationalTools(store,{online:false,awarenessOnly:true});}
   if(image&&!/^sha256:[0-9a-f]{64}$/.test(image))throw Error("Chat Python requires an immutable local worker image SHA-256 ID.");
