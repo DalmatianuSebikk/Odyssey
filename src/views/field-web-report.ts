@@ -217,7 +217,7 @@ export function renderFieldWebReport(report: FieldWebReport): string {
   const lines: string[] = ["# Field web assessment report", ""];
   lines.push(`- Engagement: \`${report.engagementDigest}\` (revision ${report.revision}, operator ${report.operator})`);
   lines.push(`- Plan: \`${report.planDigest}\` · Run: \`${report.runId}\` (${report.runState})`);
-  lines.push(`- Scope: ${report.scope.origins.join(", ") || "none"}${report.scope.excludePaths.length ? ` · excluded: ${report.scope.excludePaths.join(", ")}` : ""} · robots.txt ${report.scope.respectRobots ? "respected" : "not used"}`);
+  lines.push(`- Scope: ${report.scope.origins.join(", ") || "none"}${report.scope.excludePaths.length ? ` · excluded: ${report.scope.excludePaths.join(", ")}` : ""} · robots.txt ${report.scope.respectRobots ? "advisory" : "advisory, markers withheld by the operator"}`);
   const r = report.requests;
   lines.push(`- Requests: ${r.attempted} attempted · ${r.observed} observed · ${r.failed} failed · ${r.outcomeUnknown} outcome unknown · ${r.responseBytes} response bytes · ${r.sensitiveExposures} sensitive exposure(s)`, "");
   lines.push("## Open review requests");

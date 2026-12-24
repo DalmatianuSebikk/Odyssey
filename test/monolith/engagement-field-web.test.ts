@@ -63,6 +63,27 @@ test("the ledger refuses any reservation size other than the field evidence budg
   } finally { store.close(); }
 });
 
+test("a form submitted with other field values is a new request; the same submission twice is refused", () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  try {
+    const t = ready(store, { depth: "active" });
+    const form = (actionId: string, user: string) => fieldAction(t, { actionId, path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: `user=${user}&password=` });
+    const first = form("first", "");
+    t.approve(first);
+    expect(t.authorize(first).allowed).toBe(true);
+    expect(t.reserve(first).reservedBytes).toBe(FIELD_RESERVATION_BYTES);
+    store.engagements.commitFieldWebEvidence("m", "e", "first", fieldEvidence(t, first, fieldAcquisition({ path: "/login", method: "POST" })), FIELD_NOW, t.persist, TOKEN);
+    // Acquired once: the identical request is never sent again.
+    const same = form("same", "");
+    t.approve(same);
+    expect(() => t.reserve(same)).toThrow("already been acquired");
+    // Other field values are another request of the same target.
+    const other = form("other", "admin");
+    t.approve(other);
+    expect(t.reserve(other).reservedBytes).toBe(FIELD_RESERVATION_BYTES);
+  } finally { store.close(); }
+});
+
 test("an acquired target is never requested again; a failed one may be retried once; a different path is a new charged action", () => {
   const store = new MonolithStore({ dbPath: ":memory:" });
   try {

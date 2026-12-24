@@ -11,6 +11,10 @@ const decode = (text: string): unknown => {
 
 const authorsSource = (choice: HalAssessmentChoice) => choice.capabilityId === "script.create" || choice.capabilityId === "script.revise";
 
+/** The model never writes input pins, so the content hash of a listed action stays out of the menu. */
+const publicParameters = (parameters: Record<string, unknown>): Record<string, unknown> => { const { contentHash: _hash, ...rest } = parameters; return rest; };
+const carriesBody = (choice: HalAssessmentChoice): boolean => typeof choice.parameters.body === "string";
+
 /** The survey step: one short menu of host-bound actions over the redacted observations already committed. */
 export function buildFieldWebMenuMessages(
   request: HalDomainReasoningRequest,
@@ -20,7 +24,7 @@ export function buildFieldWebMenuMessages(
   const { menu } = request.assessmentStep!;
   const offered = new Map(records(state.offers).map(offer => [offer.id, offer]));
   const reasonOf = (choice: HalAssessmentChoice) => offered.get(choice.id)?.reason;
-  const availableActions = menu!.choices.map(choice => ({ id: choice.id, capabilityId: choice.capabilityId, parameters: choice.parameters,
+  const availableActions = menu!.choices.map(choice => ({ id: choice.id, capabilityId: choice.capabilityId, parameters: publicParameters(choice.parameters),
     ...(typeof reasonOf(choice) === "string" ? { reason: reasonOf(choice) } : {}),
     ...(typeof offered.get(choice.id)?.robots === "string" ? { robots: offered.get(choice.id)!.robots } : {}) }));
   // The model never writes input pins in menu mode, so the decoded observation carries everything it can use at half the size.
@@ -36,10 +40,14 @@ export function buildFieldWebMenuMessages(
   const tag = `FIELD_WEB_MENU_${hashCanonicalValue(data).slice(7)}`;
   const authoring = menu!.choices.some(authorsSource);
   const pythonState = state.python as { network?: unknown; tools?: unknown } | undefined;
+  // How far the listed actions may go is the depth pinned with the scope (ADR 0090); an older state without one ran read-only.
+  const depth = typeof (state.scope as { depth?: unknown } | undefined)?.depth === "string" ? (state.scope as { depth: string }).depth : "read-only";
   const tools = Array.isArray(pythonState?.tools) ? (pythonState!.tools as unknown[]).filter((line): line is string => typeof line === "string") : [];
   const system = [
     ...(menu?.reviewOffered === false ? ["The operator requires one isolated Python analysis before this survey can finish. Select create or the run choice first."] : []),
-    "You are HAL, the assessment reasoner of ODYSSEY. This is an authorized, read-only survey of web origins approved by the operator. Each step you select exactly one listed action; the host executes it after CHANDRA authorization and returns the result as data.",
+    depth === "read-only"
+      ? "You are HAL, the assessment reasoner of ODYSSEY. This is an authorized, read-only survey of web origins approved by the operator. Each step you select exactly one listed action; the host executes it after CHANDRA authorization and returns the result as data."
+      : `You are HAL, the assessment reasoner of ODYSSEY. This is an authorized survey of web origins approved by the operator at the "${depth}" depth: listed actions may also submit forms and send requests that change the target, inside the approved origins only. Each step you select exactly one listed action; the host executes it after CHANDRA authorization and returns the result as data.`,
     FIELD_WEB_DATA_BOUNDARY_NOTICE,
     ...(pythonState?.network === true ? [FIELD_WEB_WORKER_NETWORK_NOTICE] : []),
     ...(tools.length > 0 ? ["WORKER TOOLS (inside the job's container; call them from a Python script as a subprocess, or import the Python libraries):", ...tools] : []),
@@ -52,12 +60,18 @@ export function buildFieldWebMenuMessages(
       "```python\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    rows.append({'path': response['path'], 'status': response['status']})\nprint(json.dumps({'rows': rows}))\n```",
       "Each entry has evidenceId, contentHash and rawContent. rawContent is the redacted observation: path, method, status, contentType, headers (name, value), text, links, checks (id, status, detail). Replace the rows computation with the survey objective.",
     ] : []),
-    `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.parameters.path ?? choice.parameters.scriptId, reason: reasonOf(choice) })))}.`,
+    `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.parameters.path ?? choice.parameters.scriptId,
+      ...(choice.parameters.method !== undefined && choice.parameters.method !== "GET" ? { method: choice.parameters.method } : {}),
+      ...(typeof choice.parameters.body === "string" ? { body: choice.parameters.body.slice(0, 160) } : {}), reason: reasonOf(choice),
+      ...(offered.get(choice.id)?.robots === "disallowed" ? { robots: "disallowed" } : {}) })))}.`,
+    "robots: disallowed marks a path the origin's robots.txt asks crawlers to leave alone. The rule is advisory here: prefer the other actions, and select a disallowed one only when the survey objective needs it, saying so in reason.",
     `Allowed choice IDs: ${allowed.join(", ")}.`,
     // Last, where a small model reads it after the action list.
     ...(menu!.choices.some(choice => choice.capabilityId === "python.run")
       ? ["A saved program has not run yet: select its run choice to execute it in the isolated worker."] : []),
     'Return exactly {"choice":"<listed choice ID>","source":"<complete Python for create or repair; otherwise empty>","reason":"<short justification>"}.',
+    // What a request sends may come from the model; everything else about an action is fixed by the host (ADR 0090).
+    ...(menu!.choices.some(carriesBody) ? ['A listed action with a body may add "fields" (an object of its own form field names and short values), or "body" (the request text when it is not a form), and "headers" (an object of at most eight lower-case header names and short values; cookie, authorization and transport-owned names are refused).'] : []),
   ];
   return [{ role: "system", content: system.join("\n") }, { role: "operator", content: `${tag}_BEGIN\n${JSON.stringify(data)}\n${tag}_END` }];
 }

@@ -535,8 +535,10 @@ export class ChandraSupervisor {
     if (!targetEgress || !targetEgress.optIn) {
       return deny("target-egress-not-opted-in", "Target egress is disabled until the operator approves a field web scope.");
     }
-    if (input.method !== "GET" && input.method !== "HEAD" && !input.tlsHandshake) {
-      return deny("target-method-denied", `Target egress denied: method "${input.method}" is not a read-only assessment request.`);
+    // GET and HEAD unless the field policy carries the methods of a wider depth (ADR 0090).
+    const permittedMethods = targetEgress.allowedMethods ?? [];
+    if (!input.tlsHandshake && input.method !== "GET" && input.method !== "HEAD" && !permittedMethods.includes("*") && !permittedMethods.includes(input.method)) {
+      return deny("target-method-denied", `Target egress denied: method "${input.method}" is outside the methods this scope permits.`);
     }
     let parsed: URL;
     try {

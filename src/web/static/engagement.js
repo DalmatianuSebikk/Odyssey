@@ -448,7 +448,7 @@ export function createEngagementPanel(api, onMissionCreated) {
         note("Approved origins"), ...((rows(scope.origins) ?? []).map(origin => node("p", text(origin), "engagement-record-text mono"))),
         note("Methods: GET and HEAD"),
         note("Authorization valid until: " + text(engagement.authorization?.validUntil)),
-        note(scope.respectRobots ? "Robots policy: respected" : "Robots policy: operator-approved exception"),
+        note(scope.respectRobots ? "Robots policy: advisory (marked on offers)" : "Robots policy: advisory (the operator asked not to be shown the markers)"),
         note(scope.allowPrivateAddresses ? "Address scope: explicitly authorized private or loopback origins" : "Address scope: public origins"),
         note("Path exclusions: " + ((rows(scope.excludePaths) ?? []).map(path => text(path)).join(", ") || "None")),
         note(decisions ? `${decisions.filter(item => item.decision === "allow").length} allowed · ${decisions.filter(item => item.decision === "deny").length} denied gate decisions` : "Scope decisions are unavailable in this response."),

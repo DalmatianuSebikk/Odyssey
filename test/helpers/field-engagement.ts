@@ -2,8 +2,8 @@ import { hashCanonicalValue, sha256Digest, type RunRecord, type Sha256Digest } f
 import { parseAssessmentPlan, parseEngagementRevision } from "../../src/contracts/engagement.ts";
 import { assessmentActionDigest, parseAssessmentAction } from "../../src/contracts/assessment-action.ts";
 import {
-  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, fieldScopeEntries,
-  parseFieldWebAcquisition, parseFieldWebScope, type FieldWebAcquisition, type FieldWebCapability, type FieldWebMethod,
+  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, fieldDepthMethods, fieldScopeEntries,
+  parseFieldWebAcquisition, parseFieldWebScope, type FieldDepth, type FieldWebAcquisition, type FieldWebCapability, type FieldWebHeader, type FieldWebMethod,
   type FieldWebScope,
 } from "../../src/contracts/field-web.ts";
 import { ChandraSupervisor, createFieldWebPolicy } from "../../src/chandra/index.ts";
@@ -29,18 +29,21 @@ export function setupFieldEngagement(store: MonolithStore, options: {
   excludePaths?: readonly string[];
   allowPrivateAddresses?: boolean;
   automation?: "action" | "phase";
+  /** Depth recorded on the scope; absent keeps the revision read-only. CHANDRA permits the same methods. */
+  depth?: FieldDepth;
   /** Digest of a reviewed qualified worker: pins isolated Python into the engagement, the phase and the run. */
   python?: Sha256Digest;
 } = {}): FieldSetup {
   const scope = parseFieldWebScope({
     origins: [...(options.origins ?? [FIELD_ORIGIN])], excludePaths: [...(options.excludePaths ?? [])],
-    respectRobots: true, allowPrivateAddresses: options.allowPrivateAddresses ?? false,
+    respectRobots: true, allowPrivateAddresses: options.allowPrivateAddresses ?? false, ...(options.depth ? { depth: options.depth } : {}),
   });
   store.createMission({ missionId: "m", title: "Field engagement", objective: options.objective ?? "Assess target", createdAt: FIELD_NOW, updatedAt: FIELD_NOW });
   const supervisor = new ChandraSupervisor(createFieldWebPolicy({
     missionId: "m",
     targetHosts: scope.origins.map(origin => new URL(origin).host), allowPrivateAddresses: scope.allowPrivateAddresses,
     allowedSchemes: [...new Set(scope.origins.map(origin => new URL(origin).protocol.slice(0, -1) as "http" | "https"))],
+    ...(options.depth ? { allowedMethods: fieldDepthMethods(options.depth) } : {}),
     providerHosts: ["127.0.0.1:11434"],
     extraCapabilities: options.python ? ["python.run"] : [],
   }));
@@ -78,7 +81,8 @@ export function setupFieldEngagement(store: MonolithStore, options: {
 }
 
 export function fieldAction(setup: FieldSetup, patch: {
-  actionId?: string; path?: string; method?: FieldWebMethod; capabilityId?: FieldWebCapability; fixtureIndex?: number; phaseId?: string;
+  actionId?: string; path?: string; method?: FieldWebMethod; contentType?: string; body?: string; headers?: readonly FieldWebHeader[];
+  capabilityId?: FieldWebCapability; fixtureIndex?: number; phaseId?: string;
 } = {}) {
   const entry = setup.entries[patch.fixtureIndex ?? 0]!;
   const capabilityId = patch.capabilityId ?? "web.fetch";
@@ -86,7 +90,8 @@ export function fieldAction(setup: FieldSetup, patch: {
     actionId: patch.actionId ?? "a", missionId: "m", runId: "r", engagementDigest: setup.engagement.digest,
     planDigest: setup.plan.digest, phaseId: patch.phaseId ?? "surface", actorRole: "hal", actorId: "hal-a",
     capabilityId, capabilityVersion: "1",
-    parameters: { fixtureId: entry.fixtureId, contentHash: entry.contentHash, path: patch.path ?? "/", method: patch.method ?? "GET" },
+    parameters: { fixtureId: entry.fixtureId, contentHash: entry.contentHash, path: patch.path ?? "/", method: patch.method ?? "GET",
+      ...(patch.body !== undefined ? { contentType: patch.contentType, body: patch.body } : {}), ...(patch.headers ? { headers: patch.headers } : {}) },
     rationale: "Map the authorized surface",
   });
 }

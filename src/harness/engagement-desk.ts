@@ -6,7 +6,7 @@ import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
-import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldDepthMethods, fieldScopeEntries, fieldWebDepth, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
 import { projectWebReport, renderReviewedWebReport } from "../views/assessment-report.ts";
 import { projectFieldWebReport, renderFieldWebReport } from "../views/field-web-report.ts";
 import { projectDeskCognition } from "./assessment-cognition.ts";
@@ -447,6 +447,7 @@ export class EngagementDesk {
     const supervisor = field ? new ChandraSupervisor(createFieldWebPolicy({ missionId, providerHosts: configured ? [extractProviderHost(configured.profile.baseUrl)] : ["127.0.0.1:11434"],
       targetHosts: field.origins.map(origin => new URL(origin).host), allowPrivateAddresses: field.allowPrivateAddresses,
       allowedSchemes: [...new Set(field.origins.map(origin => new URL(origin).protocol.replace(/:$/, "")))] as ("http" | "https")[],
+      allowedMethods: fieldDepthMethods(fieldWebDepth(field)),
       allowedDataClasses: ["synthetic-evidence", FIELD_WEB_DATA_CLASS], limits, maxRetries: 0,
       extraCapabilities: worker && engagement.workerEnvironmentDigest ? ["python.run"] : [] }))
       : new ChandraSupervisor(engagement.localModel || engagement.localReviewer ? createM1ProviderPolicy({

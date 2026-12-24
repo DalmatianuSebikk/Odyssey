@@ -31,7 +31,7 @@ import type { AuditRecord } from "../contracts/types.ts";
 import type { FieldWebAcquirerFactory, FieldWebGate } from "../execution/field-web-executor.ts";
 import type { FieldWebOriginalStore } from "../execution/field-web-originals.ts";
 import { FIELD_WEB_ENGAGEMENT_DECLARATION, FIELD_WEB_QUESTION, applyFieldWebChecks, observeFieldWebRecords } from "../discovery/web-engagement/field.ts";
-import { compileFieldStep, fieldPhaseVerified, fieldRobotsDisallowed } from "./field-web-workflow.ts";
+import { compileFieldStep, fieldPhaseVerified } from "./field-web-workflow.ts";
 import { commandArgv, parseCommandResult, JSON_FORMAT_EXECUTABLE, type CommandParameters } from "../contracts/assessment-tool.ts";
 import { parseMcpExecutionEvidence, parseMcpResult, type McpInvokeParameters } from "../contracts/assessment-mcp.ts";
 import { executeAssessmentMcp, McpDispatchDenied } from "../execution/mcp-executor.ts";
@@ -279,13 +279,7 @@ export class EngagementWorkflow {
       this.store.recordAudit(gate.audit);
       return `Proposal refused (${gate.reasonCode}): ${gate.reason}`;
     }
-    const observations = this.store.listEvidence(action.missionId, action.runId).filter(isFieldWebEvidenceItem)
-      .map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent)));
-    if (fieldRobotsDisallowed(scope, observations, target.origin, target.path)) {
-      const reason = "The committed robots.txt disallows this path under the approved robots policy.";
-      this.store.recordAudit({ ...gate.audit, decision: "deny", reasonCode: "field-web-robots-disallowed", reason });
-      return "Proposal refused: " + reason;
-    }
+    // Robots is advisory (ADR 0090): the disallow marker travels with the offer; an allowed gate is executed.
     let receipt: ReturnType<MonolithStore["engagements"]["reserveAction"]>;
     try { receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, FIELD_WEB_EVIDENCE_MAX_BYTES, now, leaseToken); }
     catch (error) {

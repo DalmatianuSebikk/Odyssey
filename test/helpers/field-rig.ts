@@ -81,21 +81,31 @@ export const fieldMenuChoice = (
 export const fieldDone: FieldScript = () => ({ ...fieldBase(), assessmentIntent: "done", assessmentRationale: "The offered surface is covered.", capabilityProposals: [] });
 export const fieldSeekReview = (rationale: string): FieldScript => () => ({ ...fieldBase(), assessmentIntent: "seek-review", assessmentRationale: rationale, capabilityProposals: [] });
 
-/** Serves one HTML page per path; a path ending in /.env answers with a secret. Records every URL requested. */
-export function fakeFieldWebTransport(robotsText?: string) {
+export const FIELD_FORM_PAGE = '<html><head><title>Target</title></head><body><p>Welcome to the target</p><a href="/about">About</a><a href="/private/page">Private</a>'
+  + '<form method="POST" action="/login"><input name="user"><input name="password"></form></body></html>';
+
+/** Serves one HTML page per path; a path ending in /.env answers with a secret. Records every URL requested and every request sent. */
+export function fakeFieldWebTransport(robotsText?: string, html: string = FIELD_PAGE) {
   const fetches: string[] = [];
+  const requests: { url: string; method: string; headers: Record<string, string>; body: string | null }[] = [];
   const transport: FieldWebTransport = {
-    fetchImpl: (async (input: string | URL | { url: string }) => {
+    fetchImpl: (async (input: string | URL | { url: string }, init: RequestInit = {}) => {
       const url = String(input);
       fetches.push(url);
+      const sent: Record<string, string> = {};
+      const given = init.headers;
+      if (given instanceof Headers) given.forEach((value, name) => { sent[name] = value; });
+      else if (Array.isArray(given)) { for (const [name, value] of given) sent[name] = value; }
+      else if (given) Object.assign(sent, given);
+      requests.push({ url, method: init.method ?? "GET", headers: sent, body: init.body === undefined || init.body === null ? null : String(init.body) });
       if (robotsText !== undefined && url.endsWith("/robots.txt")) return new Response(robotsText, { status: 200, headers: { "content-type": "text/plain" } });
       if (url.endsWith("/.env")) return new Response("AWS_SECRET_ACCESS_KEY=abcdefghij1234567890", { status: 200, headers: { "content-type": "text/plain" } });
-      return new Response(FIELD_PAGE, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "strict-transport-security": "max-age=31536000" } });
+      return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "strict-transport-security": "max-age=31536000" } });
     }) as typeof fetch,
     tlsHandshake: async () => FIELD_TLS,
     resolveHost: async () => ["93.184.216.34"],
   };
-  return { transport, fetches };
+  return { transport, fetches, requests };
 }
 
 /** The real acquirer over an injected transport: every rule except the socket is exercised. */

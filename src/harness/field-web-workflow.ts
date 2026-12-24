@@ -4,8 +4,9 @@ import { ASSESSMENT_METHOD_UNITS, methodTopicsForQuestion } from "../ae35/method
 import { buildAssessmentMenuMessages } from "../hal/provider/assessment-menu.ts";
 import { estimateStructuredUnits } from "../ae35/index.ts";
 import type { HalAssessmentChoice, HalDomainReasoningRequest } from "../hal/types.ts";
-import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PROBE_PATHS, fieldWebAttemptKey, isFieldWebParameters, isFieldWebEvidenceItem, parseFieldWebAcquisition,
-  parseFieldWebParameters, resolveFieldWebTarget, type FieldWebAcquisition, type FieldWebCapability, type FieldWebParameters, type FieldWebScope } from "../contracts/field-web.ts";
+import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_JSON_PROBES, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PROBE_PATHS, FIELD_WEB_WORDLIST, emptyFormBody, fieldDepthMethods, fieldWebAttemptKey, fieldWebDepth,
+  isFieldWebParameters, isFieldWebEvidenceItem, parseFieldWebAcquisition, parseFieldWebParameters, resolveFieldWebTarget,
+  type FieldWebAcquisition, type FieldWebCapability, type FieldWebParameters, type FieldWebScope } from "../contracts/field-web.ts";
 import { engagementMissionFamily, type AssessmentPhase, type AssessmentPlanRevision, type EngagementRevision } from "../contracts/engagement.ts";
 import type { ScriptInputPin } from "../contracts/assessment-workspace.ts";
 import type { EvidenceRecord, IsoTimestamp, RunRecord } from "../contracts/types.ts";
@@ -18,9 +19,11 @@ import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/
 import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
 
 /** The model sees at most this many open actions and this much evidence per step. */
-export const FIELD_WEB_MAX_OFFERS = 12;
-/** The most choices a field step menu carries; it equals the HAL menu bound. */
-export const FIELD_WEB_MENU_MAX_CHOICES = 16;
+export const FIELD_WEB_MAX_OFFERS = 40;
+/** The most choices a field step menu carries; it equals the HAL menu bound (ADR 0090). */
+export const FIELD_WEB_MENU_MAX_CHOICES = 64;
+/** Offers kept when the whole surface does not fit the step budget: roots, robots, sitemap and forms come first. */
+export const FIELD_WEB_NARROW_OFFERS = 12;
 export const FIELD_WEB_STEP_EVIDENCE_ITEMS = 2;
 export const FIELD_WEB_STATE_FETCHED_ITEMS = 40;
 /** Isolated Python surface: newest acquisitions a script may pin, saved scripts kept in state, and receipt text kept. */
@@ -60,7 +63,7 @@ function robotsRules(acquisitions: readonly FieldWebAcquisition[]): Map<string, 
   return rules;
 }
 
-/** Enforce the configured conservative prefix interpretation of committed robots rules. */
+/** Mark a path a committed robots rule disallows. Advisory since ADR 0090: the offer stays selectable and carries the marker. */
 export function fieldRobotsDisallowed(scope: FieldWebScope, acquisitions: readonly FieldWebAcquisition[], origin: string, path: string): boolean {
   if (!scope.respectRobots || path === "/robots.txt") return false;
   const prefixes = robotsRules(acquisitions).get(origin) ?? [];
@@ -70,9 +73,12 @@ export function fieldRobotsDisallowed(scope: FieldWebScope, acquisitions: readon
   return prefixes.some(prefix => path.startsWith(prefix) || decoded.startsWith(prefix));
 }
 
-/** Open read-only actions for the next step: roots first, then robots.txt,
- * sitemap.xml and the standard probes per origin, then discovered in-scope links
- * in discovery order. */
+/** Identity of a body-bearing target without its text: once any submission of it succeeded, the target is settled. */
+const submissionKey = (parameters: Pick<FieldWebParameters, "fixtureId" | "path" | "method" | "contentType">): string =>
+  `${parameters.fixtureId}\u0000${parameters.method} ${parameters.path}\u0000${parameters.contentType ?? ""}`;
+
+/** Open actions for the next step: roots, robots.txt, sitemap.xml, the forms the depth permits, the standard probes,
+ * discovered in-scope links, the discovery wordlist and JSON endpoint probes (ADR 0090). */
 export function fieldWebOffers(input: {
   readonly scope: FieldWebScope;
   readonly entries: readonly FieldWebScopeEntry[];
@@ -82,24 +88,30 @@ export function fieldWebOffers(input: {
 }): FieldWebOffer[] {
   const attempts = new Map<string, number>();
   const succeeded = new Set<string>();
+  // A body-bearing request (a form, a JSON probe) that succeeded settles its target whatever text was sent.
+  const submitted = new Set<string>();
   for (const receipt of input.receipts.filter(isFieldReceipt)) {
     const key = fieldWebAttemptKey(receipt.action.parameters);
     attempts.set(key, (attempts.get(key) ?? 0) + 1);
-    if (receipt.status === "succeeded") succeeded.add(key);
+    if (receipt.status === "succeeded") {
+      succeeded.add(key);
+      if (receipt.action.parameters.body !== undefined) submitted.add(submissionKey(receipt.action.parameters));
+    }
   }
   const offers: FieldWebOffer[] = [];
   const offered = new Set<string>();
-  const add = (entry: FieldWebScopeEntry | undefined, capabilityId: FieldWebCapability, path: string, reason: string) => {
+  const add = (entry: FieldWebScopeEntry | undefined, capabilityId: FieldWebCapability, path: string, reason: string, request?: { readonly method: string; readonly contentType: string; readonly body: string }) => {
     if (!entry || offers.length >= FIELD_WEB_MAX_OFFERS || !input.phase.capabilities.includes(capabilityId)) return;
     let parameters: FieldWebParameters;
     try {
-      parameters = parseFieldWebParameters({ fixtureId: entry.fixtureId, contentHash: entry.contentHash, path, method: "GET" });
+      parameters = parseFieldWebParameters({ fixtureId: entry.fixtureId, contentHash: entry.contentHash, path, ...(request ? { method: request.method, contentType: request.contentType, body: request.body } : { method: "GET" }) });
     } catch {
       return;
     }
     if (!resolveFieldWebTarget(input.scope, parameters, capabilityId)) return;
     const key = fieldWebAttemptKey(parameters);
     if (succeeded.has(key) || offered.has(key) || (attempts.get(key) ?? 0) >= FIELD_WEB_MAX_ATTEMPTS) return;
+    if (request && submitted.has(submissionKey(parameters))) return;
     offered.add(key);
     const origin = input.scope.origins[Number(entry.fixtureId.slice("scope-".length))] ?? "";
     const disallowed = fieldRobotsDisallowed(input.scope, input.acquisitions, origin, path);
@@ -115,6 +127,26 @@ export function fieldWebOffers(input: {
   }
   for (const path of ["/robots.txt", "/sitemap.xml"]) {
     for (const entry of input.entries) add(entry, "web.fetch", path, path === "/robots.txt" ? "Robots policy of the origin." : "Sitemap for further in-scope paths.");
+  }
+  // A form is offered with every field empty; the model fills the fields when it selects the choice. Only a depth that permits the method sees it.
+  const permitted = fieldDepthMethods(fieldWebDepth(input.scope));
+  for (const acquisition of input.acquisitions) {
+    for (const form of acquisition.forms) {
+      // A GET or HEAD form carries its fields in the query string, so it is already a listed link; only a form with a body is offered here.
+      if (form.fields.length === 0 || form.method === "GET" || form.method === "HEAD" || !(permitted.includes("*") || permitted.includes(form.method))) continue;
+      let path: string;
+      let entry: FieldWebScopeEntry | undefined;
+      try {
+        const url = new URL(form.action);
+        if (!input.scope.origins.includes(url.origin)) continue;
+        path = url.pathname + url.search;
+        entry = entryFor(url.origin);
+      } catch {
+        continue;
+      }
+      add(entry, "web.fetch", path, `Form on ${acquisition.path} (${form.method}, ${form.fields.length} fields): submit its fields empty.`,
+        { method: form.method, contentType: "application/x-www-form-urlencoded", body: emptyFormBody(form.fields) });
+    }
   }
   for (const path of FIELD_WEB_PROBE_PATHS) {
     for (const entry of input.entries) add(entry, "web.fetch", path, "Standard sensitive location.");
@@ -132,6 +164,14 @@ export function fieldWebOffers(input: {
         continue;
       }
       add(entry, "web.fetch", path, `In-scope link found on ${acquisition.path}.`);
+    }
+  }
+  for (const path of FIELD_WEB_WORDLIST) {
+    for (const entry of input.entries) add(entry, "web.fetch", path, "Common path from the discovery list.");
+  }
+  if (permitted.includes("POST")) {
+    for (const path of FIELD_WEB_JSON_PROBES) {
+      for (const entry of input.entries) add(entry, "web.fetch", path, "JSON endpoint from the discovery list: an empty object shows whether it answers.", { method: "POST", contentType: "application/json", body: "{}" });
     }
   }
   return offers;
@@ -181,10 +221,9 @@ export function fieldMenu(input: {
       }
     });
   }
-  // Only actions the host would execute: a path an observed robots rule disallows stays visible in the state but is not selectable.
+  // Robots is advisory (ADR 0090): a disallowed path is selectable and carries its marker in the state; the model accounts for the choice in reason.
   for (const offer of offers) {
     if (choices.length >= FIELD_WEB_MENU_MAX_CHOICES) break;
-    if (offer.robots !== "allowed") continue;
     choices.push({ id: offer.id, capabilityId: offer.capabilityId, parameters: { ...offer.parameters } });
   }
   // A program that was saved but never ran keeps done unoffered: the model saved it for the objective and
@@ -344,13 +383,13 @@ export function compileFieldStep(input: {
     ...(network && python ? { network: true } : {}),
     ...(tools && tools.length > 0 ? { tools } : {}),
   };
-  const stateFor = (surface: FieldPythonState | null) => JSON.stringify({
+  const stateFor = (surface: FieldPythonState | null, offerLimit: number) => JSON.stringify({
     requiredAnalysis: engagement.requiredAnalysis === true,
     analysisSatisfied,
     mode: "field-web",
-    scope: { origins: scope.origins, excludePaths: scope.excludePaths, respectRobots: scope.respectRobots },
+    scope: { origins: scope.origins, excludePaths: scope.excludePaths, respectRobots: scope.respectRobots, depth: fieldWebDepth(scope) },
     scopeEntries: engagement.fixtures.map(fixture => ({ fixtureId: fixture.fixtureId, contentHash: fixture.contentHash })),
-    offers,
+    offers: offers.slice(0, offerLimit),
     fetched: receipts.filter(isFieldReceipt).slice(-FIELD_WEB_STATE_FETCHED_ITEMS).map(receipt => {
       const acquisition = acquisitionOf(receipt);
       return { path: receipt.action.parameters.path, method: receipt.action.parameters.method, capabilityId: receipt.action.capabilityId,
@@ -388,10 +427,10 @@ export function compileFieldStep(input: {
       assessmentObjective: engagement.objective, attemptId: "step-" + step.sequence, compiledAt: now });
     return compiled.ok ? compiled : null;
   };
-  const requestFor = (compiled: Compiled, compact: boolean): HalDomainReasoningRequest => {
+  const requestFor = (compiled: Compiled, compact: boolean, offerLimit: number): HalDomainReasoningRequest => {
     const observations=compiled.request.untrustedEvidence.map(item=>parseFieldWebAcquisition(JSON.parse(item.rawContent)));
     const surface = pythonFor(compact);
-    const menu = fieldMenu({ runId: run.runId, offers, python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied });
+    const menu = fieldMenu({ runId: run.runId, offers: offers.slice(0, offerLimit), python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied });
     const rules=[...compiled.request.trustedFraming];
     if(compiled.request.knowledgeReferences?.some(ref=>ref.extensionId==="knowledge-pack.odyssey-public-advisory-cache")){
       rules.push("Use the cached public advisory as reference data: mention its CVE ID and stated fix or affected-range fact when available. Record target applicability as unknown without matching inventory and patch evidence.");
@@ -405,7 +444,7 @@ export function compileFieldStep(input: {
     return {
     mode: "domain-reasoning", missionId, runId: run.runId,
     domainId: run.pinned.domainId, domainRevision: run.pinned.domainRevision, dcsVersion: run.pinned.dcsVersion, questionId: run.pinned.questionId,
-    assessmentStep: { step: step.sequence, phaseId: phase.phaseId, state: stateFor(surface), menu },
+    assessmentStep: { step: step.sequence, phaseId: phase.phaseId, state: stateFor(surface, offerLimit), menu },
     trustedFraming: { objective: engagement.objective, domainId: run.pinned.domainId, domainRevision: run.pinned.domainRevision,
       dcsVersion: run.pinned.dcsVersion, questionId: run.pinned.questionId, questionDescription: phase.objective,
       nonGoals: compiled.request.domain.nonGoals, allowedLabels: null, requiredEvidenceRoles: ["response"],
@@ -419,13 +458,15 @@ export function compileFieldStep(input: {
     allowedCapabilities: [...new Set(menu.choices.map(choice => choice.capabilityId))].sort(),
     };
   };
-  const fits = ([compiled, compact]: readonly [Compiled | null, boolean]) => {
+  // Widest surface first; a narrow menu keeps the leading offers when the step budget cannot hold all of them (ADR 0090).
+  const fits = ([compiled, compact, offerLimit]: readonly [Compiled | null, boolean, number]) => {
     if (!compiled || compiled.metrics.requiredContextBlocked) return false;
-    return estimateStructuredUnits(buildAssessmentMenuMessages(requestFor(compiled, compact))) <= Math.min(run.pinned.limits.hardLimit, run.pinned.limits.modelContextCapacity);
+    return estimateStructuredUnits(buildAssessmentMenuMessages(requestFor(compiled, compact, offerLimit))) <= Math.min(run.pinned.limits.hardLimit, run.pinned.limits.modelContextCapacity);
   };
   const latest = compile(observed.slice(-FIELD_WEB_STEP_EVIDENCE_ITEMS));
   const single = compile(observed.slice(-1));
-  const chosen = ([[latest, false], [latest, true], [single, false], [single, true]] as const).find(fits);
+  const chosen = ([[latest, false, offers.length], [latest, true, offers.length], [latest, false, FIELD_WEB_NARROW_OFFERS], [single, false, offers.length],
+    [single, true, offers.length], [single, true, FIELD_WEB_NARROW_OFFERS]] as const).find(fits);
   if (!chosen?.[0]) throw new Error("Field web step context exceeds the run budget.");
-  return { request: requestFor(chosen[0], chosen[1]), provenance: chosen[0].provenance, usage: chosen[0].usage };
+  return { request: requestFor(chosen[0], chosen[1], chosen[2]), provenance: chosen[0].provenance, usage: chosen[0].usage };
 }

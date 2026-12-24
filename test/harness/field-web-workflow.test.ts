@@ -5,7 +5,7 @@ import { FIELD_WEB_MAX_OFFERS, FIELD_WEB_MENU_MAX_CHOICES, compileFieldStep, fie
 import { MonolithStore } from "../../src/monolith/index.ts";
 import { assessmentActionDigest, type WebAssessmentAction } from "../../src/contracts/assessment-action.ts";
 import { authorizeAssessmentAction } from "../../src/chandra/assessment-policy.ts";
-import { FIELD_WEB_PROBE_PATHS } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_PROBE_PATHS, FIELD_WEB_WORDLIST } from "../../src/contracts/field-web.ts";
 import { parseScriptRevision } from "../../src/contracts/assessment-workspace.ts";
 import type { AssessmentPhase } from "../../src/contracts/engagement.ts";
 import type { AuditRecord } from "../../src/contracts/types.ts";
@@ -39,28 +39,35 @@ function receipt(setup: Setup, options: Parameters<typeof fieldAction>[1], statu
 
 const labels = (offers: readonly FieldWebOffer[]) => offers.map(offer => `${offer.capabilityId} ${offer.parameters.path} ${offer.robots}`);
 const PROBES = FIELD_WEB_PROBE_PATHS.map(path => `web.fetch ${path} allowed`);
+const WORDLIST = FIELD_WEB_WORDLIST.map(path => `web.fetch ${path} allowed`);
+const DISCOVERY = "Common path from the discovery list.";
+const PAGE = (count: number, start = 0) => Array.from({ length: count }, (_, index) => `/page-${index + start}`);
 
 describe("field web offers", () => {
   test("offers the root, robots.txt, sitemap.xml and the standard probes for every origin before any discovery", () => withSetup(undefined, setup => {
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] });
-    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed", ...PROBES]);
-    expect(offers.map(offer => offer.id)).toEqual(["offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);
+    const count = 3 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length;
+    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed", ...PROBES, ...WORDLIST]);
+    expect(offers.map(offer => offer.id)).toEqual(Array.from({ length: count }, (_, index) => `offer-${index}`));
     expect(offers[0]!.parameters).toEqual({ fixtureId: "scope-0", contentHash: setup.entries[0]!.contentHash, path: "/", method: "GET" });
     expect(offers[0]!.reason).toBe("Origin root: TLS and header posture.");
-    expect(offers.slice(3).map(offer => offer.reason)).toEqual(FIELD_WEB_PROBE_PATHS.map(() => "Standard sensitive location."));
+    expect(offers.slice(3, 3 + FIELD_WEB_PROBE_PATHS.length).map(offer => offer.reason)).toEqual(FIELD_WEB_PROBE_PATHS.map(() => "Standard sensitive location."));
+    expect(offers.slice(3 + FIELD_WEB_PROBE_PATHS.length).map(offer => offer.reason)).toEqual(FIELD_WEB_WORDLIST.map(() => DISCOVERY));
+    expect(offers.every(offer => offer.robots === "allowed")).toBe(true);
   }));
 
   test("falls back to fetching the root when the phase does not allow web.inspect", () => withSetup(undefined, setup => {
     const phase = { ...setup.plan.phases[0]!, capabilities: ["web.fetch"] } as AssessmentPhase;
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase, receipts: [], acquisitions: [] });
-    expect(labels(offers)).toEqual(["web.fetch / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed", ...PROBES]);
+    expect(labels(offers)).toEqual(["web.fetch / allowed", "web.fetch /robots.txt allowed", "web.fetch /sitemap.xml allowed", ...PROBES, ...WORDLIST]);
   }));
 
   test("keeps excluded probes out and marks probes an observed robots.txt disallows", () => withSetup({ excludePaths: ["/.git/"] }, setup => {
     const robots = fieldAcquisition({ path: "/robots.txt", text: "User-agent: *\nDisallow: /.env\n" });
     const receipts = [receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots")];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [robots] });
-    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /sitemap.xml allowed", "web.fetch /.env disallowed", "web.fetch /.htaccess allowed", "web.fetch /.DS_Store allowed"]);
+    expect(labels(offers)).toEqual(["web.inspect / allowed", "web.fetch /sitemap.xml allowed", "web.fetch /.env disallowed", "web.fetch /.htaccess allowed", "web.fetch /.DS_Store allowed", ...WORDLIST]);
+    expect(offers.some(offer => offer.parameters.path === "/.git/HEAD")).toBe(false);
   }));
 
   test("offers discovered in-scope links, skips excluded or foreign links and marks robots-disallowed paths", () => withSetup({ excludePaths: ["/private"] }, setup => {
@@ -76,8 +83,9 @@ describe("field web offers", () => {
       receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots"),
     ];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [root, robots] });
-    expect(labels(offers)).toEqual(["web.fetch /sitemap.xml allowed", ...PROBES, "web.fetch /about allowed", "web.fetch /contact?x=1 disallowed"]);
+    expect(labels(offers)).toEqual(["web.fetch /sitemap.xml allowed", ...PROBES, "web.fetch /about allowed", "web.fetch /contact?x=1 disallowed", ...WORDLIST]);
     expect(offers[5]!.reason).toBe("In-scope link found on /.");
+    expect(offers[6]!.reason).toBe("In-scope link found on /.");
   }));
 
   test("stops offering a target after two attempts and never re-offers an acquired one", () => withSetup(undefined, setup => {
@@ -92,29 +100,39 @@ describe("field web offers", () => {
       receipt(setup, { actionId: "docs", path: "/docs" }, "succeeded", "ev-docs"),
     ];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [root] });
-    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, "/team"]);
+    // The discovery list skips a path the survey already acquired.
+    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, "/team", ...FIELD_WEB_WORDLIST.filter(path => path !== "/docs")]);
   }));
 
   test("caps the offer list so a link-heavy page cannot widen the menu without bound", () => withSetup(undefined, setup => {
-    const root = fieldAcquisition({ links: Array.from({ length: 20 }, (_, index) => ({ target: `${FIELD_ORIGIN}/page-${index}`, inScope: true, excluded: false })) });
+    const root = fieldAcquisition({ links: Array.from({ length: 60 }, (_, index) => ({ target: `${FIELD_ORIGIN}/page-${index}`, inScope: true, excluded: false })) });
     const receipts = [
       receipt(setup, { actionId: "root", capabilityId: "web.inspect" }, "succeeded", "ev-root"),
       receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots"),
     ];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [root] });
     expect(offers).toHaveLength(FIELD_WEB_MAX_OFFERS);
-    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, ...Array.from({ length: 7 }, (_, index) => `/page-${index}`)]);
+    const links = FIELD_WEB_MAX_OFFERS - 1 - FIELD_WEB_PROBE_PATHS.length;
+    expect(offers.map(offer => offer.parameters.path)).toEqual(["/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, ...PAGE(links)]);
+    expect(offers.slice(1 + FIELD_WEB_PROBE_PATHS.length).every(offer => offer.reason === "In-scope link found on /.")).toBe(true);
   }));
 
   test("four origins fill the offers with roots, robots and sitemaps before any probe appears", () => withSetup({ origins: ["https://a.example", "https://b.example", "https://c.example", "https://d.example"] }, setup => {
     const input = { scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, acquisitions: [] };
     const fresh = fieldWebOffers({ ...input, receipts: [] });
+    const four = (paths: readonly string[]) => paths.flatMap(path => [path, path, path, path]);
     expect(fresh).toHaveLength(FIELD_WEB_MAX_OFFERS);
-    expect(fresh.some(offer => (FIELD_WEB_PROBE_PATHS as readonly string[]).includes(offer.parameters.path))).toBe(false);
+    // Every origin's root, robots and sitemap come before any probe, in that order for each path.
+    expect(fresh.slice(0, 12).map(offer => offer.parameters.path)).toEqual(four(["/", "/robots.txt", "/sitemap.xml"]));
+    expect(fresh.slice(0, 4).every(offer => offer.capabilityId === "web.inspect")).toBe(true);
+    expect(fresh.slice(12, 28).map(offer => offer.parameters.path)).toEqual(four([...FIELD_WEB_PROBE_PATHS]));
+    expect(fresh.slice(28).map(offer => offer.parameters.path)).toEqual(four([FIELD_WEB_WORDLIST[0]!, FIELD_WEB_WORDLIST[1]!, FIELD_WEB_WORDLIST[2]!]));
     const roots = setup.entries.map((_, index) => receipt(setup, { actionId: `root-${index}`, fixtureIndex: index }, "succeeded", `ev-root-${index}`));
     const after = fieldWebOffers({ ...input, receipts: roots });
     expect(after).toHaveLength(FIELD_WEB_MAX_OFFERS);
-    expect(after.slice(8).map(offer => offer.parameters.path)).toEqual(["/.env", "/.env", "/.env", "/.env"]);
+    expect(after.slice(0, 8).map(offer => offer.parameters.path)).toEqual(four(["/robots.txt", "/sitemap.xml"]));
+    expect(after.slice(8, 24).map(offer => offer.parameters.path)).toEqual(four([...FIELD_WEB_PROBE_PATHS]));
+    expect(after.slice(24).map(offer => offer.parameters.path)).toEqual(four(FIELD_WEB_WORDLIST.slice(0, 4)));
   }));
 });
 
@@ -177,7 +195,7 @@ describe("field step compilation", () => {
       const state = JSON.parse(request.assessmentStep!.state) as Record<string, unknown>;
       expect(state.mode).toBe("field-web");
       expect(state.verified).toBe(true);
-      expect((state.offers as FieldWebOffer[]).map(offer => offer.parameters.path)).toEqual(["/robots.txt", "/sitemap.xml", ...FIELD_WEB_PROBE_PATHS]);
+      expect((state.offers as FieldWebOffer[]).map(offer => offer.parameters.path)).toEqual(["/robots.txt", "/sitemap.xml", ...FIELD_WEB_PROBE_PATHS, ...FIELD_WEB_WORDLIST]);
       expect((state.scopeEntries as { fixtureId: string }[]).map(entry => entry.fixtureId)).toEqual(["scope-0"]);
       const fetched = state.fetched as { path: string; method: string; capabilityId: string; outcome: string; status: number; title: string; sensitive: boolean; failedChecks: string[]; evidenceId: string }[];
       expect(fetched).toEqual([{ path: "/", method: "GET", capabilityId: "web.fetch", outcome: "observed", status: 200, title: "Target", sensitive: false, failedChecks: ["hsts"], evidenceId: "ev-root" }]);
@@ -186,7 +204,7 @@ describe("field step compilation", () => {
       expect(request.untrustedEvidence[0]!.basis).toBe("observed");
       expect(request.allowedCapabilities).toEqual(["web.fetch"]);
       expect(request.assessmentStep!.menu?.completionVerified).toBe(true);
-      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5"]);
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(Array.from({ length: 2 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length }, (_, index) => `offer-${index}`));
       expect(request.trustedFraming.dataBoundaryNotice.startsWith("FIELD-WEB:")).toBe(true);
       expect(request.trustedFraming.requiredEvidenceRoles).toEqual(["response"]);
     } finally { store.close(); }
@@ -291,7 +309,7 @@ describe("field step menu", () => {
     const { store, setup } = prepared();
     try {
       const { request } = compileFieldStep({ store, run: setup.run, engagement: setup.engagement, plan: setup.plan, step: { sequence: 1, phaseId: "surface" } as AssessmentStepRecord, now: FIELD_NOW });
-      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(Array.from({ length: freshOffers().length }, (_, index) => `offer-${index}`));
       expect(request.assessmentStep!.menu?.completionVerified).toBe(false);
       expect(request.allowedCapabilities).toEqual(["web.fetch", "web.inspect"]);
       expect(request.assessmentStep!.menu?.choices[0]).toEqual({ id: "offer-0", capabilityId: "web.inspect",
@@ -299,18 +317,59 @@ describe("field step menu", () => {
     } finally { store.close(); }
   });
 
-  test("never lists an action an observed robots rule disallows, so the model cannot pick a refusal", () => withSetup({ excludePaths: ["/.git/"] }, setup => {
+  test("keeps an action an observed robots rule disallows selectable, marked advisory", () => withSetup({ excludePaths: ["/.git/"] }, setup => {
     const robots = fieldAcquisition({ path: "/robots.txt", text: "User-agent: *\nDisallow: /.env\n" });
     const receipts = [receipt(setup, { actionId: "robots", path: "/robots.txt" }, "succeeded", "ev-robots")];
     const offers = fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [robots] });
     expect(labels(offers)).toContain("web.fetch /.env disallowed");
+    // Advisory since ADR 0090: the marker travels in the step state and the prompt; nothing is hidden.
     const menu = fieldMenu({ runId: "r", offers, python: null, verified: false });
-    expect(menu.choices.map(choice => choice.parameters.path)).toEqual(["/", "/sitemap.xml", "/.htaccess", "/.DS_Store"]);
+    expect(menu.choices.map(choice => choice.parameters.path)).toEqual(["/", "/sitemap.xml", "/.env", "/.htaccess", "/.DS_Store", ...FIELD_WEB_WORDLIST]);
+    expect(offers.map(offer => offer.robots)[2]).toBe("disallowed");
+    expect(offers.filter(offer => offer.robots === "disallowed").map(offer => offer.parameters.path)).toEqual(["/.env"]);
+    // An operator who turned the rules off sees no marker at all.
+    const relaxed = fieldWebOffers({ scope: { ...setup.scope, respectRobots: false }, entries: setup.entries, phase: setup.plan.phases[0]!, receipts, acquisitions: [robots] });
+    expect(relaxed.every(offer => offer.robots === "allowed")).toBe(true);
+  }));
+
+  test("offers the forms of an acquired page only to a depth that permits their method", () => withSetup(undefined, setup => {
+    const page = fieldAcquisition({ path: "/login", forms: [
+      { method: "POST", action: FIELD_ORIGIN + "/login", fields: ["user", "password"] },
+      { method: "GET", action: FIELD_ORIGIN + "/search", fields: ["q"] },
+      { method: "DELETE", action: FIELD_ORIGIN + "/account", fields: ["id"] },
+      { method: "POST", action: "https://other.example/login", fields: ["user"] },
+      { method: "POST", action: FIELD_ORIGIN + "/private/x", fields: [] },
+    ]});
+    const input = (depth?: "read-only" | "active" | "full") => ({ scope: { ...setup.scope, ...(depth ? { depth } : {}) }, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [page] });
+    const forms = (depth?: "read-only" | "active" | "full") => fieldWebOffers(input(depth)).filter(offer => offer.reason.startsWith("Form on"));
+    // A revision without a depth is read-only: nothing is submitted, so no form is offered.
+    expect(forms()).toEqual([]);
+    expect(forms("read-only")).toEqual([]);
+    expect(forms("active").map(offer => offer.parameters.method)).toEqual(["POST"]);
+    // Full also permits the DELETE form. A GET form has no body to submit, a foreign origin is out of scope and a form without fields is nothing to offer.
+    expect(forms("full").map(offer => offer.parameters.method)).toEqual(["POST", "DELETE"]);
+    // The JSON endpoint probes are POSTs, so they follow the same rule and come last.
+    const probes = (depth: "active" | "full") => fieldWebOffers(input(depth)).filter(offer => offer.reason.startsWith("JSON endpoint"));
+    expect(probes("active").map(offer => offer.parameters.path)).toEqual(["/api/login", "/api/v1/login", "/api/token", "/graphql"]);
+    expect(probes("active")[0]!.parameters).toMatchObject({ method: "POST", contentType: "application/json", body: "{}" });
+    expect(fieldWebOffers(input("read-only")).some(offer => offer.reason.startsWith("JSON endpoint"))).toBe(false);
+    // A form that was submitted is not offered again, whatever field values were sent.
+    const sent = receipt(setup, { actionId: "form", path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: "user=alice&password=" }, "succeeded", "ev-form");
+    expect(fieldWebOffers({ ...input("active"), receipts: [sent] }).filter(offer => offer.reason.startsWith("Form on"))).toEqual([]);
+    // A submission that failed is offered again, up to the attempt limit.
+    const failed = receipt(setup, { actionId: "form", path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: "user=alice&password=" }, "failed", null);
+    expect(fieldWebOffers({ ...input("active"), receipts: [failed] }).filter(offer => offer.reason.startsWith("Form on"))).toHaveLength(1);
+    // Roots come first, then robots and sitemap, then the form, then the probes; the form carries every field empty for the model to fill.
+    const active = fieldWebOffers(input("active"));
+    expect(active.map(offer => offer.reason.startsWith("Form on") ? "form" : offer.parameters.path)).toEqual(["/", "/robots.txt", "/sitemap.xml", "form", ...FIELD_WEB_PROBE_PATHS, ...FIELD_WEB_WORDLIST,
+      "/api/login", "/api/v1/login", "/api/token", "/graphql"]);
+    expect(active[3]!.reason).toBe("Form on /login (POST, 2 fields): submit its fields empty.");
+    expect(active[3]!.parameters).toEqual({ fixtureId: "scope-0", contentHash: setup.entries[0]!.contentHash, path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: "user=&password=" });
   }));
 
   test("puts script choices first: create pins every committed acquisition, then the web offers follow", () => {
     const menu = fieldMenu({ runId: "r", offers: freshOffers(), python: python([]), verified: false });
-    expect(ids(menu)).toEqual(["create", "offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5", "offer-6"]);
+    expect(ids(menu)).toEqual(["create", ...freshOffers().map((_, index) => `offer-${index}`)]);
     expect(menu.choices[0]).toEqual({ id: "create", capabilityId: "script.create", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null, inputs: [pin] } });
     expect(menu.completionVerified).toBe(false);
   });
@@ -339,7 +398,7 @@ describe("field step menu", () => {
 
   test("never offers more choices than the menu cap and offers no script without a committed acquisition", () => {
     const many = withSetup({ origins: ["https://a.example", "https://b.example", "https://c.example", "https://d.example"] }, setup =>
-      [...fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] }), ...freshOffers().slice(0, 8)]);
+      [...fieldWebOffers({ scope: setup.scope, entries: setup.entries, phase: setup.plan.phases[0]!, receipts: [], acquisitions: [] }), ...freshOffers(), ...freshOffers(), ...freshOffers()]);
     expect(many.length).toBeGreaterThan(FIELD_WEB_MENU_MAX_CHOICES);
     expect(fieldMenu({ runId: "r", offers: many, python: python([saved(), saved({ scriptId: "second", digest: sha256Digest("second") })]), verified: false }).choices).toHaveLength(FIELD_WEB_MENU_MAX_CHOICES);
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: { ...python([]), evidence: [] }, verified: false }).choices.map(choice => choice.id)).not.toContain("create");
@@ -365,7 +424,8 @@ describe("field step menu", () => {
       expect(state.python.attemptedSources).toEqual([revision.sourceDigest]);
       expect(state.attemptedSources).toEqual([revision.sourceDigest]);
       expect(request.allowedCapabilities).toEqual(["python.run", "web.fetch"]);
-      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["run-1", "offer-0", "offer-1", "offer-2", "offer-3", "offer-4", "offer-5"]);
+      // The run budget holds the whole menu after one acquisition; the script choice comes first.
+      expect(request.assessmentStep!.menu?.choices.map(choice => choice.id)).toEqual(["run-1", ...Array.from({ length: 2 + FIELD_WEB_PROBE_PATHS.length + FIELD_WEB_WORDLIST.length }, (_, index) => `offer-${index}`)]);
     } finally { store.close(); }
   });
 });

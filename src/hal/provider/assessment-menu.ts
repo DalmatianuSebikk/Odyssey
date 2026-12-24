@@ -1,4 +1,5 @@
 import { deriveStableId, hashCanonicalValue, sha256Digest } from "../../contracts/index.ts";
+import { formFieldNames, parseFieldWebParameters } from "../../contracts/field-web.ts";
 import { isCognitiveCapability, parseAssessmentProfileResultPin, profileInterpretationInstructions, readProfileInterpretation } from "../../contracts/assessment-cognition.ts";
 import { metadataVisibility, profileInterpretationChoices } from "./assessment-profile-choices.ts";
 import { strictJson } from "../../extensions/defensive-import.ts";
@@ -8,6 +9,41 @@ import { buildFieldWebMenuMessages } from "./field-web-menu.ts";
 
 function authorsSource(choice: HalAssessmentChoice): boolean {
   return choice.capabilityId === "script.create" || choice.capabilityId === "script.revise";
+}
+
+const carriesBody = (choice: HalAssessmentChoice): boolean => typeof choice.parameters.body === "string";
+
+/** Rebuilds a body-bearing field choice with what the model sends: the values of the form's own fields, the text of a non-form
+ * body, and extra headers. Anything else is refused. */
+function filledFieldRequest(choice: HalAssessmentChoice | undefined, r: Record<string, unknown>, keys: readonly string[]):
+  { readonly error: string; readonly parameters: null } | { readonly error: null; readonly parameters: Record<string, unknown> } | null {
+  if (keys.length === 0) return null;
+  if (!choice || !carriesBody(choice)) return { error: "fields, body and headers apply only to a listed request that carries a body.", parameters: null };
+  const offered = choice.parameters as { readonly body: string; readonly contentType?: string } & Record<string, unknown>;
+  let body = offered.body;
+  if (keys.includes("fields")) {
+    const names = formFieldNames(offered.body);
+    const valid = offered.contentType === "application/x-www-form-urlencoded" && typeof r.fields === "object" && r.fields !== null && !Array.isArray(r.fields);
+    const entries = valid ? Object.entries(r.fields as Record<string, unknown>) : [];
+    if (!valid || entries.length < 1 || entries.length > 16 || entries.some(([name, value]) => !names.includes(name) || typeof value !== "string" || value.length > 512 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))) {
+      return { error: "fields must name up to sixteen of the form's own fields with short text values.", parameters: null };
+    }
+    const values = Object.fromEntries(entries) as Record<string, string>;
+    body = names.map(name => `${encodeURIComponent(name)}=${encodeURIComponent(values[name] ?? "")}`).join("&");
+  }
+  if (keys.includes("body") && (offered.contentType === "application/x-www-form-urlencoded" || typeof r.body !== "string" || r.body.length === 0 || r.body.length > 16_384)) {
+    return { error: "body must be the text of a request that is not a form.", parameters: null };
+  }
+  if (keys.includes("headers") && (typeof r.headers !== "object" || r.headers === null || Array.isArray(r.headers) || Object.keys(r.headers).length > 8)) {
+    return { error: "headers must be an object of at most eight request headers.", parameters: null };
+  }
+  // The model writes headers as a name/value object; the request carries them as a list with lowercase names.
+  const headers = keys.includes("headers") ? Object.entries(r.headers as Record<string, unknown>).map(([name, value]) => ({ name: name.toLowerCase(), value }))
+    .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : undefined;
+  const { body: _offeredBody, ...rest } = offered;
+  const parameters: Record<string, unknown> = { ...rest, body: keys.includes("body") ? (r.body as string) : body, ...(headers ? { headers } : {}) };
+  try { parseFieldWebParameters(parameters); } catch (error) { return { error: `Invalid field request: ${error instanceof Error ? error.message : "rejected"}.`, parameters: null }; }
+  return { error: null, parameters };
 }
 
 function initialHypothesisMenu(request: HalDomainReasoningRequest): boolean {
@@ -41,6 +77,9 @@ export function assessmentMenuSchema(request: HalDomainReasoningRequest): Record
     ...(initial ? { probability: { type: "number", minimum: 0, maximum: 1 } } : {}),
     ...(profilePin ? { profileConclusion: { enum: Object.keys(profileInterpretationChoices(profilePin.profile)) } } : {}),
     ...(mcpInterpretation ? { mcpConflictCount: { type: "integer", minimum: 0, maximum: 3 }, mcpUnknownCount: { type: "integer", minimum: 0, maximum: 3 } } : {}),
+    // A body-bearing choice may carry what it sends (ADR 0090); none of the three is required.
+    ...(request.assessmentStep!.menu!.choices.some(carriesBody)
+      ? { fields: { type: "object", additionalProperties: { type: "string" } }, body: { type: "string" }, headers: { type: "object", additionalProperties: { type: "string" } } } : {}),
   } };
 }
 
@@ -347,8 +386,11 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return reject("Invalid assessment menu reply.");
   const r = parsed as Record<string, unknown>;
   const initial = initialHypothesisMenu(request), mcpInterpretation = mcpInterpretationMenu(request), profilePin = profileInterpretationMenu(request);
+  // A field survey's body-bearing choice may also carry the model's field values, body text and extra headers (ADR 0090).
+  const fieldSurvey = fieldSurveyMenu(request);
+  const requestKeys = fieldSurvey ? ["fields", "body", "headers"].filter(key => Object.hasOwn(r, key)) : [];
   const keys = ["choice", "source", "reason", ...(initial ? ["probability"] : []), ...(mcpInterpretation ? ["mcpConflictCount", "mcpUnknownCount"] : []), ...(profilePin ? ["profileConclusion"] : [])];
-  if (Object.keys(r).length !== keys.length || !keys.every(key => Object.hasOwn(r, key)) || typeof r.choice !== "string" || typeof r.source !== "string" || typeof r.reason !== "string" ||
+  if (Object.keys(r).length !== keys.length + requestKeys.length || !keys.every(key => Object.hasOwn(r, key)) || typeof r.choice !== "string" || typeof r.source !== "string" || typeof r.reason !== "string" ||
       (initial && (typeof r.probability !== "number" || !Number.isFinite(r.probability) || r.probability < 0 || r.probability > 1))) {
     return reject(initial ? "Initial hypothesis reply requires choice, source, reason and a probability in [0,1]." : "Assessment menu reply requires exactly choice, source and reason.");
   }
@@ -361,13 +403,14 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   if (!allowedIds(request).includes(r.choice)) return reject("Assessment choice was not offered.");
   const authoring = choice !== undefined && authorsSource(choice);
   // In a field survey a stray program beside a non-authoring choice is never used, so a small model's slip is ignored instead of failing the step. The laboratory menu keeps refusing it.
-  const fieldSurvey = fieldSurveyMenu(request);
   if (authoring ? !r.source.trim() : r.source !== "" && !fieldSurvey) return reject(fieldSurvey ? "Source is required for script authoring choices." : "Source is required only for script authoring choices.");
   const source = authoring ? unfencedSource(r.source) : r.source;
   if (authoring) {
     const state = JSON.parse(request.assessmentStep!.state) as Record<string, unknown>;
     if (Array.isArray(state.attemptedSources) && state.attemptedSources.includes(sha256Digest(source))) return reject("The proposed source has already been attempted with these inputs. Supply a changed program.");
   }
+  const variant = filledFieldRequest(choice, r, requestKeys);
+  if (variant?.error !== null && variant !== null) return reject(variant.error);
   const proposal = choice ? {
     proposalId: deriveStableId("proposal", [request.missionId, request.runId, request.assessmentStep!.step, choice.id]),
     missionId: request.missionId, runId: request.runId, capabilityId: choice.capabilityId,
@@ -375,7 +418,8 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
       choice.capabilityId === "cognition.hypothesize" ? { ...choice.parameters, probability: r.probability } :
       choice.capabilityId === "cognition.verify" ? { ...choice.parameters,
         ...(choice.parameters.mcpResultPin !== undefined ? { mcpConflictCount: r.mcpConflictCount, mcpUnknownCount: r.mcpUnknownCount } : {}),
-        ...(choice.parameters.profileResultPin !== undefined ? { profileConclusion } : {}) } : choice.parameters,
+        ...(choice.parameters.profileResultPin !== undefined ? { profileConclusion } : {}) } :
+      variant !== null && variant.error === null ? variant.parameters : choice.parameters,
   } : null;
   const output: HalUntrustedOutput = {
     syntheticMock: false, message: r.reason, draftClaim: null, assessmentIntent: choice ? "continue" : r.choice === "done" ? "done" : "seek-review",

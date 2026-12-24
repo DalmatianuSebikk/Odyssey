@@ -6,7 +6,7 @@ import { parseAccountReadParameters } from "../contracts/assessment-session.ts";
 import { parseControlInspectParameters } from "../contracts/assessment-profile.ts";
 import { expectedMcpResult, parseMcpExecutionEvidence, parseMcpInvokeParameters, parseMcpResult } from "../contracts/assessment-mcp.ts";
 import { parseCommandParameters } from "../contracts/assessment-tool.ts";
-import { FIELD_WEB_CAPABILITIES, isFieldWebEvidenceItem, parseFieldWebParameters } from "../contracts/field-web.ts";
+import { FIELD_WEB_CAPABILITIES, formFieldNames, isFieldWebEvidenceItem, parseFieldWebParameters } from "../contracts/field-web.ts";
 import { canonicalJson, sha256Digest } from "../contracts/index.ts";
 import type {
   HalAdapterIdentity,
@@ -32,6 +32,24 @@ function exactObject(value: unknown, keys: readonly string[]): value is Record<s
   if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return false;
   const ownKeys = Object.keys(value);
   return ownKeys.length === keys.length && keys.every(key => Object.hasOwn(value, key));
+}
+
+/** Keys a field action may carry; the optional ones describe a request body and extra headers (ADR 0090). */
+const FIELD_WEB_PARAMETER_KEYS: readonly string[] = ["fixtureId", "contentHash", "path", "method", "body", "contentType", "headers"];
+
+/** A body-bearing field action may differ from the offered one only in what it sends: the values of a form's own fields,
+ * the text of a non-form body, and extra headers the parser admits. */
+function fieldRequestVariant(offered: unknown, proposed: unknown): boolean {
+  if (typeof offered !== "object" || offered === null || typeof proposed !== "object" || proposed === null) return false;
+  const { body: offeredBody, contentType: offeredType, headers: offeredHeaders, ...offeredRest } = offered as Record<string, unknown>;
+  const { body: proposedBody, contentType: proposedType, headers: proposedHeaders, ...proposedRest } = proposed as Record<string, unknown>;
+  if (offeredType === undefined || proposedType !== offeredType || canonicalJson(offeredRest) !== canonicalJson(proposedRest)) return false;
+  if (typeof offeredBody !== "string" || typeof proposedBody !== "string") return false;
+  // The same request with the same headers is no variant; the offer already names it.
+  if (offeredBody === proposedBody && canonicalJson(offeredHeaders ?? null) === canonicalJson(proposedHeaders ?? null)) return false;
+  // A form keeps its own fields; the model may only fill them.
+  if (offeredType === "application/x-www-form-urlencoded" && canonicalJson(formFieldNames(offeredBody)) !== canonicalJson(formFieldNames(proposedBody))) return false;
+  try { parseFieldWebParameters(proposed); return true; } catch { return false; }
 }
 
 function boundedText(value: unknown, bytes: number): value is string {
@@ -83,7 +101,7 @@ export function validateAssessmentStepRequest(request: HalDomainReasoningRequest
   if (step.menu !== undefined) {
     if (!(exactObject(step.menu, ["choices", "completionVerified"]) || exactObject(step.menu, ["choices", "completionVerified", "reviewOffered"])) ||
         typeof step.menu.completionVerified !== "boolean" || (step.menu.reviewOffered !== undefined && typeof step.menu.reviewOffered !== "boolean") ||
-        !Array.isArray(step.menu.choices) || step.menu.choices.length > 16) return "Invalid assessment action menu.";
+        !Array.isArray(step.menu.choices) || step.menu.choices.length > 64) return "Invalid assessment action menu.";
     const hypothesisChoices = step.menu.choices.filter(choice => choice?.capabilityId === "cognition.hypothesize");
     if (hypothesisChoices.length > 0 && (hypothesisChoices.length !== step.menu.choices.length || step.menu.completionVerified)) {
       return "Initial hypothesis choices must be offered independently of other actions or completion.";
@@ -177,10 +195,11 @@ function validateAssessmentProposal(value: unknown, request: HalDomainReasoningR
       if (field) {
         // Field proposals carry an exact scope pin plus a path and method; scope resolution stays with CHANDRA and MONOLITH.
         if (!(FIELD_WEB_CAPABILITIES as readonly string[]).includes(capabilityId)) return "Field web assessment does not offer this action.";
-        if (!exactObject(parameters, ["fixtureId", "contentHash", "path", "method"])) return "Invalid field web action parameters.";
+        if (typeof parameters !== "object" || parameters === null || Array.isArray(parameters) || Object.keys(parameters).some(key => !FIELD_WEB_PARAMETER_KEYS.includes(key))) return "Invalid field web action parameters.";
         try { parseFieldWebParameters(parameters); } catch { return "Invalid field web action parameters."; }
-        if (capabilityId === "web.inspect" && (parameters.path !== "/" || parameters.method !== "GET")) return "Invalid field web action parameters.";
-        return field.scopeEntries.some(entry => entry.fixtureId === parameters.fixtureId && entry.contentHash === parameters.contentHash)
+        const fieldParameters = parameters as Record<string, unknown>;
+        if (capabilityId === "web.inspect" && (fieldParameters.path !== "/" || fieldParameters.method !== "GET")) return "Invalid field web action parameters.";
+        return field.scopeEntries.some(entry => entry.fixtureId === fieldParameters.fixtureId && entry.contentHash === fieldParameters.contentHash)
           ? null : "Invalid field web action parameters.";
       }
       return exactObject(parameters, ["fixtureId", "contentHash"]) && identifier(parameters.fixtureId) && digest(parameters.contentHash) &&
@@ -288,7 +307,7 @@ export function validateAssessmentStepOutput(output: unknown, request: HalDomain
         const { mcpConflictCount: _conflicts, mcpUnknownCount: _unknown, profileConclusion: _profileConclusion, ...pins } = boundParameters;
         boundParameters = pins;
       }
-      if (!menu.choices.some(choice => choice.capabilityId === proposal.capabilityId && canonicalJson(choice.parameters) === canonicalJson(boundParameters))) {
+      if (!menu.choices.some(choice => choice.capabilityId === proposal.capabilityId && (canonicalJson(choice.parameters) === canonicalJson(boundParameters) || fieldRequestVariant(choice.parameters, boundParameters)))) {
         return "Assessment proposal did not match an exact offered action.";
       }
     }

@@ -9,7 +9,7 @@ import {
   type AssessmentPhase, type AssessmentPlanRevision, type EngagementRevision,
 } from "../contracts/engagement.ts";
 import {
-  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES, FIELD_WEB_SERVICE, isFieldWebEvidenceItem, isFieldWebParameters,
+  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_MAX_ATTEMPTS, FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES, FIELD_WEB_SERVICE, fieldWebAttemptKey, isFieldWebEvidenceItem, isFieldWebParameters,
   parseFieldWebAcquisition, parseFieldWebParameters, resolveFieldWebTarget,
 } from "../contracts/field-web.ts";
 import { ASSESSMENT_ACCOUNT_SERVICE, accountCredentialReference, accountReadScopeDigest, parseAccountReadEvidence, type AccountReadEvidence, type AccountReadScope } from "../contracts/assessment-session.ts";
@@ -758,8 +758,9 @@ export class EngagementLedger {
         if (isFieldWebParameters(pin)) {
           // One charge per physical request: every derived evidence record has the same bounded size.
           if (bytes !== FIELD_WEB_EVIDENCE_MAX_BYTES) throw new Error("Field web actions reserve exactly the field evidence budget.");
+          // The exact request: a form submitted with other field values is a different request (ADR 0090).
           const attempts = prior.filter(receipt => webReceipt(receipt) && isFieldWebParameters(receipt.action.parameters) && receipt.action.parameters.fixtureId === pin.fixtureId &&
-            receipt.action.parameters.path === pin.path && receipt.action.parameters.method === pin.method);
+            fieldWebAttemptKey(receipt.action.parameters) === fieldWebAttemptKey(pin));
           // An acquired target is never requested again; a failed one may be retried within the attempt bound.
           if (attempts.some(receipt => receipt.status === "succeeded")) throw new Error("Field web target has already been acquired in this run.");
           if (attempts.length >= FIELD_WEB_MAX_ATTEMPTS) throw new Error(`Field web target has already been attempted ${FIELD_WEB_MAX_ATTEMPTS} times in this run.`);

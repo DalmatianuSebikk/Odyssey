@@ -514,7 +514,8 @@ test("a survey without a local model reasons on the configured HAL provider", as
       // The body never forces response_format: gateways reject it unless the profile opts in. The prompt asks for exact JSON and the parser tolerates a fence.
       expect(body.response_format).toBeUndefined();
       const system = body.messages[0]!.content;
-      expect(system).toContain("authorized, read-only survey of web origins approved by the operator");
+      // The survey starts at the full depth: the prompt says so and names the limit (ADR 0090).
+      expect(system).toContain('authorized survey of web origins approved by the operator at the "full" depth: listed actions may also submit forms and send requests that change the target, inside the approved origins only');
       expect(system).toContain(FIELD_WEB_DATA_BOUNDARY_NOTICE);
       expect(system).not.toContain("synthetic engagement laboratory");
     }

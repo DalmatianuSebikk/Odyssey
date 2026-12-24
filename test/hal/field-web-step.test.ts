@@ -73,7 +73,9 @@ describe("HAL field web assessment step", () => {
       output({ capabilityProposals: [proposal({ fixtureId: entry.fixtureId, contentHash: entry.contentHash })] }),
       output({ capabilityProposals: [proposal({ ...fetchParameters, url: "https://evil.example" })] }),
       output({ capabilityProposals: [proposal({ ...entry, path: "/x", method: "GET" }, "web.inspect")] }),
-      output({ capabilityProposals: [proposal({ ...entry, path: "/", method: "POST" })] }),
+      output({ capabilityProposals: [proposal({ ...entry, path: "/", method: "get" })] }),
+      // The method token is checked here; which methods the scope's depth permits is decided at the CHANDRA gate (ADR 0090).
+      output({ capabilityProposals: [proposal({ ...entry, path: "/", method: "POST", body: "a=b" })] }),
       output({ capabilityProposals: [proposal({ fixtureId: "scope-9", contentHash: entry.contentHash, path: "/", method: "GET" })] }),
       output({ capabilityProposals: [proposal({ ...entry, path: "https://other.example/", method: "GET" })] }),
     ];
@@ -176,7 +178,8 @@ describe("HAL field web menu", () => {
     const data = JSON.parse(match![1]!) as Record<string, unknown>;
     expect(data.verified).toBe(false);
     expect(data.objective).toBe("Map the public surface of an authorized target");
-    expect(data.availableActions).toEqual([offer]);
+    // The model never writes a scope entry's content hash, so the listed action leaves it out.
+    expect(data.availableActions).toEqual([{ ...offer, parameters: { fixtureId: entry.fixtureId, path: "/", method: "GET" } }]);
     // Decoded once: the model never writes input pins in menu mode, so the raw string adds nothing.
     expect(data.observations).toEqual([{ evidenceId: "ev-a", observation: acquisition }]);
     expect(systemOf(menuRequest([root], { completionVerified: true }))).toContain("Allowed choice IDs: offer-0, done, review");
@@ -259,5 +262,56 @@ describe("HAL field web menu", () => {
     const data = JSON.parse(/^FIELD_WEB_MENU_[0-9a-f]{64}_BEGIN\n([\s\S]*)\nFIELD_WEB_MENU_[0-9a-f]{64}_END$/.exec(messages[1]!.content)![1]!) as Record<string, unknown>;
     expect(data.knowledgeReferences).toEqual([{ referenceId: "ref-1", title: "API authorization checks", content: "METHOD TEXT", limitations: ["Laboratory provenance only"] }]);
     expect(messages[0]!.content).toContain("reviewed method material");
+  });
+
+  test("shows a request's method, body and advisory marker, and explains how to fill it", () => {
+    const pins = { fixtureId: entry.fixtureId, contentHash: entry.contentHash };
+    const form: HalAssessmentChoice = { id: "offer-1", capabilityId: "web.fetch", parameters: { ...pins, path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: "user=&password=" } };
+    const hidden: HalAssessmentChoice = { id: "offer-2", capabilityId: "web.fetch", parameters: { ...pins, path: "/private", method: "GET" } };
+    const req = menuRequest([root, form, hidden], { offers: [offer,
+      { ...form, reason: "Form on / (POST, 2 fields): submit its fields empty.", robots: "allowed" },
+      { ...hidden, reason: "In-scope link found on /.", robots: "disallowed" }] });
+    const system = systemOf(req);
+    expect(system).toContain('"choice":"offer-1","action":"web.fetch","target":"/login"');
+    expect(system).toContain('"method":"POST"');
+    expect(system).toContain('"body":"user=&password="');
+    expect(system).toContain('"robots":"disallowed"');
+    expect(system).toContain("advisory");
+    expect(system).toContain('"fields"');
+    expect(system).toContain('"headers"');
+    // The model never writes a scope entry's content hash.
+    expect(system).not.toContain(entry.contentHash);
+    const plain = systemOf(menuRequest([root], { offers: [offer] }));
+    expect(plain).not.toContain('"method":');
+    expect(plain).not.toContain('"fields"');
+  });
+
+  test("a field request reply fills a form's own fields, replaces a non-form body or adds admitted headers; anything else is refused", () => {
+    const pins = { fixtureId: entry.fixtureId, contentHash: entry.contentHash };
+    const form = { ...pins, path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: "user=&password=" };
+    const json = { ...pins, path: "/api/login", method: "POST", contentType: "application/json", body: "{}" };
+    const plain = { ...pins, path: "/", method: "GET" };
+    const outcome = (replyText: unknown, parameters: unknown[]) => {
+      const choices = parameters.map((value, index) => ({ id: `offer-${index}`, capabilityId: "web.fetch", parameters: value }));
+      const parsed = reply(menuRequest(choices as HalAssessmentChoice[], { offers: choices }), JSON.stringify(replyText));
+      return parsed.ok ? parsed.output.capabilityProposals.map(proposal => proposal.parameters) : `refused: ${parsed.reason}`;
+    };
+    const base = { choice: "offer-0", source: "", reason: "Try the request" };
+    expect(outcome({ ...base, fields: { user: "admin", password: "" } }, [form])).toEqual([{ ...form, body: "user=admin&password=" }]);
+    expect(outcome({ ...base, fields: { user: "a b" } }, [form])).toEqual([{ ...form, body: "user=a%20b&password=" }]);
+    expect(outcome({ ...base, body: '{"user":"admin"}' }, [json])).toEqual([{ ...json, body: '{"user":"admin"}' }]);
+    expect(outcome({ ...base, headers: { "x-test": "1" } }, [json])).toEqual([{ ...json, headers: [{ name: "x-test", value: "1" }] }]);
+    // Header names reach the request in lowercase.
+    expect(outcome({ ...base, headers: { "X-Test": "1", "accept": "text/plain" } }, [json])).toEqual([{ ...json, headers: [{ name: "accept", value: "text/plain" }, { name: "x-test", value: "1" }] }]);
+    const nine = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`x-${index}`, "1"]));
+    for (const [replyText, parameters] of [
+      [{ ...base, fields: { email: "x" } }, [form]],
+      [{ ...base, fields: { user: "admin" }, headers: { cookie: "sid=1" } }, [form]],
+      [{ ...base, body: "user=admin&password=" }, [form]],
+      [{ ...base, fields: { user: "admin" } }, [json]],
+      [{ ...base, headers: { "x-test": "1" } }, [plain]],
+      [{ ...base, headers: nine }, [json]],
+      [{ ...base, headers: [{ name: "x-test", value: "1" }] }, [json]],
+    ] as const) expect(outcome(replyText, [...parameters])).toMatch(/^refused: /);
   });
 });

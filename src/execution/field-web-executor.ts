@@ -1,12 +1,12 @@
 import { sha256Digest } from "../contracts/canonical.ts";
 import {
-  FIELD_WEB_HEADER_NAMES, FIELD_WEB_MAX_ORIGINAL_BYTES, FIELD_WEB_RATE_PER_MINUTE_GLOBAL, FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN, FIELD_WEB_SERVICE,
-  FIELD_WEB_TIMEOUT_MS, FIELD_WEB_USER_AGENT, classifyAddress, fieldScopeEntries, isAddressClassAllowed, isSensitiveFieldPath, normalizeFieldAddress, parseFieldWebAcquisition, resolveFieldWebTarget,
+  FIELD_WEB_MAX_ORIGINAL_BYTES, FIELD_WEB_RATE_PER_MINUTE_GLOBAL, FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN, FIELD_WEB_SERVICE,
+  FIELD_WEB_TIMEOUT_MS, FIELD_WEB_USER_AGENT, FIELD_WEB_WITHHELD_RESPONSE_HEADERS, classifyAddress, fieldScopeEntries, isAddressClassAllowed, isSensitiveFieldPath, normalizeFieldAddress, parseFieldWebAcquisition, resolveFieldWebTarget,
   type AddressClass, type FieldWebAcquisition, type FieldWebCapability, type FieldWebCookie, type FieldWebHeader, type FieldWebOutcome, type FieldWebScope,
   type FieldWebTarget, type FieldWebTls,
 } from "../contracts/field-web.ts";
 import type { Sha256Digest } from "../contracts/types.ts";
-import { fieldWebUrlScope, isHtmlContentType, parseFieldWebPage, resolveFieldWebUrl } from "./field-web-page.ts";
+import { fieldWebUrlScope, isHtmlContentType, parseFieldWebPage, redactFieldWebText, resolveFieldWebUrl } from "./field-web-page.ts";
 
 /** Carries the physical network operations so tests run without any network access. */
 export interface FieldWebTransport {
@@ -306,8 +306,11 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
       return record("rate-limited", { detail: `rate limit reached (${FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN} per minute per origin, ${FIELD_WEB_RATE_PER_MINUTE_GLOBAL} overall)` });
     }
     const entry = fieldScopeEntries(scope).find(item => item.fixtureId === target.scopeId);
-    const pinned = entry && resolveFieldWebTarget(scope, { ...entry, path: target.path, method: target.method }, operation);
-    if (!pinned || pinned.url !== target.url || pinned.origin !== target.origin || pinned.host !== target.host || pinned.port !== target.port || pinned.scheme !== target.scheme) {
+    const pinned = entry && resolveFieldWebTarget(scope, { ...entry, path: target.path, method: target.method,
+      ...(target.body !== undefined ? { body: target.body } : {}), ...(target.contentType !== undefined ? { contentType: target.contentType } : {}),
+      ...(target.headers !== undefined ? { headers: target.headers } : {}) }, operation);
+    if (!pinned || pinned.url !== target.url || pinned.origin !== target.origin || pinned.host !== target.host || pinned.port !== target.port || pinned.scheme !== target.scheme ||
+        pinned.body !== target.body || pinned.contentType !== target.contentType || JSON.stringify(pinned.headers ?? null) !== JSON.stringify(target.headers ?? null)) {
       return record("scope-denied", { detail: "the target does not match the approved canonical scope" });
     }
     activeAcquisition = true;
@@ -353,8 +356,12 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
       const limit = deadline(signal, timeoutMs, state);
       let response: Response;
       try {
+        // The action's own content type, headers and body join the fixed request headers; a reserved name was refused when the action was parsed (ADR 0090).
+        const requestHeaders: Record<string, string> = { ...REQUEST_HEADERS, ...(target.contentType !== undefined ? { "content-type": target.contentType } : {}) };
+        for (const header of target.headers ?? []) requestHeaders[header.name] = header.value;
+        const requestBody = target.body;
         response = await Promise.race([
-          transport.fetchImpl(target.url, { method: target.method, headers: REQUEST_HEADERS, redirect: "manual", credentials: "omit", signal: limit.signal }, pinnedAddress),
+          transport.fetchImpl(target.url, { method: target.method, headers: requestHeaders, ...(requestBody === undefined ? {} : { body: requestBody }), redirect: "manual", credentials: "omit", signal: limit.signal }, pinnedAddress),
           aborted(limit.signal),
         ]);
       } catch (error) {
@@ -370,12 +377,14 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
         limit.dispose();
       }
 
+      // Every response header is derived evidence except the credential-bearing ones; values are cut and redacted like page text (ADR 0090).
       const entries = headerEntries(response.headers);
       const headerValue = (header: string) => entries.find(([headerName]) => headerName === header)?.[1];
-      const headers: FieldWebHeader[] = FIELD_WEB_HEADER_NAMES.flatMap(header => {
-        const value = headerValue(header);
-        return value === undefined ? [] : [{ name: header, value: clean(value, 512) }];
-      });
+      const headers: FieldWebHeader[] = [];
+      for (const [name, value] of entries) {
+        if (FIELD_WEB_WITHHELD_RESPONSE_HEADERS.includes(name) || headers.length >= 32 || headers.some(header => header.name === name)) continue;
+        headers.push({ name, value: redactFieldWebText(clean(value, 512)).text.slice(0, 512) });
+      }
       const setCookies = setCookiesOf(response.headers);
       const cookies: FieldWebCookie[] = [];
       for (const line of setCookies) {
@@ -395,10 +404,12 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
         ? { title: null, text: "", redactions: 0, links: [], forms: [], scripts: [], technologies: [] }
         : parseFieldWebPage(bytes, { origin: target.origin, path: target.path, contentType, origins: scope.origins, excludePaths: scope.excludePaths, headerTechnologies });
       const digest = sha256Digest(bytes);
+      const request = target.body === undefined && (target.headers ?? []).length === 0 ? undefined
+        : { contentType: target.contentType ?? null, bodyBytes: target.body === undefined ? 0 : new TextEncoder().encode(target.body).byteLength, headers: target.headers ?? [] };
       return record("observed", {
         status: response.status, contentType, headers, cookies, redirectTarget, redirectInScope: redirectScope?.inScope ?? null, tls, addresses, addressClass,
         title: page.title, text: page.text, redactions: page.redactions, sensitive, links: page.links, forms: page.forms, scripts: page.scripts, technologies: page.technologies,
-        bodyBytes: bytes.byteLength, bodyTruncated: truncated, originalDigest: digest, originalBytes: bytes.byteLength, timingMs: Math.max(0, Math.round(now() - startedAt)), transport: sent,
+        bodyBytes: bytes.byteLength, bodyTruncated: truncated, originalDigest: digest, originalBytes: bytes.byteLength, timingMs: Math.max(0, Math.round(now() - startedAt)), transport: sent, ...(request ? { request } : {}),
       }, { bytes, digest });
     } finally {
       activeAcquisition = false;

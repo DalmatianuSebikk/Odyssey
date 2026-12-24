@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FIELD_WEB_MAX_ORIGINAL_BYTES, FIELD_WEB_USER_AGENT, fieldScopeEntries, parseFieldWebScope, resolveFieldWebTarget, type FieldWebScope } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_MAX_ORIGINAL_BYTES, FIELD_WEB_RATE_PER_MINUTE_GLOBAL, FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN, FIELD_WEB_USER_AGENT, fieldScopeEntries, parseFieldWebScope, resolveFieldWebTarget, type FieldWebScope } from "../../src/contracts/field-web.ts";
 import { sha256Digest } from "../../src/contracts/canonical.ts";
 import { FieldWebRateLimiter, createFieldWebAcquirer, pinnedFieldFetchRequest, type FieldWebTransport } from "../../src/execution/field-web-executor.ts";
 import { parseFieldWebPage, redactFieldWebText } from "../../src/execution/field-web-page.ts";
@@ -23,6 +23,7 @@ function harness(options: {
   allow?: boolean;
   advanceMs?: number;
   timeoutMs?: number;
+  scope?: FieldWebScope;
 } = {}) {
   const calls: { url: string; init: RequestInit }[] = [];
   const gateCalls: { endpoint: string; method: string; tlsHandshake?: boolean }[] = [];
@@ -40,7 +41,7 @@ function harness(options: {
     gateCalls.push(input);
     return { allowed: options.allow ?? true, reasonCode: options.allow === false ? "target-host-not-allowed" : "target-egress-authorized", reason: "test gate" };
   };
-  const acquire = createFieldWebAcquirer(scopeOf(), gate, transport, {
+  const acquire = createFieldWebAcquirer(options.scope ?? scopeOf(), gate, transport, {
     rateLimiter: new FieldWebRateLimiter(), timeoutMs: options.timeoutMs ?? 2_000,
     now: () => { clock += options.advanceMs ?? 7_000; return clock; },
   });
@@ -109,13 +110,37 @@ describe("field web acquisition", () => {
     expect((h.calls[0]!.init.headers as Record<string, string>)["accept-encoding"]).toBe("identity");
     expect(h.gateCalls).toEqual([{ endpoint: "https://target.example/pages/1?x=2", method: "GET", pinnedAddress: "93.184.216.34" }]);
     expect(acquisition).toMatchObject({ outcome: "observed", status: 200, scopeId: "scope-0", path: "/pages/1?x=2", method: "GET", operation: "web.fetch", title: "Acme & Co — Portal", sensitive: false, bodyTruncated: false });
-    expect(acquisition.headers.map(header => header.name)).toEqual(["server", "x-powered-by", "content-type", "strict-transport-security"]);
+    // Every response header is derived in order, except cookies, which stay in the local original.
+    expect(acquisition.headers.map(header => header.name)).toEqual(["content-type", "server", "strict-transport-security", "x-powered-by", "x-secret-header"]);
     expect(acquisition.cookies).toEqual([{ name: "sid", domain: null, path: "/", secure: true, httpOnly: true, sameSite: "lax" }]);
     expect(JSON.stringify(acquisition)).not.toContain("abcdefghijklmnopqrstuvwxyz");
     expect(acquisition.transport).toEqual({ kind: "http-client", requestCount: 1, redirectFollowed: false, userAgent: FIELD_WEB_USER_AGENT, pinnedAddress: "93.184.216.34" });
     expect(acquisition.addresses).toEqual(["93.184.216.34"]);
+    expect(acquisition.request).toBeUndefined();
     expect(original?.digest).toBe(sha256Digest(PAGE));
     expect(original?.bytes.byteLength).toBe(new TextEncoder().encode(PAGE).length);
+  });
+
+  test("sends the body and headers of a method the depth permits and records the request", async () => {
+    const scopeOfDepth = (depth?: "full") => parseFieldWebScope({ origins: ["https://target.example"], excludePaths: [], respectRobots: true, allowPrivateAddresses: false, ...(depth ? { depth } : {}) });
+    const readOnly = scopeOfDepth();
+    const full = scopeOfDepth("full");
+    const entry = (scope: FieldWebScope) => fieldScopeEntries(scope)[0]!;
+    const parameters = { path: "/login", method: "POST", contentType: "application/x-www-form-urlencoded", body: "user=&password=", headers: [{ name: "x-test", value: "1" }] };
+    // A scope without a depth stays read-only.
+    expect(resolveFieldWebTarget(readOnly, { ...entry(readOnly), ...parameters }, "web.fetch")).toBeNull();
+    const target = resolveFieldWebTarget(full, { ...entry(full), ...parameters }, "web.fetch")!;
+    const h = harness({ scope: full });
+    const { acquisition } = await h.acquire(target, "web.fetch");
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]!.init).toMatchObject({ method: "POST", body: "user=&password=" });
+    const sent = h.calls[0]!.init.headers as Record<string, string>;
+    expect(sent["content-type"]).toBe("application/x-www-form-urlencoded");
+    expect(sent["x-test"]).toBe("1");
+    expect(sent["user-agent"]).toBe(FIELD_WEB_USER_AGENT);
+    expect(h.gateCalls).toEqual([{ endpoint: "https://target.example/login", method: "POST", pinnedAddress: "93.184.216.34" }]);
+    expect(acquisition).toMatchObject({ outcome: "observed", status: 200, method: "POST" });
+    expect(acquisition.request).toEqual({ contentType: "application/x-www-form-urlencoded", bodyBytes: 15, headers: [{ name: "x-test", value: "1" }] });
   });
 
   test("rejects an inconsistent target URL or excluded pathname before dispatch", async () => {
@@ -198,17 +223,17 @@ describe("field web acquisition", () => {
 
   test("rate limits per origin and overall without queueing", async () => {
     const limiter = new FieldWebRateLimiter();
-    for (let i = 0; i < 10; i += 1) expect(limiter.tryAcquire("https://a.example", 1_000)).toBe(true);
+    for (let i = 0; i < FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN; i += 1) expect(limiter.tryAcquire("https://a.example", 1_000)).toBe(true);
     expect(limiter.tryAcquire("https://a.example", 2_000)).toBe(false);
     expect(limiter.tryAcquire("https://b.example", 2_000)).toBe(true);
     expect(limiter.tryAcquire("https://a.example", 61_001)).toBe(true);
     const global = new FieldWebRateLimiter();
-    for (let i = 0; i < 20; i += 1) global.tryAcquire(`https://host-${i}.example`, 1_000);
-    expect(global.tryAcquire("https://host-20.example", 2_000)).toBe(false);
+    for (let i = 0; i < FIELD_WEB_RATE_PER_MINUTE_GLOBAL; i += 1) global.tryAcquire(`https://host-${i}.example`, 1_000);
+    expect(global.tryAcquire("https://host-extra.example", 2_000)).toBe(false);
     const h = harness({ advanceMs: 0 });
-    for (let i = 0; i < 10; i += 1) expect((await h.acquire(targetFor(scopeOf(), "scope-0", `/p${i}`), "web.fetch")).acquisition.outcome).toBe("observed");
-    expect((await h.acquire(targetFor(scopeOf(), "scope-0", "/p10"), "web.fetch")).acquisition).toMatchObject({ outcome: "rate-limited", transport: { requestCount: 0 } });
-    expect(h.calls).toHaveLength(10);
+    for (let i = 0; i < FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN; i += 1) expect((await h.acquire(targetFor(scopeOf(), "scope-0", `/p${i}`), "web.fetch")).acquisition.outcome).toBe("observed");
+    expect((await h.acquire(targetFor(scopeOf(), "scope-0", `/p${FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN}`), "web.fetch")).acquisition).toMatchObject({ outcome: "rate-limited", transport: { requestCount: 0 } });
+    expect(h.calls).toHaveLength(FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN);
   });
 
   test("reports timeouts and transport failures without inventing a response", async () => {

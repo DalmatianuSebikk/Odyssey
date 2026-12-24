@@ -4,16 +4,17 @@ import type { FieldWebAcquirerFactory } from "../../src/execution/field-web-exec
 import { OdysseyHarness } from "../../src/harness/index.ts";
 import type { HalDomainReasoningRequest } from "../../src/hal/types.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
+import { FIELD_WEB_WORDLIST, type FieldDepth } from "../../src/contracts/field-web.ts";
 import { FIELD_NOW, FIELD_ORIGIN, FIELD_UNTIL, setupFieldEngagement } from "../helpers/field-engagement.ts";
-import { fakeFieldWebTransport, fieldChoiceFor, fieldDone as done, fieldFactory, fieldMenuChoice, fieldRequestAction as requestAction, fieldSeekReview as seekReview,
-  recordingOriginalStore, scriptedFieldModel, unvalidatedFieldModel, type FieldScript as Script } from "../helpers/field-rig.ts";
+import { FIELD_FORM_PAGE, fakeFieldWebTransport, fieldBase, fieldChoiceFor, fieldDone as done, fieldFactory, fieldMenuChoice, fieldRequestAction as requestAction,
+  fieldSeekReview as seekReview, recordingOriginalStore, scriptedFieldModel, unvalidatedFieldModel, type FieldScript as Script } from "../helpers/field-rig.ts";
 
-function rig(scripts: readonly Script[], options: { excludePaths?: readonly string[]; robotsText?: string; unvalidated?: boolean } = {}) {
+function rig(scripts: readonly Script[], options: { excludePaths?: readonly string[]; robotsText?: string; unvalidated?: boolean; depth?: FieldDepth; html?: string } = {}) {
   const store = new MonolithStore({ dbPath: ":memory:" });
-  const setup = setupFieldEngagement(store, options.excludePaths ? { automation: "phase", excludePaths: options.excludePaths } : { automation: "phase" });
+  const setup = setupFieldEngagement(store, { automation: "phase", ...(options.excludePaths ? { excludePaths: options.excludePaths } : {}), ...(options.depth ? { depth: options.depth } : {}) });
   store.engagements.approvePlan("m", "e", setup.plan.digest, "operator", FIELD_NOW, FIELD_UNTIL);
   store.engagements.approvePhase("m", "e", setup.plan.digest, "surface", "operator", FIELD_NOW, FIELD_UNTIL);
-  const { transport, fetches } = fakeFieldWebTransport(options.robotsText);
+  const { transport, fetches, requests } = fakeFieldWebTransport(options.robotsText, options.html);
   const { store: originalStore, originals } = recordingOriginalStore();
   const seen: HalDomainReasoningRequest[] = [];
   const hal = options.unvalidated ? unvalidatedFieldModel(scripts, seen) : scriptedFieldModel(scripts, seen).hal;
@@ -24,8 +25,17 @@ function rig(scripts: readonly Script[], options: { excludePaths?: readonly stri
     for (let i = 0; i < limit && run.state === "running"; i++) run = await harness.engagement.advance("e");
     return run;
   };
-  return { store, setup, harness, fetches, originals, seen, drive };
+  return { store, setup, harness, fetches, requests, originals, seen, drive };
 }
+
+/** Selects the offered login form and fills its fields; extra parameters (a header, another body) ride along. */
+const fillLoginForm = (extra: { user?: string; headers?: { name: string; value: string }[]; body?: string } = {}): Script => request => {
+  const choice = fieldChoiceFor("/login")(request.assessmentStep!.menu!);
+  const rationale = "Submit the login form with a test user.";
+  return { ...fieldBase(), assessmentIntent: "continue", assessmentRationale: rationale,
+    capabilityProposals: [{ proposalId: "proposal-form", capabilityId: "web.fetch", missionId: request.missionId, runId: request.runId, rationale,
+      parameters: { ...choice.parameters, body: extra.body ?? `user=${extra.user ?? "admin"}&password=`, ...(extra.headers ? { headers: extra.headers } : {}) } }] };
+};
 
 test("field web loop requests only authorized targets, keeps originals apart and completes with observations", async () => {
   const { store, harness, fetches, originals, seen, drive } = rig([fieldMenuChoice(fieldChoiceFor("/")), fieldMenuChoice(fieldChoiceFor("/robots.txt")), done]);
@@ -56,8 +66,14 @@ test("field web loop requests only authorized targets, keeps originals apart and
     // The only origin is surveyed once its root succeeds, so the model may conclude from the second step on.
     expect(states.map(state => state.verified)).toEqual([false, true, true]);
     expect(states.every(state => state.mode === "field-web")).toBe(true);
-    expect(states[0]!.offers.map(offer => offer.capabilityId + " " + offer.parameters.path)).toEqual(["web.inspect /", "web.fetch /robots.txt", "web.fetch /sitemap.xml",
-      ...["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"].map(path => "web.fetch " + path)]);
+    const labels = (state: { offers: { capabilityId: string; parameters: { path: string } }[] }) => state.offers.map(offer => offer.capabilityId + " " + offer.parameters.path);
+    // The only origin is surveyed once its root succeeds, so the model may conclude from the second step on.
+    expect(states.map(state => state.verified)).toEqual([false, true, true]);
+    expect(states.every(state => state.mode === "field-web")).toBe(true);
+    expect(labels(states[0]!)).toEqual(["web.inspect /", "web.fetch /robots.txt", "web.fetch /sitemap.xml",
+      ...["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"].map(path => "web.fetch " + path), ...FIELD_WEB_WORDLIST.map(path => "web.fetch " + path)]);
+    expect(labels(states[1]!)).toEqual(["web.fetch /robots.txt", "web.fetch /sitemap.xml",
+      ...["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"].map(path => "web.fetch " + path), ...FIELD_WEB_WORDLIST.map(path => "web.fetch " + path)]);
     expect(seen[0]!.untrustedEvidence).toEqual([]);
     expect(seen[1]!.untrustedEvidence.map(item => item.synthetic)).toEqual([false]);
   } finally { store.close(); }
@@ -121,16 +137,76 @@ test("excluded query and normalized paths never reach the field transport", asyn
   } finally { store.close(); }
 });
 
-test("an observed robots disallow rule is enforced before transport by default", async () => {
-  // The menu stops listing a disallowed path; the gate below still holds for a reply that skips HAL validation.
-  const { store, fetches, drive } = rig([requestAction("web.inspect", "/"), requestAction("web.fetch", "/robots.txt"), requestAction("web.fetch", "/private/page"), done],
-    { robotsText: "User-agent: *\nDisallow: /private\n", unvalidated: true });
+test("an observed robots disallow rule is advisory: the request runs and the marker reaches the model", async () => {
+  // Since ADR 0090 the rules advise instead of forbid: the choice stays offered, carries its marker in the step state and the host executes it.
+  const { store, fetches, seen, drive } = rig([fieldMenuChoice(fieldChoiceFor("/")), fieldMenuChoice(fieldChoiceFor("/robots.txt")), fieldMenuChoice(fieldChoiceFor("/private/page")), done],
+    { robotsText: "User-agent: *\nDisallow: /private\n", html: FIELD_FORM_PAGE });
   try {
     const run = await drive();
     expect(run.state).toBe("completed");
-    expect(fetches).toEqual([FIELD_ORIGIN + "/", FIELD_ORIGIN + "/robots.txt"]);
-    expect(store.listAudit("m", run.runId).some(audit => audit.reasonCode === "field-web-robots-disallowed" && audit.decision === "deny")).toBe(true);
+    expect(fetches).toEqual([FIELD_ORIGIN + "/", FIELD_ORIGIN + "/robots.txt", FIELD_ORIGIN + "/private/page"]);
+    expect(store.listAudit("m", run.runId).some(audit => audit.reasonCode === "field-web-robots-disallowed")).toBe(false);
+    expect(store.listAudit("m", run.runId).filter(audit => audit.category === "egress").every(audit => audit.decision === "allow")).toBe(true);
+    expect(store.listEvidence("m", run.runId)).toHaveLength(3);
+    const marker = (request: HalDomainReasoningRequest, path: string) =>
+      (JSON.parse(request.assessmentStep!.state) as { offers: { robots: string; parameters: { path: string } }[] }).offers.find(offer => offer.parameters.path === path)?.robots;
+    // Before the rule is observed nothing is marked; after it, the link carries the marker and stays selectable.
+    expect(marker(seen[1]!, "/private/page")).toBe("allowed");
+    expect(marker(seen[2]!, "/private/page")).toBe("disallowed");
+    expect(marker(seen[2]!, "/about")).toBe("allowed");
+    expect(seen[2]!.assessmentStep!.menu?.choices.some(choice => choice.parameters.path === "/private/page")).toBe(true);
   } finally { store.close(); }
+});
+
+test("a form on an acquired page is submitted with filled fields only to a depth that permits its method", async () => {
+  const body = "user=admin&password=";
+  // Read-only (a revision without a depth): the form is never offered and a proposal of it is refused before any request.
+  const narrow = rig([fillLoginForm(), fieldMenuChoice(fieldChoiceFor("/")), done], { html: FIELD_FORM_PAGE });
+  try {
+    const run = await narrow.drive();
+    expect(run.state).toBe("completed");
+    expect(narrow.fetches).toEqual([FIELD_ORIGIN + "/"]);
+    expect(narrow.store.engagements.listSteps("m", run.runId)[0]!.status).toBe("failed");
+    // The discovery list still names /login as a plain GET; nothing carries a body.
+    expect((JSON.parse(narrow.seen[0]!.assessmentStep!.state) as { offers: { reason: string; parameters: { body?: string } }[] }).offers.some(offer => offer.reason.startsWith("Form on") || offer.parameters.body !== undefined)).toBe(false);
+  } finally { narrow.store.close(); }
+
+  // Active: the login form is offered, submitted as a POST with its content type, and the receipt records what was sent.
+  const active = rig([fieldMenuChoice(fieldChoiceFor("/")), fillLoginForm({ user: "admin" }), done], { html: FIELD_FORM_PAGE, depth: "active" });
+  try {
+    const run = await active.drive();
+    expect(run.state).toBe("completed");
+    expect(active.fetches).toEqual([FIELD_ORIGIN + "/", FIELD_ORIGIN + "/login"]);
+    // The executor's own request headers ride along; the body and its content type are the action's.
+    expect(active.requests[1]).toMatchObject({ url: FIELD_ORIGIN + "/login", method: "POST", body });
+    expect(active.requests[1]!.headers["content-type"]).toBe("application/x-www-form-urlencoded");
+    expect(active.requests[0]!.body).toBeNull();
+    const receipt = JSON.parse(active.store.listEvidence("m", run.runId).find(item => JSON.parse(item.rawContent).path === "/login")!.rawContent);
+    expect(receipt.method).toBe("POST");
+    expect(receipt.request).toEqual({ contentType: "application/x-www-form-urlencoded", bodyBytes: new TextEncoder().encode(body).length, headers: [] });
+    // A plain GET keeps no request receipt.
+    expect(JSON.parse(active.store.listEvidence("m", run.runId).find(item => JSON.parse(item.rawContent).path === "/")!.rawContent).request).toBeUndefined();
+    // A form that was submitted is not offered again, whatever field values were sent; the ledger still tells two different submissions apart.
+    // (The discovery list also names /login as a plain GET; that offer stays.)
+    const later = (JSON.parse(active.seen[2]!.assessmentStep!.state) as { offers: { parameters: { path: string; body?: string } }[] }).offers.filter(offer => offer.parameters.path === "/login" && offer.parameters.body !== undefined);
+    expect(later).toEqual([]);
+  } finally { active.store.close(); }
+
+  // Full: an extra header travels with the body and is recorded; a reserved header is refused by the contract before any request.
+  const full = rig([fieldMenuChoice(fieldChoiceFor("/")), fillLoginForm({ headers: [{ name: "x-test", value: "1" }] }), done], { html: FIELD_FORM_PAGE, depth: "full" });
+  try {
+    const run = await full.drive();
+    expect(run.state).toBe("completed");
+    expect(full.requests[1]!.method).toBe("POST");
+    expect(full.requests[1]!.headers["x-test"]).toBe("1");
+    const receipt = JSON.parse(full.store.listEvidence("m", run.runId).find(item => JSON.parse(item.rawContent).path === "/login")!.rawContent);
+    expect(receipt.request.headers).toEqual([{ name: "x-test", value: "1" }]);
+  } finally { full.store.close(); }
+  const reserved = rig([fieldMenuChoice(fieldChoiceFor("/")), fillLoginForm({ headers: [{ name: "cookie", value: "sid=1" }] }), done], { html: FIELD_FORM_PAGE, depth: "full" });
+  try {
+    await reserved.drive();
+    expect(reserved.fetches).toEqual([FIELD_ORIGIN + "/"]);
+  } finally { reserved.store.close(); }
 });
 
 test("a sensitive file exposure is withheld from the model and parks the run for the operator", async () => {

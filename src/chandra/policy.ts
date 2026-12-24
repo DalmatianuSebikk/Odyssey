@@ -65,6 +65,8 @@ export interface TargetEgressPolicy {
   readonly allowedSchemes: readonly ("http" | "https")[];
   /** Permit private and loopback addresses only for an explicitly authorized internal scope. */
   readonly allowPrivateAddresses?: boolean;
+  /** Methods a wider depth permits toward the targets (`*` is every method); absent means GET and HEAD only. */
+  readonly allowedMethods?: readonly string[];
 }
 
 /**
@@ -239,6 +241,7 @@ export function createFieldWebPolicy(input: {
   readonly targetHosts: readonly string[];
   readonly allowPrivateAddresses?: boolean;
   readonly allowedSchemes?: readonly ("http" | "https")[];
+  readonly allowedMethods?: readonly string[];
   readonly providerHosts?: readonly string[];
   readonly allowedDataClasses?: readonly ProviderEgressDataClass[];
   readonly limits?: ContextLimits;
@@ -251,6 +254,11 @@ export function createFieldWebPolicy(input: {
     return entry;
   });
   const providerHosts = [...(input.providerHosts ?? [])];
+  // The methods of a wider depth travel with the policy; an invalid entry is refused here, before any request exists (ADR 0090).
+  const allowedMethods = input.allowedMethods?.map(entry => {
+    if (entry !== "*" && !/^[A-Z]{3,7}$/.test(entry)) throw new Error(`Invalid target method "${entry}".`);
+    return entry;
+  });
   return {
     missionId: input.missionId,
     allowedFixtureRoots: [],
@@ -269,7 +277,8 @@ export function createFieldWebPolicy(input: {
           allowedDataClasses: [...(input.allowedDataClasses ?? ["synthetic-evidence", FIELD_WEB_DATA_CLASS])],
         }
       : M1_DEFAULT_DISABLED_EGRESS,
-    targetEgress: { optIn: true, allowedHosts: targetHosts, allowedSchemes: [...(input.allowedSchemes ?? ["https"])], ...(input.allowPrivateAddresses ? { allowPrivateAddresses: true } : {}) },
+    targetEgress: { optIn: true, allowedHosts: targetHosts, allowedSchemes: [...(input.allowedSchemes ?? ["https"])], ...(input.allowPrivateAddresses ? { allowPrivateAddresses: true } : {}),
+      ...(allowedMethods ? { allowedMethods } : {}) },
     ...(input.maxRetries !== undefined ? { maxRetries: input.maxRetries } : {}),
   };
 }

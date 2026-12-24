@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, FIELD_WEB_DATA_CLASS, authorizeAssessmentAction } from "../../src/chandra/index.ts";
-import { fieldScopeEntries, parseFieldWebScope } from "../../src/contracts/field-web.ts";
+import { fieldDepthMethods, fieldScopeEntries, parseFieldWebScope } from "../../src/contracts/field-web.ts";
 import { parseAssessmentPlan, parseEngagementRevision } from "../../src/contracts/engagement.ts";
 
 const now = "2026-12-22T12:00:00.000Z";
@@ -81,6 +81,23 @@ describe("target egress authorization", () => {
     expect(supervisor.authorizeTargetEgress({ missionId: "other", runId: "run-1", endpoint: "https://example.com/", method: "GET", now }).reasonCode).toBe("mission-scope-mismatch");
     const offline = new ChandraSupervisor(createDefaultM0Policy({ missionId: "m1", allowedFixtureRoots: [] }));
     expect(offline.authorizeTargetEgress({ missionId: "m1", runId: "run-1", endpoint: "https://example.com/", method: "GET", now }).reasonCode).toBe("capability-forbidden");
+  });
+
+  test("a method beyond GET and HEAD passes only when the scope's depth permits it", () => {
+    const supervisorFor = (allowedMethods?: readonly string[]) =>
+      new ChandraSupervisor(createFieldWebPolicy({ missionId: "m1", targetHosts: ["example.com"], ...(allowedMethods ? { allowedMethods } : {}) }));
+    const request = { missionId: "m1", runId: "run-1", endpoint: "https://example.com/login", pinnedAddress: "93.184.216.34", now };
+    // No methods named: the policy stays read-only.
+    expect(supervisorFor().authorizeTargetEgress({ ...request, method: "POST" }).reasonCode).toBe("target-method-denied");
+    expect(supervisorFor().authorizeTargetEgress({ ...request, method: "HEAD" }).allowed).toBe(true);
+    const active = supervisorFor(fieldDepthMethods("active"));
+    expect(active.authorizeTargetEgress({ ...request, method: "POST" })).toMatchObject({ allowed: true, audit: { action: "egress:network.fetch" } });
+    expect(active.authorizeTargetEgress({ ...request, method: "DELETE" }).reasonCode).toBe("target-method-denied");
+    // Full permits every method, and only inside the exact host.
+    const full = supervisorFor(fieldDepthMethods("full"));
+    expect(full.authorizeTargetEgress({ ...request, method: "DELETE" }).allowed).toBe(true);
+    expect(full.authorizeTargetEgress({ ...request, endpoint: "https://other.example/login", method: "DELETE" }).reasonCode).toBe("target-host-not-allowed");
+    expect(() => createFieldWebPolicy({ missionId: "m1", targetHosts: ["example.com"], allowedMethods: ["get"] })).toThrow("Invalid target method");
   });
 });
 

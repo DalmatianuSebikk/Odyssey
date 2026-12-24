@@ -2,8 +2,9 @@ import { DEFAULT_FIELD_DEPTH, FIELD_WEB_DEPTHS, fieldWebDepth } from "../../src/
 import { describe, expect, test } from "bun:test";
 import {
   FIELD_WEB_CAPABILITIES, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, classifyAddress, fieldScopeEntries,
-  isFieldWebEvidenceItem, isFieldWebParameters, isSensitiveFieldPath, normalizeFieldWebOrigin, parseFieldWebAcquisition,
-  parseFieldWebParameters, parseFieldWebScope, resolveFieldWebTarget,
+  FIELD_WEB_MAX_BODY_BYTES, FIELD_WEB_MAX_REQUEST_HEADERS, FIELD_WEB_RATE_PER_MINUTE_GLOBAL, FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN, FIELD_WEB_WORDLIST,
+  emptyFormBody, fieldWebAttemptKey, formFieldNames, isExcludedFieldPath, isFieldWebEvidenceItem, isFieldWebParameters, isSensitiveFieldPath, normalizeFieldWebOrigin,
+  parseFieldWebAcquisition, parseFieldWebParameters, parseFieldWebScope, resolveFieldWebTarget,
 } from "../../src/contracts/field-web.ts";
 import { FIELD_WEB_PROBE_PATHS, FIELD_WEB_PYTHON_CAPABILITIES } from "../../src/contracts/field-web.ts";
 import { parseEngagementRevision } from "../../src/contracts/engagement.ts";
@@ -49,10 +50,59 @@ describe("field web parameters and targets", () => {
     expect(isFieldWebParameters({ ...pin, path: "/", method: "GET" })).toBe(true);
     expect(isFieldWebParameters(pin)).toBe(false);
     expect(isFieldWebParameters(null)).toBe(false);
-    for (const bad of [{ ...pin, path: "/", method: "POST" }, { ...pin, path: "relative", method: "GET" }, { ...pin, path: "//evil.example/x", method: "GET" },
+    for (const bad of [{ ...pin, path: "/", method: "get" }, { ...pin, path: "/", method: "P" }, { ...pin, path: "relative", method: "GET" }, { ...pin, path: "//evil.example/x", method: "GET" },
       { ...pin, path: "/a#frag", method: "GET" }, { ...pin, path: "/a b", method: "GET" }, { ...pin, path: "/" + "x".repeat(2048), method: "GET" }, { ...pin, path: "/", method: "GET", extra: 1 }]) {
       expect(() => parseFieldWebParameters(bad)).toThrow();
     }
+    // Which methods a survey may send is a decision of its scope, not of the parser.
+    expect(parseFieldWebParameters({ ...pin, path: "/a", method: "POST" })).toEqual({ ...pin, path: "/a", method: "POST" });
+  });
+
+  test("carries a request body with its content type and extra headers", () => {
+    const headers = [{ name: "x-requested-with", value: "XMLHttpRequest" }];
+    const posted = parseFieldWebParameters({ ...pin, path: "/login", method: "POST", body: "user=&pass=", contentType: "application/x-www-form-urlencoded", headers });
+    expect(posted).toEqual({ ...pin, path: "/login", method: "POST", body: "user=&pass=", contentType: "application/x-www-form-urlencoded", headers });
+    expect(parseFieldWebParameters({ ...pin, path: "/api", method: "PUT", body: "{}", contentType: "application/json" })).toEqual({ ...pin, path: "/api", method: "PUT", body: "{}", contentType: "application/json" });
+    expect(parseFieldWebParameters({ ...pin, path: "/a", method: "GET", headers }).headers).toEqual(headers);
+    expect(emptyFormBody(["user", "b d"])).toBe("user=&b%20d=");
+    expect(formFieldNames("user=&b%20d=&")).toEqual(["user", "b d"]);
+    for (const bad of [
+      { ...pin, path: "/", method: "POST", body: "a=b" }, { ...pin, path: "/", method: "POST", contentType: "application/json" },
+      { ...pin, path: "/", method: "GET", body: "a=b", contentType: "text/plain" }, { ...pin, path: "/", method: "HEAD", body: "a", contentType: "text/plain" },
+      { ...pin, path: "/", method: "POST", body: "a=b", contentType: "multipart/form-data" }, { ...pin, path: "/", method: "POST", body: "a\u0000b", contentType: "text/plain" },
+      { ...pin, path: "/", method: "POST", body: "x".repeat(FIELD_WEB_MAX_BODY_BYTES + 1), contentType: "text/plain" },
+      { ...pin, path: "/", method: "GET", headers: [{ name: "cookie", value: "a=1" }] }, { ...pin, path: "/", method: "GET", headers: [{ name: "authorization", value: "x" }] },
+      { ...pin, path: "/", method: "GET", headers: [{ name: "host", value: "x" }] }, { ...pin, path: "/", method: "GET", headers: [{ name: "content-length", value: "1" }] },
+      { ...pin, path: "/", method: "GET", headers: [{ name: "X-Token", value: "1" }] }, { ...pin, path: "/", method: "GET", headers: [{ name: "x-token", value: "a\u0000b" }] },
+      { ...pin, path: "/", method: "GET", headers: [{ name: "x", value: "1" }, { name: "x", value: "2" }] },
+      { ...pin, path: "/", method: "GET", headers: new Array(FIELD_WEB_MAX_REQUEST_HEADERS + 1).fill(0).map((_, i) => ({ name: `x-${i}`, value: "1" })) },
+    ]) {
+      expect(() => parseFieldWebParameters(bad)).toThrow();
+    }
+    // A form submitted with other field values is a different request; the same request keeps its key.
+    const plain = fieldWebAttemptKey({ ...pin, path: "/login", method: "POST" });
+    expect(fieldWebAttemptKey({ ...pin, path: "/login", method: "POST", body: "a=1", contentType: "text/plain" })).not.toBe(plain);
+    expect(fieldWebAttemptKey({ ...pin, path: "/login", method: "POST", body: "a=1", contentType: "text/plain" })).toBe(fieldWebAttemptKey({ ...pin, path: "/login", method: "POST", body: "a=1", contentType: "text/plain" }));
+    expect(fieldWebAttemptKey({ ...pin, path: "/login", method: "POST", headers })).not.toBe(plain);
+    expect(fieldWebAttemptKey({ ...pin, path: "/login", method: "POST" })).not.toBe(fieldWebAttemptKey({ ...pin, path: "/login", method: "PUT" }));
+  });
+
+  test("the scope's depth decides which methods an action may use", () => {
+    const post = { ...pin, path: "/login", method: "POST", body: "user=", contentType: "application/x-www-form-urlencoded" };
+    const resolve = (depth: undefined | "read-only" | "active" | "full", method: string) => resolveFieldWebTarget({ ...scope, ...(depth ? { depth } : {}) }, { ...pin, path: "/", method }, "web.fetch");
+    // A revision without a depth is read-only, never more.
+    for (const method of ["GET", "HEAD", "OPTIONS"]) expect(resolve(undefined, method)).not.toBeNull();
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) expect(resolve(undefined, method)).toBeNull();
+    for (const method of ["POST", "PUT", "PATCH"]) expect(resolve("active", method)).not.toBeNull();
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "PROPFIND"]) expect(resolve("full", method)).not.toBeNull();
+    expect(resolve("active", "DELETE")).toBeNull();
+    expect(resolve("read-only", "POST")).toBeNull();
+    // The target carries the exact request the executor must send.
+    const target = resolveFieldWebTarget({ ...scope, depth: "full" }, { ...post, headers: [{ name: "x-test", value: "1" }] }, "web.fetch");
+    expect(target).toMatchObject({ method: "POST", url: "https://example.com/login", body: "user=", contentType: "application/x-www-form-urlencoded", headers: [{ name: "x-test", value: "1" }] });
+    // The root inspection stays a bare GET.
+    expect(resolveFieldWebTarget({ ...scope, depth: "full" }, { ...pin, path: "/", method: "GET", headers: [{ name: "x-test", value: "1" }] }, "web.inspect")).toBeNull();
+    expect(resolveFieldWebTarget({ ...scope, depth: "full" }, { ...post, path: "/" }, "web.inspect")).toBeNull();
   });
 
   test("resolves only pinned, in-scope targets", () => {
@@ -139,7 +189,28 @@ describe("field web acquisition", () => {
     expect(() => parseFieldWebAcquisition({ ...observed, links: new Array(65).fill(0).map(() => ({ target: "https://example.com/", inScope: true, excluded: false })) })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, operation: "web.crawl" })).toThrow();
     expect(() => parseFieldWebAcquisition({ ...observed, operation: "web.inspect", path: "/x" })).toThrow();
-    expect(() => parseFieldWebAcquisition({ ...observed, method: "POST" })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, method: "post" })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, headers: [{ name: "x-token", value: "a=1" }], request: { contentType: null, bodyBytes: 0, headers: [{ name: "cookie", value: "a=1" }] } })).toThrow();
+    expect(() => parseFieldWebAcquisition({ ...observed, request: { contentType: "text/plain", bodyBytes: FIELD_WEB_MAX_BODY_BYTES + 1, headers: [] } })).toThrow();
+  });
+
+  test("records what a request with a body or extra headers sent, and every response header except the credential-bearing ones", () => {
+    const request = { contentType: "application/x-www-form-urlencoded", bodyBytes: 6, headers: [{ name: "x-test", value: "1" }] };
+    const posted = { ...observed, path: "/login", method: "POST", request, headers: [{ name: "content-security-policy", value: "default-src 'self'" }, { name: "x-powered-by", value: "Express" }] };
+    expect(parseFieldWebAcquisition(posted)).toEqual(posted);
+    // A receipt may describe a request that carried only extra headers.
+    expect(parseFieldWebAcquisition({ ...observed, request: { contentType: null, bodyBytes: 0, headers: [] } })).toMatchObject({ method: "GET", request: { contentType: null, bodyBytes: 0, headers: [] } });
+    for (const bad of [
+      { ...observed, request: { contentType: "text/plain", bodyBytes: -1, headers: [] } }, { ...observed, request: { contentType: null, bodyBytes: 0, headers: [{ name: "authorization", value: "x" }] } },
+      { ...observed, request: { contentType: null, bodyBytes: 0 } },
+    ]) {
+      expect(() => parseFieldWebAcquisition(bad)).toThrow();
+    }
+    // A request that was not sent carries no receipt.
+    const denied = { ...observed, outcome: "scope-denied", status: null, contentType: null, headers: [], cookies: [], tls: null, addresses: [], addressClass: null, title: null, text: "", links: [], forms: [],
+      scripts: [], technologies: [], checks: [], bodyBytes: 0, originalDigest: null, originalBytes: null, timingMs: null, redirectTarget: null, redirectInScope: null,
+      transport: { kind: "none", requestCount: 0, redirectFollowed: false, userAgent: FIELD_WEB_USER_AGENT } };
+    expect(() => parseFieldWebAcquisition({ ...denied, request })).toThrow();
   });
 
   test("non-observed outcomes must carry no response content", () => {
@@ -188,6 +259,17 @@ describe("field web acquisition", () => {
   test("fixes the standard probe paths every survey offers", () => {
     expect(FIELD_WEB_PROBE_PATHS).toEqual(["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"]);
     for (const path of FIELD_WEB_PROBE_PATHS) expect(isSensitiveFieldPath(path)).toBe(true);
+  });
+
+  test("bounds the discovery list and the request rates", () => {
+    expect(new Set(FIELD_WEB_WORDLIST).size).toBe(FIELD_WEB_WORDLIST.length);
+    for (const path of FIELD_WEB_WORDLIST) {
+      expect(path.startsWith("/")).toBe(true);
+      expect(isExcludedFieldPath(path, [])).toBe(false);
+    }
+    expect([...FIELD_WEB_PROBE_PATHS].some(path => FIELD_WEB_WORDLIST.includes(path))).toBe(false);
+    expect(FIELD_WEB_RATE_PER_MINUTE_PER_ORIGIN).toBe(120);
+    expect(FIELD_WEB_RATE_PER_MINUTE_GLOBAL).toBe(240);
   });
 });
 

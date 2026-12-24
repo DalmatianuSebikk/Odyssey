@@ -178,7 +178,7 @@ export function renderMissionsView(container, ctx) {
   const surveyDepth = document.createElement("select");
   surveyDepth.setAttribute("aria-label", "Survey depth");
   surveyDepth.name = "depth";
-  for (const [value, label] of [["read-only", "Read-only"], ["active", "Active"], ["full", "Full (widest)"]]) {
+  for (const [value, label] of [["read-only", "Read-only (GET, HEAD, OPTIONS)"], ["active", "Active (also POST, PUT, PATCH)"], ["full", "Full (every method; default)"]]) {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = label;
@@ -187,7 +187,7 @@ export function renderMissionsView(container, ctx) {
   surveyDepth.value = "full";
   const surveyNote = document.createElement("p");
   surveyNote.className = "form-note";
-  surveyNote.textContent = "Naming the origin authorizes a survey of exactly that origin. It runs on the configured model and appears below as its own mission.";
+  surveyNote.textContent = "Naming the origin authorizes a survey of exactly that origin. It runs on the configured model and appears below as its own mission. Read-only never changes the target; active also submits forms; full (the default) sends every method.";
   const surveyStatus = document.createElement("p");
   surveyStatus.className = "form-note";
   surveyStatus.setAttribute("role", "status");
