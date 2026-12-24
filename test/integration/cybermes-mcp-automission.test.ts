@@ -5,11 +5,13 @@ import { join, resolve } from "node:path";
 
 import { ChandraSupervisor, createDefaultM0Policy } from "../../src/chandra/index.ts";
 import { CHAT_MCP_CAPABILITY } from "../../src/chandra/policy.ts";
+import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { detectAutoMission } from "../../src/harness/auto-mission.ts";
-import { OperationalMcpRegistry, scanOperationalMcpServers } from "../../src/mcp/operational-registry.ts";
+import { classifyMcpError, OperationalMcpRegistry, scanOperationalMcpServers } from "../../src/mcp/operational-registry.ts";
 import { OperationalTools } from "../../src/mcp/operational-tools.ts";
 import { McpDesk } from "../../src/mcp/desk.ts";
 import { MonolithStore } from "../../src/monolith/store.ts";
+import { buildSystemInspection } from "../../src/web/inspect.ts";
 
 describe("Cybermes integration, local MCP auto-discovery, and automatic mission creation", () => {
   test("scanOperationalMcpServers detects native Cybermes binary and multi-client MCPs without leaking secrets", () => {
@@ -215,5 +217,136 @@ describe("Cybermes integration, local MCP auto-discovery, and automatic mission 
     expect(detectAutoMission("hello HAL")).toBeNull();
     expect(detectAutoMission("What is SQL injection and how do prepared statements prevent it?")).toBeNull();
     expect(detectAutoMission("Ce este XSS?")).toBeNull();
+  });
+
+  test("OperationalMcpRegistry tracks online/offline/error/disabled health across probes, calls, and /api/system inspection", async () => {
+    expect(classifyMcpError("fetch failed: ECONNREFUSED 127.0.0.1:9876")).toBe("offline");
+    expect(classifyMcpError("MCP stdio spawn ENOENT")).toBe("offline");
+    expect(classifyMcpError("JSON-RPC -32602 invalid params")).toBe("error");
+
+    const root = mkdtempSync(join(tmpdir(), "odyssey-mcp-health-"));
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    try {
+      const reg = new OperationalMcpRegistry({
+        runtimeDir: root,
+        desktop: { home: root, platform: "darwin", env: {} },
+        store,
+      });
+
+      reg.registerCustom({ id: "online-mcp", transport: "stdio", command: "bun", args: ["run", resolve("src/cli/index.ts"), "mcp-server"] });
+      reg.registerCustom({ id: "offline-mcp", transport: "stdio", command: "/nonexistent/odyssey-missing-mcp", args: [] });
+      reg.registerCustom({ id: "disabled-mcp", transport: "http", url: "http://127.0.0.1:9/mcp" });
+      reg.setEnabled("disabled-mcp", false);
+
+      const initial = reg.listServers();
+      expect(initial.find((s) => s.id === "online-mcp")?.health).toBe("unprobed");
+      expect(initial.find((s) => s.id === "disabled-mcp")?.health).toBe("disabled");
+
+      const desk = new McpDesk({
+        store,
+        runtime: root,
+        roots: [],
+        locked: false,
+        home: root,
+        platform: "darwin",
+        env: {},
+        operationalMcp: reg,
+      });
+      const probeAll = (await desk.change({
+        action: "operational-probe-all",
+        confirm: true,
+        mission: "general",
+      })) as unknown as {
+        results: Array<{ id: string; ok: boolean; health: string; toolCount: number }>;
+        servers: Array<{ id: string; health: string; lastError?: string | null; toolCount: number }>;
+      };
+
+      expect(probeAll.results.length).toBe(2);
+      expect(probeAll.results.find((r) => r.id === "online-mcp")?.ok).toBe(true);
+      expect(probeAll.results.find((r) => r.id === "online-mcp")?.health).toBe("online");
+      expect(probeAll.results.find((r) => r.id === "online-mcp")?.toolCount).toBeGreaterThanOrEqual(6);
+      expect(probeAll.results.find((r) => r.id === "offline-mcp")?.ok).toBe(false);
+      expect(probeAll.results.find((r) => r.id === "offline-mcp")?.health).toBe("offline");
+
+      // Inspect system state for right-hand Inspector
+      const inspectMixed = buildSystemInspection({
+        store,
+        registry: createDefaultDomainRegistry(),
+        allowedFixtureRoots: [],
+        limits: null,
+        defaultSal: false,
+        probe: {
+          halModel: "glm-5.4",
+          halIsMock: false,
+          salAvailable: false,
+          halProvider: "zai",
+          halProfileName: "zai",
+          halProtocol: "openai-compatible",
+          halEndpointHost: "api.z.ai",
+          halCredentialEnvVar: null,
+          halCredentialConfigured: true,
+          allowedCapabilities: [CHAT_MCP_CAPABILITY],
+        },
+        activity: { activeGenerations: [], lastGeneration: null, lastError: null },
+        focusMissionId: null,
+        dbPath: ":memory:",
+        operationalMcp: reg.listServers(),
+      });
+
+      const opSummary = inspectMixed.components.discovery.mcp.operational;
+      expect(inspectMixed.components.discovery.mcp.status).toBe("failed");
+      expect(opSummary.total).toBe(3);
+      expect(opSummary.enabled).toBe(2);
+      expect(opSummary.online).toBe(1);
+      expect(opSummary.offline).toBe(1);
+
+      // Disable the offline server -> system MCP status becomes active
+      reg.setEnabled("offline-mcp", false);
+      const inspectHealthy = buildSystemInspection({
+        store,
+        registry: createDefaultDomainRegistry(),
+        allowedFixtureRoots: [],
+        limits: null,
+        defaultSal: false,
+        probe: {
+          halModel: "glm-5.4",
+          halIsMock: false,
+          salAvailable: false,
+          halProvider: "zai",
+          halProfileName: "zai",
+          halProtocol: "openai-compatible",
+          halEndpointHost: "api.z.ai",
+          halCredentialEnvVar: null,
+          halCredentialConfigured: true,
+          allowedCapabilities: [CHAT_MCP_CAPABILITY],
+        },
+        activity: { activeGenerations: [], lastGeneration: null, lastError: null },
+        focusMissionId: null,
+        dbPath: ":memory:",
+        operationalMcp: reg.listServers(),
+      });
+      expect(inspectHealthy.components.discovery.mcp.status).toBe("active");
+      expect(inspectHealthy.components.discovery.mcp.operational.online).toBe(1);
+      expect(inspectHealthy.components.discovery.mcp.operational.offline).toBe(0);
+
+      // Verify callTool updates health to "offline" on connection failure and "error" on policy denial
+      reg.setEnabled("offline-mcp", true);
+      const failedCall = await reg.callTool("offline-mcp", "ping", {}, { missionId: "general" });
+      expect(failedCall.ok).toBe(false);
+      expect(reg.listServers().find((s) => s.id === "offline-mcp")?.health).toBe("offline");
+      expect(reg.listServers().find((s) => s.id === "offline-mcp")?.lastError).toBeTruthy();
+
+      const deniedSupervisor = new ChandraSupervisor(createDefaultM0Policy({ missionId: "general", allowedFixtureRoots: [] }));
+      const deniedCall = await reg.callTool("online-mcp", "odyssey_parse_version", { version: "1.0.0" }, {
+        missionId: "general",
+        supervisor: deniedSupervisor,
+        capability: CHAT_MCP_CAPABILITY,
+      });
+      expect(deniedCall.ok).toBe(false);
+      expect(reg.listServers().find((s) => s.id === "online-mcp")?.health).toBe("error");
+    } finally {
+      store.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

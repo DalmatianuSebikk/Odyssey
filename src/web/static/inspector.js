@@ -131,6 +131,24 @@ function resolveChatContextMetrics(ae, conversationContext, contextBudget, inCon
   };
 }
 
+function mcpHealthDisplay(health) {
+  if (health === "online") return { label: "Online", tone: "healthy" };
+  if (health === "offline") return { label: "Offline", tone: "error" };
+  if (health === "error") return { label: "Error", tone: "error" };
+  if (health === "unprobed") return { label: "Unchecked", tone: "warning" };
+  return { label: "Disabled", tone: "muted" };
+}
+
+function discoveryStatusSummary(data) {
+  const op = data?.mcp?.operational;
+  if (!op || !op.total) return null;
+  const issues = (op.offline ?? 0) + (op.error ?? 0);
+  if (issues > 0) return { label: `MCP ${issues} err`, tone: "error" };
+  if (op.online > 0) return { label: `MCP ${op.online}/${op.enabled}`, tone: "healthy" };
+  if (op.enabled > 0) return { label: `${op.enabled} MCP`, tone: "warning" };
+  return null;
+}
+
 function componentSummaryLine(key, data, chatCtx = null) {
   if (!data) return "Connecting…";
   if (key === "hal") return data.mode === "mock" ? `Mock · ${data.model ?? "offline"}` : `${data.provider ?? "provider"} · ${data.model ?? "N/A"}`;
@@ -141,11 +159,21 @@ function componentSummaryLine(key, data, chatCtx = null) {
   }
   if (key === "monolith") return `${data.missionCount} mission(s) · ${data.evidenceCount} evidence`;
   if (key === "chandra") return `${data.decisionCounts?.allowed ?? 0} allow · ${data.decisionCounts?.denied ?? 0} deny`;
-  if (key === "discovery") return `${data.domains?.length ?? 0} domain(s) registered`;
+  if (key === "discovery") {
+    const op = data.mcp?.operational;
+    if (op && op.total > 0) {
+      const issues = (op.offline ?? 0) + (op.error ?? 0);
+      if (issues > 0) return `MCP: ${op.online}/${op.enabled} online · ${issues} offline/err`;
+      if (op.online > 0) return `MCP: ${op.online}/${op.enabled} online (${op.total} found)`;
+      if (op.enabled > 0) return `MCP: ${op.enabled} active (unchecked)`;
+      return `${data.domains?.length ?? 0} domains · ${op.total} MCP off`;
+    }
+    return `${data.domains?.length ?? 0} domain(s) registered`;
+  }
   return data.role ?? "";
 }
 
-function renderComponentDetails(system, selectedId, activeMissionId, activeConversationId, chatActive, chatCtx = null) {
+function renderComponentDetails(system, selectedId, activeMissionId, activeConversationId, chatActive, chatCtx = null, actions = {}) {
   const box = document.createElement("div");
   box.className = "inspector-detail-body";
 
@@ -404,6 +432,66 @@ function renderComponentDetails(system, selectedId, activeMissionId, activeConve
   }
 
   const disc = c.discovery;
+  const op = disc.mcp?.operational ?? null;
+  if (op) {
+    const mcpNodes = [];
+    const controls = document.createElement("div");
+    controls.className = "settings-actions";
+    if (actions.onProbeMcp && op.enabled > 0) {
+      const checkBtn = document.createElement("button");
+      checkBtn.type = "button";
+      checkBtn.className = "btn btn-sm";
+      checkBtn.disabled = Boolean(actions.mcpProbing);
+      checkBtn.textContent = actions.mcpProbing ? "Checking MCPs…" : "Check active MCPs";
+      checkBtn.addEventListener("click", () => actions.onProbeMcp());
+      controls.appendChild(checkBtn);
+    }
+    if (actions.onOpenIntegrations) {
+      const manageBtn = document.createElement("button");
+      manageBtn.type = "button";
+      manageBtn.className = "btn btn-sm";
+      manageBtn.textContent = "Manage MCPs";
+      manageBtn.addEventListener("click", () => actions.onOpenIntegrations());
+      controls.appendChild(manageBtn);
+    }
+    if (controls.childElementCount > 0) mcpNodes.push(controls);
+
+    if (!op.servers || op.servers.length === 0) {
+      const none = document.createElement("p");
+      none.className = "muted-note";
+      none.textContent = "No executable MCP servers detected yet.";
+      mcpNodes.push(none);
+    } else {
+      const ordered = [...op.servers].sort((a, b) => Number(b.enabled) - Number(a.enabled));
+      for (const srv of ordered) {
+        const item = document.createElement("div");
+        item.className = "compact-event";
+        const head = document.createElement("div");
+        head.className = "compact-event-head";
+        const id = document.createElement("span");
+        id.className = "mono";
+        id.textContent = srv.id;
+        const badgeInfo = mcpHealthDisplay(srv.health);
+        head.append(id, makePill(badgeInfo.label, badgeInfo.tone));
+        const parts = [srv.transport];
+        if (srv.toolCount > 0) parts.push(`${srv.toolCount} tool(s)`);
+        if (typeof srv.lastDurationMs === "number") parts.push(fmtMs(srv.lastDurationMs));
+        if (srv.lastProbedAt) parts.push(`checked ${srv.lastProbedAt.slice(11, 19)}`);
+        const meta = document.createElement("p");
+        meta.className = "compact-event-msg";
+        meta.textContent = parts.join(" · ");
+        item.append(head, meta);
+        if (srv.lastError && srv.enabled) {
+          const err = document.createElement("p");
+          err.className = "compact-event-msg tone-text-error";
+          err.textContent = srv.lastError;
+          item.appendChild(err);
+        }
+        mcpNodes.push(item);
+      }
+    }
+    box.appendChild(makeSection(`Executable MCPs (${op.online}/${op.enabled} online)`, mcpNodes));
+  }
   const domNodes = (disc.domains ?? []).map((dom) => {
     const item = document.createElement("div");
     item.className = "compact-event";
@@ -452,6 +540,9 @@ export function renderSystemInspector(container, options) {
     const data = system?.components?.[meta.key] ?? null;
     const chatActive = meta.key==="hal" && options.chatActive && (data?.status==="standby" || data?.status==="ready");
     const status = chatActive ? "active" : data?.status ?? "unavailable";
+    const discBadge = meta.key === "discovery" ? discoveryStatusSummary(data) : null;
+    const tone = discBadge ? discBadge.tone : statusTone(status);
+    const badgeLabel = discBadge ? discBadge.label : (chatActive ? "Chat active" : STATUS_LABELS[status] ?? status);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("role","tab");
@@ -465,7 +556,7 @@ export function renderSystemInspector(container, options) {
     const left = document.createElement("div");
     left.className = "comp-row-left";
     const dot = document.createElement("span");
-    dot.className = `status-dot tone-${statusTone(status)}`;
+    dot.className = `status-dot tone-${tone}`;
     const nameWrap = document.createElement("div");
     nameWrap.className = "comp-name-wrap";
     const title = document.createElement("span");
@@ -480,7 +571,7 @@ export function renderSystemInspector(container, options) {
     symbol.append(createIcon(({hal:"lens",sal:"cognition",ae35:"telemetry",monolith:"database",chandra:"shield",discovery:"compass"})[meta.key],18),dot);
     left.append(symbol, nameWrap);
 
-    const badge = makePill(chatActive ? "Chat active" : STATUS_LABELS[status] ?? status, statusTone(status));
+    const badge = makePill(badgeLabel, tone);
     btn.append(left, badge);
     btn.addEventListener("click", () => onSelectComponent(meta.id));
     list.appendChild(btn);
@@ -500,8 +591,12 @@ export function renderSystemInspector(container, options) {
   details.setAttribute("role","tabpanel");
   details.setAttribute("aria-labelledby","inspect-"+activeMeta.key);
   details.tabIndex=0;
-  details.append(detailHead,renderComponentDetails(system,selectedComponent,activeMissionId,activeConversationId,options.chatActive,chatCtx));
+  details.append(detailHead,renderComponentDetails(system,selectedComponent,activeMissionId,activeConversationId,options.chatActive,chatCtx,{
+    onProbeMcp: options.onProbeMcp,
+    onOpenIntegrations: options.onOpenIntegrations,
+    mcpProbing: options.mcpProbing,
+  }));
   container.append(details);
 }
 
-export { COMPONENT_ORDER, STATUS_LABELS, statusTone, fmtNum, fmtMs, fmtPct, makePill, makeRow, componentSummaryLine, resolveChatContextMetrics };
+export { COMPONENT_ORDER, STATUS_LABELS, statusTone, mcpHealthDisplay, discoveryStatusSummary, fmtNum, fmtMs, fmtPct, makePill, makeRow, componentSummaryLine, resolveChatContextMetrics };

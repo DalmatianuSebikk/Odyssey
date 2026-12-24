@@ -1368,6 +1368,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
           activity: getActivitySnapshot(),
           focusMissionId,
           dbPath: deps.dbPath ?? null,
+          ...(deps.mcpDesk?.operationalMcp ? { operationalMcp: deps.mcpDesk.operationalMcp.listServers() } : {}),
         });
         return json(200, { ok: true, ...inspection });
       }

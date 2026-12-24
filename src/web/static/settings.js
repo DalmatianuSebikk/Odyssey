@@ -370,7 +370,7 @@ export function settingsShell(container,ctx,existing){
     for(const s of sections)panels[s.id].hidden=s.id!==active;
     if(active)ui.visible=active;
     if(active==="diagnostics"&&!panels.diagnostics.childElementCount)diagnosticSettings(panels.diagnostics,ctx.api);
-    if(active==="integrations"&&!panels.integrations.childElementCount)mountMcpDesk(panels.integrations,ctx.api,ctx.extensions);
+    if(active==="integrations"&&!panels.integrations.childElementCount)mountMcpDesk(panels.integrations,ctx.api,ctx.extensions,ctx.onMcpChanged);
     empty.hidden=!!active;
   }
   search.oninput=modified.onchange=show;

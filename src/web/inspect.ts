@@ -18,6 +18,7 @@ import type {
   UsageRecord,
 } from "../contracts/index.ts";
 import type { StaticDomainRegistry } from "../discovery/index.ts";
+import type { DiscoveredOperationalMcp } from "../mcp/operational-registry.ts";
 import type { MonolithStore, RunInspectionView } from "../monolith/index.ts";
 import { buildMissionGraph, buildRunSummary, summaryInputFromInspection } from "../views/index.ts";
 
@@ -74,6 +75,7 @@ export interface SystemInspectionInput {
   readonly activity: RuntimeActivitySnapshot;
   readonly focusMissionId: string | null;
   readonly dbPath: string | null;
+  readonly operationalMcp?: readonly DiscoveredOperationalMcp[];
 }
 
 export type ComponentStatusValue =
@@ -402,11 +404,49 @@ export function buildSystemInspection(input: SystemInspectionInput) {
           items: [] as readonly string[],
           note: "Runtime skill packages are not implemented in the M2 baseline.",
         },
-        mcp: {
-          status: (mcpServers.length > 0 ? "standby" : "not-configured") as ComponentStatusValue,
-          servers: mcpServers.map(entry => entry.extensionId),
-          note: "See Settings → Integrations for activation, permissions and connection history. Inventory alone cannot establish connectivity.",
-        },
+        mcp: (() => {
+          const opServers = input.operationalMcp ?? [];
+          const enabledOp = opServers.filter((s) => s.enabled);
+          const onlineOp = enabledOp.filter((s) => s.health === "online");
+          const offlineOp = enabledOp.filter((s) => s.health === "offline");
+          const errorOp = enabledOp.filter((s) => s.health === "error");
+          const unprobedOp = enabledOp.filter((s) => s.health === "unprobed");
+          const mcpStatus: ComponentStatusValue =
+            offlineOp.length + errorOp.length > 0
+              ? "failed"
+              : onlineOp.length > 0
+                ? "active"
+                : enabledOp.length > 0 || mcpServers.length > 0
+                  ? "standby"
+                  : "not-configured";
+          return {
+            status: mcpStatus,
+            servers: mcpServers.map((entry) => entry.extensionId),
+            operational: {
+              total: opServers.length,
+              enabled: enabledOp.length,
+              online: onlineOp.length,
+              offline: offlineOp.length,
+              error: errorOp.length,
+              unprobed: unprobedOp.length,
+              servers: opServers.map((s) => ({
+                id: s.id,
+                name: s.name,
+                source: s.source,
+                transport: s.transport,
+                enabled: s.enabled,
+                health: s.health,
+                toolCount: s.toolCount,
+                lastProbedAt: s.lastProbedAt ?? null,
+                lastOkAt: s.lastOkAt ?? null,
+                lastErrorAt: s.lastErrorAt ?? null,
+                lastDurationMs: s.lastDurationMs ?? null,
+                lastError: s.lastError ?? null,
+              })),
+            },
+            note: "See Settings → Integrations for activation, permissions and connection history. Inventory alone cannot establish connectivity.",
+          };
+        })(),
       },
     },
   };

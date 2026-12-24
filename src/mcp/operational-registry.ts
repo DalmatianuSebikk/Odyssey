@@ -25,6 +25,8 @@ import {
 } from "./tool-client.ts";
 import type { Desktop } from "./discovery.ts";
 
+export type OperationalMcpHealth = "online" | "offline" | "error" | "unprobed" | "disabled";
+
 export interface DiscoveredOperationalMcp {
   readonly id: string;
   readonly name: string;
@@ -36,19 +38,50 @@ export interface DiscoveredOperationalMcp {
   readonly enabled: boolean;
   readonly autoDetected: boolean;
   readonly credentialsOmitted: boolean;
+  readonly health: OperationalMcpHealth;
+  readonly toolCount: number;
   readonly cachedTools?: readonly { readonly name: string; readonly description: string }[];
   readonly lastProbedAt?: string | null;
+  readonly lastOkAt?: string | null;
+  readonly lastErrorAt?: string | null;
+  readonly lastDurationMs?: number | null;
   readonly lastError?: string | null;
+}
+
+interface ToolCacheEntry {
+  readonly probedAt: string;
+  readonly tools: readonly { readonly name: string; readonly description: string }[];
+  readonly error?: string | null;
+  readonly health?: "online" | "offline" | "error";
+  readonly lastOkAt?: string | null;
+  readonly lastErrorAt?: string | null;
+  readonly lastDurationMs?: number | null;
 }
 
 interface PersistedRegistryState {
   readonly enabled: Record<string, boolean>;
   readonly custom: OperationalMcpServerConfig[];
-  readonly toolCache: Record<string, {
-    readonly probedAt: string;
-    readonly tools: readonly { readonly name: string; readonly description: string }[];
-    readonly error?: string | null;
-  }>;
+  readonly toolCache: Record<string, ToolCacheEntry>;
+}
+
+const OFFLINE_ERROR_RE =
+  /econnrefused|enotfound|ehostunreach|econnreset|etimedout|enoent|eai_again|spawn|timed out|timeout|fetch failed|unable to connect|failed to connect|socket|closed before|exited with code|connection refused|network error|not found/i;
+
+export function classifyMcpError(errorMessage: string | null | undefined): "offline" | "error" {
+  const msg = (errorMessage ?? "").trim();
+  if (!msg) return "error";
+  return OFFLINE_ERROR_RE.test(msg) ? "offline" : "error";
+}
+
+function deriveHealth(enabled: boolean, cache: ToolCacheEntry | undefined): OperationalMcpHealth {
+  if (!enabled) return "disabled";
+  if (!cache) return "unprobed";
+  if (cache.error) {
+    return cache.health === "offline" || cache.health === "error"
+      ? cache.health
+      : classifyMcpError(cache.error);
+  }
+  return cache.health ?? "online";
 }
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -161,12 +194,14 @@ function extractEntries(container: Record<string, unknown>): [string, Record<str
   return out.slice(0, 100);
 }
 
+type ScannedOperationalMcp = Omit<DiscoveredOperationalMcp, "enabled" | "health" | "toolCount">;
+
 function parseEntryToConfig(
   rawName: string,
   entry: Record<string, unknown>,
   source: string,
   localCybermesBinary: string | null,
-): Omit<DiscoveredOperationalMcp, "enabled"> | null {
+): ScannedOperationalMcp | null {
   if (entry["disabled"] === true || entry["enabled"] === false) return null;
   const id = slugifyServerId(rawName);
   const credentialsOmitted = Object.keys(entry).some((k) => /headers|env|token|key|auth|secret|password/i.test(k));
@@ -251,8 +286,8 @@ function parseEntryToConfig(
 export function scanOperationalMcpServers(
   desktop: Desktop,
   options: { readonly arch?: string } = {},
-): Omit<DiscoveredOperationalMcp, "enabled">[] {
-  const byId = new Map<string, Omit<DiscoveredOperationalMcp, "enabled">>();
+): ScannedOperationalMcp[] {
+  const byId = new Map<string, ScannedOperationalMcp>();
   const localCybermes = resolveLocalCybermesBinary(desktop.home, desktop.platform, options.arch ?? hostArch());
 
   if (localCybermes) {
@@ -378,16 +413,29 @@ export class OperationalMcpRegistry {
       const defaultEnabled = item.id === "cybermes" && item.source === "Cybermes local binary";
       const enabled = Object.hasOwn(this.state.enabled, item.id) ? Boolean(this.state.enabled[item.id]) : defaultEnabled;
       const cache = this.state.toolCache[item.id];
+      const health = deriveHealth(enabled, cache);
       byId.set(item.id, {
         ...item,
         enabled,
-        ...(cache ? { cachedTools: cache.tools, lastProbedAt: cache.probedAt, lastError: cache.error ?? null } : {}),
+        health,
+        toolCount: cache?.tools.length ?? 0,
+        ...(cache
+          ? {
+              cachedTools: cache.tools,
+              lastProbedAt: cache.probedAt,
+              lastOkAt: cache.lastOkAt ?? (cache.error ? null : cache.probedAt),
+              lastErrorAt: cache.lastErrorAt ?? (cache.error ? cache.probedAt : null),
+              lastDurationMs: cache.lastDurationMs ?? null,
+              lastError: cache.error ?? null,
+            }
+          : {}),
       });
     }
 
     for (const custom of this.state.custom) {
       const enabled = Object.hasOwn(this.state.enabled, custom.id) ? Boolean(this.state.enabled[custom.id]) : true;
       const cache = this.state.toolCache[custom.id];
+      const health = deriveHealth(enabled, cache);
       byId.set(custom.id, {
         id: custom.id,
         name: custom.id,
@@ -397,7 +445,18 @@ export class OperationalMcpRegistry {
         enabled,
         autoDetected: false,
         credentialsOmitted: false,
-        ...(cache ? { cachedTools: cache.tools, lastProbedAt: cache.probedAt, lastError: cache.error ?? null } : {}),
+        health,
+        toolCount: cache?.tools.length ?? 0,
+        ...(cache
+          ? {
+              cachedTools: cache.tools,
+              lastProbedAt: cache.probedAt,
+              lastOkAt: cache.lastOkAt ?? (cache.error ? null : cache.probedAt),
+              lastErrorAt: cache.lastErrorAt ?? (cache.error ? cache.probedAt : null),
+              lastDurationMs: cache.lastDurationMs ?? null,
+              lastError: cache.error ?? null,
+            }
+          : {}),
       });
     }
 
@@ -428,7 +487,7 @@ export class OperationalMcpRegistry {
     if (!target) throw new Error(`Unknown operational MCP server: ${serverId}`);
     this.state = { ...this.state, enabled: { ...this.state.enabled, [serverId]: enabled } };
     this.saveState();
-    return { ...target, enabled };
+    return this.listServers().find((s) => s.id === serverId) ?? { ...target, enabled, health: enabled ? "unprobed" : "disabled" };
   }
 
   registerCustom(config: OperationalMcpServerConfig): DiscoveredOperationalMcp {
@@ -464,7 +523,15 @@ export class OperationalMcpRegistry {
   /** Probe tools on any discovered or custom server (for UI inspection or chat `odyssey_mcp_list`). */
   async probeTools(
     serverId: string,
-    context: { readonly missionId: string; readonly runId?: string | null; readonly signal?: AbortSignal; readonly supervisor?: ChandraSupervisor; readonly capability?: string; readonly allowDisabled?: boolean },
+    context: {
+      readonly missionId: string;
+      readonly runId?: string | null;
+      readonly signal?: AbortSignal;
+      readonly supervisor?: ChandraSupervisor;
+      readonly capability?: string;
+      readonly allowDisabled?: boolean;
+      readonly timeoutMs?: number;
+    },
   ): Promise<McpToolListResult> {
     const entry = this.listServers().find((s) => s.id === serverId);
     if (!entry) {
@@ -473,29 +540,71 @@ export class OperationalMcpRegistry {
     if (!entry.enabled && !context.allowDisabled) {
       return { ok: false, server: null, tools: [], durationMs: 0, error: `MCP server "${serverId}" is disabled. Enable it in Settings → Integrations.`, audit: null };
     }
+    const timeoutMs = context.timeoutMs ?? 20_000;
     const config: OperationalMcpServerConfig =
       entry.transport === "stdio"
-        ? { id: entry.id, transport: "stdio", command: entry.command!, args: entry.args ?? [], timeoutMs: 20_000 }
-        : { id: entry.id, transport: "http", url: entry.url!, timeoutMs: 20_000 };
+        ? { id: entry.id, transport: "stdio", command: entry.command!, args: entry.args ?? [], timeoutMs }
+        : { id: entry.id, transport: "http", url: entry.url!, timeoutMs };
     const client = this.createClient(context.supervisor, context.capability);
     const res = await client.listTools(config, {
       missionId: context.missionId,
       runId: context.runId ?? null,
       ...(context.signal ? { signal: context.signal } : {}),
     });
+    const now = new Date().toISOString();
+    const prev = this.state.toolCache[serverId];
+    const health: "online" | "offline" | "error" = res.ok ? "online" : classifyMcpError(res.error);
     this.state = {
       ...this.state,
       toolCache: {
         ...this.state.toolCache,
         [serverId]: {
-          probedAt: new Date().toISOString(),
-          tools: res.tools.map((t: McpToolDefinition) => ({ name: t.name, description: t.description.slice(0, 220) })),
+          probedAt: now,
+          tools: res.ok
+            ? res.tools.map((t: McpToolDefinition) => ({ name: t.name, description: t.description.slice(0, 220) }))
+            : (prev?.tools ?? []),
           error: res.ok ? null : (res.error ?? "Probe failed"),
+          health,
+          lastOkAt: res.ok ? now : (prev?.lastOkAt ?? null),
+          lastErrorAt: res.ok ? (prev?.lastErrorAt ?? null) : now,
+          lastDurationMs: res.durationMs,
         },
       },
     };
     this.saveState();
     return res;
+  }
+
+  /** Probe every enabled operational MCP server concurrently and return per-server results. */
+  async probeAllEnabled(context: {
+    readonly missionId: string;
+    readonly runId?: string | null;
+    readonly signal?: AbortSignal;
+    readonly supervisor?: ChandraSupervisor;
+    readonly capability?: string;
+    readonly timeoutMs?: number;
+  }): Promise<{
+    readonly results: readonly { readonly id: string; readonly ok: boolean; readonly health: OperationalMcpHealth; readonly toolCount: number; readonly durationMs: number; readonly error: string | null }[];
+    readonly servers: readonly DiscoveredOperationalMcp[];
+  }> {
+    const enabled = this.listServers().filter((s) => s.enabled);
+    const results = await Promise.all(
+      enabled.map(async (srv) => {
+        const res = await this.probeTools(srv.id, {
+          ...context,
+          timeoutMs: context.timeoutMs ?? 10_000,
+        });
+        return {
+          id: srv.id,
+          ok: res.ok,
+          health: (res.ok ? "online" : classifyMcpError(res.error)) as OperationalMcpHealth,
+          toolCount: res.tools.length,
+          durationMs: res.durationMs,
+          error: res.ok ? null : (res.error ?? "Probe failed"),
+        };
+      }),
+    );
+    return { results, servers: this.listServers() };
   }
 
   /** Invoke a tool on an enabled operational MCP server with CHANDRA authorization and MONOLITH audit. */
@@ -521,10 +630,32 @@ export class OperationalMcpRegistry {
       };
     }
     const client = this.createClient(context.supervisor, context.capability);
-    return client.callTool(config, toolName, args, {
+    const res = await client.callTool(config, toolName, args, {
       missionId: context.missionId,
       runId: context.runId ?? null,
       ...(context.signal ? { signal: context.signal } : {}),
     });
+    const now = new Date().toISOString();
+    const prev = this.state.toolCache[serverId];
+    // If the MCP transport responded validly (even if a specific tool returned isError=true),
+    // the server itself is reachable/online. Only transport/protocol/policy failures mark offline/error.
+    const nextHealth: "online" | "offline" | "error" = res.ok ? "online" : classifyMcpError(res.error);
+    this.state = {
+      ...this.state,
+      toolCache: {
+        ...this.state.toolCache,
+        [serverId]: {
+          probedAt: prev?.probedAt ?? now,
+          tools: prev?.tools ?? [],
+          error: res.ok ? null : (res.error ?? "Tool invocation failed"),
+          health: nextHealth,
+          lastOkAt: res.ok ? now : (prev?.lastOkAt ?? null),
+          lastErrorAt: res.ok ? (prev?.lastErrorAt ?? null) : now,
+          lastDurationMs: res.durationMs,
+        },
+      },
+    };
+    this.saveState();
+    return res;
   }
 }

@@ -27,11 +27,19 @@ function block(parent,title){
 function missionPicker(parent,data){
   return select(parent,"Audit mission",[["","Choose a mission"],...data.missions.map(id=>[id,id])]);
 }
-function stateTag(text){
-  return node("span",text,"status-pill tone-neutral");
+function stateTag(text,tone="neutral"){
+  return node("span",text,`status-pill tone-${tone}`);
+}
+function healthBadge(srv){
+  const h=srv.health||(srv.enabled?"unprobed":"disabled");
+  if(h==="online")return stateTag(srv.toolCount?`Online · ${srv.toolCount} tools`:"Online","healthy");
+  if(h==="offline")return stateTag("Offline","error");
+  if(h==="error")return stateTag("Error","error");
+  if(h==="unprobed")return stateTag("Unchecked","warning");
+  return stateTag("Disabled","muted");
 }
 
-export function mountMcpDesk(parent,api,extensions){
+export function mountMcpDesk(parent,api,extensions,onChanged){
   const url="/api/mcp-desk";
   const status=node("p","Reading the Odyssey catalog…","settings-message");
   status.setAttribute("role","status");
@@ -110,10 +118,27 @@ export function mountMcpDesk(parent,api,extensions){
     if(!desk.locked){
       if(Array.isArray(desk.operationalMcp)){
         const opCard=card(content,"Executable MCP servers (Cybermes & local MCPs)","Auto-detected local binaries (e.g. ~/.cybermes/bin) and MCP configs from OpenCode, Claude Code, Claude Desktop, Cursor, Codex, VS Code and Antigravity. Enabled servers are available directly to HAL via odyssey_mcp_list and odyssey_mcp_call under CHANDRA audit.");
+        const opEnabled=desk.operationalMcp.filter(s=>s.enabled);
+        const opOnline=opEnabled.filter(s=>s.health==="online");
+        const opIssues=opEnabled.filter(s=>s.health==="offline"||s.health==="error");
+        const opCounts=group(opCard,"mcp-counts");
+        label(opCounts,"Detected",desk.operationalMcp.length);
+        label(opCounts,"Enabled",opEnabled.length);
+        label(opCounts,"Online",opOnline.length);
+        label(opCounts,"Offline / Error",opIssues.length);
         const opActions=group(opCard);
+        opActions.append(action("Check active MCPs",()=>run(async()=>{
+          const res=await change({action:"operational-probe-all",mission:desk.missions[0]||"general"});
+          await load();
+          onChanged?.();
+          const list=res.results??[];
+          const okCount=list.filter(r=>r.ok).length;
+          return list.length?`Checked ${list.length} active MCP server(s): ${okCount} online, ${list.length-okCount} offline/error.`:"No enabled MCP servers to check.";
+        }),true));
         opActions.append(action("Rescan installed MCPs",()=>run(async()=>{
           const res=await change({action:"operational-scan"});
           await load();
+          onChanged?.();
           return `Found ${(res.servers??[]).length} executable MCP server(s).`;
         })));
         if(!desk.operationalMcp.length){
@@ -121,26 +146,36 @@ export function mountMcpDesk(parent,api,extensions){
         }
         for(const srv of desk.operationalMcp){
           const row=card(opCard,srv.name);
-          group(row).append(stateTag(srv.enabled?"enabled":"disabled"),stateTag(srv.transport),stateTag(srv.source));
+          group(row).append(healthBadge(srv),stateTag(srv.transport),stateTag(srv.source));
           const targetText=srv.transport==="stdio"?[srv.command,...(srv.args??[])].join(" "):srv.url;
           if(targetText)row.append(node("code",targetText));
+          const metaParts=[];
+          if(srv.lastProbedAt)metaParts.push("Last check: "+srv.lastProbedAt.slice(0,19).replace("T"," "));
+          if(typeof srv.lastDurationMs==="number")metaParts.push(`${Math.round(srv.lastDurationMs)}ms`);
+          if(metaParts.length)row.append(note(metaParts.join(" · ")));
           if(srv.credentialsOmitted)row.append(note("Third-party env/auth headers were omitted for safety."));
-          if(srv.lastError)row.append(note("Last probe error: "+srv.lastError));
+          if(srv.lastError){
+            const errNote=node("p","Error: "+srv.lastError,"settings-note tone-text-error");
+            row.append(errNote);
+          }
           const btns=group(row);
           btns.append(action(srv.enabled?"Disable":"Enable",()=>run(async()=>{
             await change({action:"operational-toggle",id:srv.id,enabled:!srv.enabled});
             await load();
+            onChanged?.();
             return `${srv.id} ${srv.enabled?"disabled":"enabled"}.`;
           }),!srv.enabled));
           btns.append(action("Probe tools",()=>run(async()=>{
             const res=await change({action:"operational-probe",id:srv.id,mission:desk.missions[0]||"general"});
             await load();
+            onChanged?.();
             return res.probe?.ok?`${srv.id}: ${res.probe.tools.length} tool(s) verified.`:(res.probe?.error||"Probe failed.");
           })));
           if(!srv.autoDetected){
             confirmAction(btns,"Remove",()=>`Remove custom MCP server ${srv.id}?`,async()=>{
               await change({action:"operational-remove",id:srv.id});
               await load();
+              onChanged?.();
               return `Removed ${srv.id}.`;
             });
           }
@@ -166,6 +201,7 @@ export function mountMcpDesk(parent,api,extensions){
             : {action:"operational-add",id:idInput.value.trim(),transport,url:cmdInput.value.trim()};
           await change(payload);
           await load();
+          onChanged?.();
           return `Added ${idInput.value.trim()}.`;
         }),true));
       }

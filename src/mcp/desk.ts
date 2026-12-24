@@ -40,6 +40,7 @@ export class McpDesk{
   readonly tools:UtilityDesk;
   private readonly references=new Map<string,{digest:string;expires:number}>();
   get locked(){return this.options.locked;}
+  get operationalMcp():OperationalMcpRegistry|undefined{return this.options.operationalMcp;}
   private readonly tickets=new Map<string,Preview>();
   private readonly versions:McpVersions;
   private querying=false;
@@ -149,6 +150,12 @@ export class McpDesk{
       const missionId=typeof data.mission==="string"&&data.mission?data.mission:"general";
       const res=await reg.probeTools(data.id,{missionId,runId:null,allowDisabled:true});
       return {probe:res,servers:reg.listServers()};
+    }
+    if(action==="operational-probe-all"){
+      only("mission");
+      const reg=this.options.operationalMcp;requireDesk(reg,"Operational MCP registry unavailable.");
+      const missionId=typeof data.mission==="string"&&data.mission?data.mission:"general";
+      return await reg.probeAllEnabled({missionId,runId:null});
     }
     if(action==="operational-add"){
       only("id","transport","command","args","url");

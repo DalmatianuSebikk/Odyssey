@@ -306,6 +306,28 @@ function renderNavigation() {
   document.getElementById("recent").hidden=state.activeView!=="conversation";
 }
 
+let mcpProbing = false;
+async function probeActiveMcps() {
+  if (mcpProbing) return;
+  mcpProbing = true;
+  renderInspector();
+  try {
+    await apiFetch("/api/mcp-desk", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "operational-probe-all",
+        confirm: true,
+        mission: viewMission(state) || "general",
+      }),
+    });
+  } catch {
+    // Error details are captured in operational-mcp state or reported via refresh.
+  } finally {
+    mcpProbing = false;
+    await refreshSystemAndTelemetry();
+  }
+}
+
 function renderInspector() {
   const inConversation = state.activeView === "conversation";
   renderSystemInspector(els.inspectorContent, {
@@ -317,6 +339,12 @@ function renderInspector() {
     inConversation,
     conversationContext: inConversation ? state.conversationContext : null,
     contextBudget: state.contextBudget?.consumers?.hal ?? null,
+    mcpProbing,
+    onProbeMcp: () => void probeActiveMcps(),
+    onOpenIntegrations: () => {
+      preferences.section = "integrations";
+      void navigate("configuration");
+    },
     onSelectComponent: (id) => {
       state.selectedComponent = id;
       renderInspector();
@@ -1237,6 +1265,7 @@ function renderActiveView() {
       api:apiFetch,ui:preferences,change:changeConnections,paused:state.lensPaused,
       motion:val=>{preferences.section="general";state.lensPaused=val;syncLensMotion();renderActiveView();},
       extensions:()=>{state.cognitionView="extensions";void navigate("cognition");},
+      onMcpChanged:()=>{void refreshSystemAndTelemetry();},
       resetGroup:async group=>{
         try{
           const update=group==="context"?{contextConfiguration:null,providerContextWindowTokens:null}:{limits:null,defaultSal:false};
