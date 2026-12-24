@@ -160,6 +160,18 @@ export interface CancellationRequestOutcome {
   readonly run: RunRecord;
 }
 
+export interface FailedConversationAttempt {
+  readonly attemptId: string;
+  readonly missionId: MissionId;
+  readonly conversationId: ConversationId;
+  readonly afterSequence: number;
+  readonly prompt: string;
+  readonly errorCode: string;
+  readonly errorMessage: string;
+  readonly cancelled: boolean;
+  readonly createdAt: IsoTimestamp;
+}
+
 export interface CommitConversationTurnInput {
   readonly checkpoint?:WorkingCheckpoint;
   readonly expectedMissionSnapshot?: string;
@@ -469,6 +481,20 @@ CREATE TABLE IF NOT EXISTS conversation_context (
   payload_json TEXT NOT NULL,
   PRIMARY KEY (mission_id, conversation_id)
 );
+
+CREATE TABLE IF NOT EXISTS conversation_failed_attempts (
+  attempt_id TEXT PRIMARY KEY,
+  mission_id TEXT NOT NULL REFERENCES missions(mission_id),
+  conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id),
+  after_sequence INTEGER NOT NULL,
+  prompt TEXT NOT NULL,
+  error_code TEXT NOT NULL,
+  error_message TEXT NOT NULL,
+  cancelled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_conv_failed_attempts ON conversation_failed_attempts(mission_id, conversation_id, after_sequence, created_at);
 
 CREATE TABLE IF NOT EXISTS usage_records (
   usage_id TEXT PRIMARY KEY,
@@ -1766,6 +1792,7 @@ export class MonolithStore {
       this.writableConversation(missionId, conversationId);
       this.db.run("INSERT INTO deleted_conversations (conversation_id, mission_id, deleted_at) VALUES (?, ?, ?)", conversationId, missionId, now);
       this.db.run("DELETE FROM conversation_context WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
+      this.db.run("DELETE FROM conversation_failed_attempts WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
       this.db.run("DELETE FROM conversation_messages WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
       this.db.run("DELETE FROM usage_records WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
       this.db.run("DELETE FROM conversations WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
@@ -1859,6 +1886,74 @@ export class MonolithStore {
     return !!this.db.query<{matched:number}>(`SELECT 1 AS matched FROM conversation_messages q JOIN conversation_messages a
       ON a.mission_id=q.mission_id AND a.conversation_id=q.conversation_id AND a.sequence=q.sequence+1
       WHERE q.mission_id=? AND q.conversation_id=? AND q.message_id=? AND q.role='operator' AND a.role='assistant' AND a.usage_id IS NOT NULL`).get(missionId,conversationId,operatorMessageId);
+  }
+
+  recordFailedConversationAttempt(attempt: FailedConversationAttempt): FailedConversationAttempt {
+    this.assertOpen();
+    this.db.transaction(() => {
+      const conv = this.db
+        .query<{ conversation_id: string }>(
+          "SELECT conversation_id FROM conversations WHERE mission_id = ? AND conversation_id = ?",
+        )
+        .get(attempt.missionId, attempt.conversationId);
+      if (!conv) return;
+      this.db.run(
+        `INSERT OR REPLACE INTO conversation_failed_attempts
+         (attempt_id, mission_id, conversation_id, after_sequence, prompt, error_code, error_message, cancelled, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        attempt.attemptId,
+        attempt.missionId,
+        attempt.conversationId,
+        attempt.afterSequence,
+        attempt.prompt,
+        attempt.errorCode,
+        attempt.errorMessage,
+        attempt.cancelled ? 1 : 0,
+        attempt.createdAt,
+      );
+      this.db.run(
+        "UPDATE conversations SET updated_at = ? WHERE mission_id = ? AND conversation_id = ?",
+        attempt.createdAt,
+        attempt.missionId,
+        attempt.conversationId,
+      );
+    }).immediate();
+    return attempt;
+  }
+
+  listFailedConversationAttempts(
+    missionId: MissionId,
+    conversationId: ConversationId,
+  ): readonly FailedConversationAttempt[] {
+    this.assertOpen();
+    const rows = this.db
+      .query<{
+        attempt_id: string;
+        mission_id: string;
+        conversation_id: string;
+        after_sequence: number;
+        prompt: string;
+        error_code: string;
+        error_message: string;
+        cancelled: number;
+        created_at: string;
+      }>(
+        `SELECT * FROM conversation_failed_attempts
+         WHERE mission_id = ? AND conversation_id = ?
+         ORDER BY after_sequence ASC, created_at ASC`,
+      )
+      .all(missionId, conversationId);
+    return rows.map((row) => ({
+      attemptId: row.attempt_id,
+      missionId: row.mission_id as MissionId,
+      conversationId: row.conversation_id as ConversationId,
+      afterSequence: row.after_sequence,
+      prompt: row.prompt,
+      errorCode: row.error_code,
+      errorMessage: row.error_message,
+      cancelled: row.cancelled === 1,
+      createdAt: row.created_at as IsoTimestamp,
+    }));
   }
 
   listConversationMessages(

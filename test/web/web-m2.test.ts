@@ -414,6 +414,46 @@ describe("M2 Web Application API & Interface", () => {
     const rawSse = await readStreamText(res.stream!);
     expect(rawSse).toContain("event: error");
     expect(rawSse).toContain("Upstream 503 service unavailable");
+    const errLine = rawSse.split("\n").find((line) => line.startsWith("data:") && line.includes("Upstream 503"));
+    expect(errLine).toBeTruthy();
+    const errPayload = JSON.parse(errLine!.slice(5));
+    expect(errPayload.conversation?.conversationId).toBeTruthy();
+    expect(errPayload.failedAttempt?.prompt).toBe("Trigger upstream failure.");
+    expect(errPayload.failedAttempt?.errorMessage).toContain("Upstream 503 service unavailable");
+
+    // Conversation and failed prompt persist across reload without polluting committed messages
+    const convId = errPayload.conversation.conversationId as string;
+    const convList = await handle({
+      method: "GET",
+      path: "/api/conversations",
+      query: { all: "1" },
+      headers: authedHeaders(),
+      body: null,
+    });
+    expect(JSON.parse(convList.body).conversations.some((c: { conversationId: string }) => c.conversationId === convId)).toBe(true);
+
+    const convDetail = await handle({
+      method: "GET",
+      path: `/api/conversations/${encodeURIComponent(convId)}`,
+      query: { mission: "general" },
+      headers: authedHeaders(),
+      body: null,
+    });
+    const detailData = JSON.parse(convDetail.body);
+    expect(detailData.messages).toEqual([]);
+    expect(detailData.failedAttempts).toHaveLength(1);
+    expect(detailData.failedAttempts[0].prompt).toBe("Trigger upstream failure.");
+    expect(detailData.failedAttempts[0].afterSequence).toBe(0);
+
+    // Deleting the conversation cleans up failed attempts cleanly
+    const delRes = await handle({
+      method: "POST",
+      path: `/api/conversations/${encodeURIComponent(convId)}/delete`,
+      query: {},
+      headers: authedHeaders({ "content-type": "application/json", host: `127.0.0.1:${PORT}`, origin: `http://127.0.0.1:${PORT}` }),
+      body: JSON.stringify({ missionId: "general", confirm: true }),
+    });
+    expect(delRes.status).toBe(200);
 
     const sys = await handle({
       method: "GET",

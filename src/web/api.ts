@@ -2027,7 +2027,8 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
             .openMission(missionId, { ...contextOptions(deps.settingsStore.load()), sal: false })
             .harness.getConversationHistory(missionId as MissionId, conversationId as ConversationId);
           if (history === null) return fail(404, "conversation-not-found", "No such conversation.");
-          return json(200, { ok: true, ...history });
+          const failedAttempts = deps.store.listFailedConversationAttempts(missionId as MissionId, conversationId as ConversationId);
+          return json(200, { ok: true, ...history, failedAttempts });
         }
         const runtime = deps.openMission(missionId, { ...contextOptions(deps.settingsStore.load()), sal: false });
         return json(200, { ok: true, conversations: runtime.harness.listConversations(missionId as MissionId) });
@@ -2453,15 +2454,41 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
                     timestamp: new Date().toISOString(),
                   };
                 }
+                const failedAt = new Date().toISOString();
+                const errorText = cancelled
+                  ? "Generation cancelled by operator."
+                  : (outcome.errorMessage ?? "The model call failed.");
+                let failedAttempt: ReturnType<typeof deps.store.recordFailedConversationAttempt> | null = null;
+                if (outcome.conversation && !outcome.updateReceipt) {
+                  try {
+                    const lastSeq = deps.store
+                      .listConversationMessages(missionId as MissionId, outcome.conversation.conversationId)
+                      .at(-1)?.sequence ?? 0;
+                    failedAttempt = deps.store.recordFailedConversationAttempt({
+                      attemptId: `att-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
+                      missionId: missionId as MissionId,
+                      conversationId: outcome.conversation.conversationId,
+                      afterSequence: lastSeq,
+                      prompt: message,
+                      errorCode: cancelled ? "cancelled" : (outcome.errorCode ?? "chat-failed"),
+                      errorMessage: errorText,
+                      cancelled,
+                      createdAt: failedAt,
+                    });
+                  } catch {
+                    // Best-effort UI history persistence; never mask the primary error.
+                  }
+                }
                 safeEnqueue("error", {
                   ok: false,
                   requestId,
                   code: cancelled ? "cancelled" : (outcome.errorCode ?? "chat-failed"),
+                  ...(outcome.conversation ? { conversation: outcome.conversation } : {}),
+                  ...(autoCreatedMission ? { autoCreatedMission } : {}),
+                  ...(failedAttempt ? { failedAttempt } : {}),
                   ...(outcome.updateReceipt?{updateReceipt:outcome.updateReceipt,operatorMessage:outcome.operatorMessage,
-                    context:outcome.context,conversation:outcome.conversation}:{}),
-                  error: cancelled
-                    ? "Generation cancelled by operator."
-                    : (outcome.errorMessage ?? "The model call failed."),
+                    context:outcome.context}:{}),
+                  error: errorText,
                   cancelled,
                   durationMs,
                 });
@@ -2664,7 +2691,33 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
             outcome.errorCode === "mission-not-found" || outcome.errorCode === "run-not-found" || outcome.errorCode === "conversation-not-found" ? 404 : 502;
           if(outcome.updateReceipt)return json(status,{ok:false,code:outcome.errorCode,error:outcome.errorMessage,
             updateReceipt:outcome.updateReceipt,operatorMessage:outcome.operatorMessage,context:outcome.context,conversation:outcome.conversation});
-          return fail(status, outcome.errorCode ?? "chat-failed", outcome.errorMessage ?? "The model call failed.");
+          let failedAttempt: ReturnType<typeof deps.store.recordFailedConversationAttempt> | null = null;
+          if (outcome.conversation) {
+            try {
+              const lastSeq = deps.store
+                .listConversationMessages(missionId as MissionId, outcome.conversation.conversationId)
+                .at(-1)?.sequence ?? 0;
+              failedAttempt = deps.store.recordFailedConversationAttempt({
+                attemptId: `att-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
+                missionId: missionId as MissionId,
+                conversationId: outcome.conversation.conversationId,
+                afterSequence: lastSeq,
+                prompt: message,
+                errorCode: outcome.errorCode ?? "chat-failed",
+                errorMessage: outcome.errorMessage ?? "The model call failed.",
+                cancelled: outcome.errorCode === "cancelled",
+                createdAt: new Date().toISOString(),
+              });
+            } catch { /* Best-effort UI persistence. */ }
+          }
+          return json(status, {
+            ok: false,
+            code: outcome.errorCode ?? "chat-failed",
+            error: outcome.errorMessage ?? "The model call failed.",
+            ...(outcome.conversation ? { conversation: outcome.conversation } : {}),
+            ...(autoCreatedMission ? { autoCreatedMission } : {}),
+            ...(failedAttempt ? { failedAttempt } : {}),
+          });
         }
         lastError = null;
         lastGeneration = {

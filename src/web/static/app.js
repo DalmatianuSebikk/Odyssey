@@ -99,6 +99,7 @@ const state = {
   activeConversationId: null,
   activeConversationMissionId: null,
   messages: [],
+  failedAttempts: [],
   previewId:null,
   systemEvents: [],
 
@@ -414,6 +415,11 @@ function makeMessageNode(msg, isStreaming = false) {
 
   if (isStreaming) {
     idWrap.append(activeTurn.status);
+  } else if (isOperator && msg.uncommitted) {
+    const badge = document.createElement("span");
+    badge.className = msg.cancelled ? "status-pill tone-warning" : "status-pill tone-error";
+    badge.textContent = msg.cancelled ? "Stopped" : "Failed · not in context";
+    idWrap.appendChild(badge);
   } else if (!isOperator) {
     const badge = document.createElement("span");
     badge.className = "status-pill tone-neutral";
@@ -477,6 +483,45 @@ function makeMessageNode(msg, isStreaming = false) {
   if(panel) article.append(panel);
   article.append(body);
   return article;
+}
+
+function makeFailedAttemptNodes(attempt, isLatest = false) {
+  const frag = document.createDocumentFragment();
+  frag.appendChild(makeMessageNode({
+    role: "operator",
+    content: attempt.prompt,
+    createdAt: attempt.createdAt,
+    uncommitted: true,
+    cancelled: Boolean(attempt.cancelled),
+  }, false));
+  const details = document.createElement("details");
+  details.open = Boolean(isLatest);
+  details.className = attempt.cancelled ? "msg-system-event" : "msg-system-event is-error";
+  const summary = document.createElement("summary");
+  summary.textContent = `[HAL] ${attempt.cancelled ? "Generation stopped" : "Error"}${attempt.activity ? " · View activity" : ""}`;
+  const pre = document.createElement("pre");
+  pre.className = "mono";
+  pre.textContent = attempt.errorMessage || "Inference failed.";
+  details.append(summary, pre);
+  if (attempt.activity) details.append(attempt.activity);
+  const actions = document.createElement("div");
+  actions.className = "settings-actions";
+  actions.append(
+    action("Retry prompt", () => {
+      if (state.streaming || !composerInputEl) return;
+      composerInputEl.value = attempt.prompt;
+      void sendChatMessage();
+    }, true),
+    action("Edit in composer", () => {
+      if (state.streaming || !composerInputEl) return;
+      composerInputEl.value = attempt.prompt;
+      composerInputEl.focus();
+      composerInputEl.setSelectionRange(composerInputEl.value.length, composerInputEl.value.length);
+    }),
+  );
+  details.append(actions);
+  frag.appendChild(details);
+  return frag;
 }
 
 function makeSystemEventNode(evt) {
@@ -762,7 +807,7 @@ function renderConversationView(keepPosition=false) {
   const root = els.views.conversation;
   const previous=root.querySelector(".chat-stream");
   const reading=keepPosition===true && previous && !following(previous) ? previous.scrollTop : null;
-  const welcome=!state.messages.length && !state.streaming && !state.systemEvents.length && !state.activeConversationId;
+  const welcome=!state.messages.length && !state.failedAttempts.length && !state.streaming && !state.systemEvents.length && !state.activeConversationId;
   const scope = JSON.stringify([state.activeConversationMissionId, state.activeConversationId]);
   const previousInput = composerInputEl && draftScope === scope ? composerInputEl.value : "";
   draftScope = scope;
@@ -923,11 +968,29 @@ function renderConversationView(keepPosition=false) {
     }
     stream.appendChild(empty);
   } else {
+    const renderedAttemptIds = new Set();
+    const latestAttempt = state.failedAttempts.at(-1) ?? null;
+    const appendAttemptsAfter = (seq) => {
+      for (const att of state.failedAttempts) {
+        if (renderedAttemptIds.has(att)) continue;
+        if ((att.afterSequence ?? 0) === seq) {
+          renderedAttemptIds.add(att);
+          stream.appendChild(makeFailedAttemptNodes(att, att === latestAttempt));
+        }
+      }
+    };
+    appendAttemptsAfter(0);
     for (const msg of state.messages) {
       stream.appendChild(makeMessageNode(msg, false));
       if(turnOmissions.has(msg))stream.appendChild(makeSystemEventNode(turnOmissions.get(msg)));
       if(!state.streaming&&msg===state.messages.at(-1)&&msg.role==="assistant"&&!state.providers?.desk?.locked)
         diagnosticSuggestion(stream,msg.content,key=>diagnosticsFor(state.activeConversationMissionId,key,"hal"));
+      if (Number.isSafeInteger(msg.sequence)) appendAttemptsAfter(msg.sequence);
+    }
+    for (const att of state.failedAttempts) {
+      if (renderedAttemptIds.has(att)) continue;
+      renderedAttemptIds.add(att);
+      stream.appendChild(makeFailedAttemptNodes(att, att === latestAttempt));
     }
     for (const evt of state.systemEvents) {
       stream.appendChild(makeSystemEventNode(evt));
@@ -1358,6 +1421,7 @@ function resetConversation() {
   state.activeConversationId = null;
   resetTaskPanel();
   state.messages = [];
+  state.failedAttempts = [];
   state.sourceChoice = null;
   state.output = null;
   state.systemEvents = [];
@@ -1382,6 +1446,7 @@ async function selectConversation(conv) {
   state.systemEvents = [];
   const events = state.systemEvents;
   state.messages = [];
+  state.failedAttempts = [];
   state.lastError = null;
   updateHeaderAndLens();
   renderConversationView();
@@ -1390,10 +1455,12 @@ async function selectConversation(conv) {
     const data = await apiFetch(`/api/conversations/${encodeURIComponent(conv.conversationId)}${missionQuery}`);
     if (events !== state.systemEvents || state.messages.length > 0) return;
     state.messages = data.messages ?? [];
+    state.failedAttempts = data.failedAttempts ?? [];
     state.conversationContext = data.context ?? null;
   } catch (err) {
     if (events !== state.systemEvents || state.messages.length > 0) return;
     state.messages = [];
+    state.failedAttempts = [];
     state.systemEvents.push({
       component: "MONOLITH",
       title: "Unable to load conversation history",
@@ -1553,6 +1620,7 @@ async function sendChatMessage() {
   activeTurn=turn;
   let reply=null;
   let metrics=null;
+  let failedAttemptRecorded=null;
   try {
     updateHeaderAndLens();
     renderInspector();
@@ -1751,18 +1819,38 @@ async function sendChatMessage() {
           estimatedOutputUnits: used.estimatedOutputUnits ?? null,
         }, null, 2);
       } else if (eventType === "error") {
+        if (payload.autoCreatedMission?.missionId) {
+          state.activeConversationMissionId = payload.autoCreatedMission.missionId;
+          state.activeMissionId = payload.autoCreatedMission.missionId;
+          void loadMissions();
+        }
+        if (payload.conversation?.conversationId) {
+          state.activeConversationId = payload.conversation.conversationId;
+        }
+        const msg = payload.error || "Inference failed.";
+        const wasCancelled = Boolean(payload.cancelled || payload.code === "cancelled");
+        if (!wasCancelled) state.lastError = msg;
         if(payload.updateReceipt && payload.operatorMessage && payload.conversation?.conversationId===state.activeConversationId){
           state.messages=[...committedMessages,payload.operatorMessage,payload.updateReceipt];
           state.conversationContext=payload.context;
+          state.systemEvents.push({
+            component: "HAL",
+            title: wasCancelled ? "Generation cancelled" : "Inference error",
+            detail: msg,
+            error: !wasCancelled,
+          });
+        } else {
+          failedAttemptRecorded = payload.failedAttempt ?? {
+            attemptId: `local-${Date.now().toString(36)}`,
+            afterSequence,
+            prompt: text,
+            errorCode: payload.code || (wasCancelled ? "cancelled" : "chat-failed"),
+            errorMessage: msg,
+            cancelled: wasCancelled,
+            createdAt: now,
+          };
+          state.failedAttempts = [...state.failedAttempts, failedAttemptRecorded];
         }
-        const msg = payload.error || "Inference failed.";
-        if (!payload.cancelled) state.lastError = msg;
-        state.systemEvents.push({
-          component: "HAL",
-          title: payload.cancelled || payload.code === "cancelled" ? "Generation cancelled" : "Inference error",
-          detail: msg,
-          error: !(payload.cancelled || payload.code === "cancelled"),
-        });
       }
     };
 
@@ -1782,49 +1870,68 @@ async function sendChatMessage() {
   } catch (err) {
     cancelDraftPaint();
     if (err && err.name === "AbortError") {
-      state.systemEvents.push({
-        component: "HAL",
-        title: "Generation stopped by operator",
-        detail: "Active stream aborted cleanly.",
-        error: false,
-      });
+      failedAttemptRecorded = {
+        attemptId: `local-${Date.now().toString(36)}`,
+        afterSequence,
+        prompt: text,
+        errorCode: "cancelled",
+        errorMessage: "Generation stopped by operator.",
+        cancelled: true,
+        createdAt: now,
+      };
+      state.failedAttempts = [...state.failedAttempts, failedAttemptRecorded];
     } else if (err instanceof ChatStreamStalled) {
       const seen = err.diagnostics;
-      const detail = `No data for ${Math.round(seen.waitedMs / 1000)} s after ${seen.frames} frame(s) and ${seen.bytes} bytes; last frame: ${seen.lastEvent ?? "none"}. The stored turn was reloaded.`;
+      const detail = `No data for ${Math.round(seen.waitedMs / 1000)} s after ${seen.frames} frame(s) and ${seen.bytes} bytes; last frame: ${seen.lastEvent ?? "none"}.`;
       state.lastError = `The stream stalled. ${detail}`;
-      state.systemEvents.push({
-        component: "HAL",
-        title: "Stream stalled",
-        detail,
-        error: true,
-      });
+      failedAttemptRecorded = {
+        attemptId: `local-${Date.now().toString(36)}`,
+        afterSequence,
+        prompt: text,
+        errorCode: "stream-stalled",
+        errorMessage: `Stream stalled. ${detail}`,
+        cancelled: false,
+        createdAt: now,
+      };
+      state.failedAttempts = [...state.failedAttempts, failedAttemptRecorded];
     } else {
       const msg = err instanceof Error ? err.message : String(err);
       state.lastError = msg;
-      state.systemEvents.push({
-        component: "HAL",
-        title: "Inference failure",
-        detail: msg,
-        error: true,
-      });
+      failedAttemptRecorded = {
+        attemptId: `local-${Date.now().toString(36)}`,
+        afterSequence,
+        prompt: text,
+        errorCode: "network-error",
+        errorMessage: msg,
+        cancelled: false,
+        createdAt: now,
+      };
+      state.failedAttempts = [...state.failedAttempts, failedAttemptRecorded];
     }
   } finally {
-    // A failed or interrupted SSE exchange cannot serve as a saved turn.
-    // The server may have committed just before a disconnect. Never retry
-    // automatically or silently carry one-turn grants into another request.
+    // Keep the operator's prompt visible even when a turn fails or disconnects:
+    // replace the optimistic pending bubble with a failedAttempt card (with Retry / Edit)
+    // so prompts and error diagnostics are never silently erased.
     if (state.messages.includes(pendingMessage)) {
       state.messages = state.messages.filter(m => m !== pendingMessage);
-      state.systemEvents.push({
-        component: "Conversation",
-        title: "Turn unconfirmed. Check saved context before relying on changes.",
-        detail: "Reopen the conversation to confirm what was saved. Review corrections and any one-turn sources before resubmitting.",
-        error: true,
-      });
+      if (!failedAttemptRecorded) {
+        failedAttemptRecorded = {
+          attemptId: `local-${Date.now().toString(36)}`,
+          afterSequence,
+          prompt: text,
+          errorCode: "unconfirmed",
+          errorMessage: "The stream ended before the reply was saved. Your prompt was preserved below — you can retry or edit it.",
+          cancelled: false,
+          createdAt: now,
+        };
+        state.failedAttempts = [...state.failedAttempts, failedAttemptRecorded];
+      }
     }
     if(reply?.role==="assistant" && reply.attribution?.artifact && !controller.signal.aborted &&
        state.messages.includes(reply) && state.activeView==="conversation")state.previewId=reply.messageId;
     const panel=turn.finish(metrics);
     if(panel && reply?.role==="assistant") turnPanels.set(reply,panel);
+    else if(panel && failedAttemptRecorded) failedAttemptRecorded.activity = panel;
     else if(panel && state.systemEvents.length) {
       const failure=state.systemEvents.at(-1);
       failure.activity=panel;
