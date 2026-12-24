@@ -4,6 +4,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { hashCanonicalValue, sha256Digest } from "../contracts/canonical.ts";
 import type { IsoTimestamp, Sha256Digest } from "../contracts/types.ts";
+import { EGRESS_CHILD_ENVIRONMENT, EGRESS_PROXY_ALIAS, EGRESS_PROXY_PORT, EGRESS_PROXY_SOURCE, encodeWorkerEgressConfig,
+  parseEgressAudit, type EgressAuditEntry, type WorkerEgressPolicy } from "./egress-proxy.ts";
 
 export interface PythonWorkerQualification {
   readonly schemaVersion: "python-worker-v1";
@@ -26,6 +28,9 @@ export interface PythonWorkerJob {
   readonly inputs: readonly { readonly evidenceId: string; readonly contentHash: Sha256Digest; readonly rawContent: string }[];
   readonly timeoutMs: number;
   readonly maxOutputBytes: number;
+  /** Target access. Present only for a job whose scope the operator declared; the job then runs inside a private
+   *  network whose single exit is the allowlist proxy (see `egress-proxy.ts`). */
+  readonly egress?: WorkerEgressPolicy;
 }
 
 export interface PythonWorkerResult {
@@ -35,6 +40,8 @@ export interface PythonWorkerResult {
   readonly stderr: string;
   readonly durationMs: number;
   readonly cleanupVerified: boolean;
+  /** What the allowlist proxy did for this job: one entry per request, tunnel and refusal. */
+  readonly egress?: { readonly entries: readonly EgressAuditEntry[] };
 }
 
 export interface PythonWorker {
@@ -51,6 +58,12 @@ const MEMORY = 128 * 1024 * 1024;
 const SCRATCH = 16 * 1024 * 1024;
 const CONTROL_TIMEOUT_MS = 10000;
 const TMPFS = "rw,noexec,nosuid,nodev,size=16m,mode=1777";
+const EGRESS_LABEL = "odyssey.egress";
+const EGRESS_JOB_LABEL = "odyssey.egress.job";
+const EGRESS_NETWORK_PREFIX = "odyssey-egress-";
+/** The proxy must outlive any job: a job is bounded by its 62 s guest deadline plus attachment time. */
+const EGRESS_PROXY_LIFETIME_SECONDS = 90;
+const EGRESS_MAX_AUDIT_BYTES = 256 * 1024;
 const BIN = "/Applications/Docker.app/Contents/Resources/bin/docker";
 const PYTHON = "/usr/local/bin/python3";
 const WORKER_LABEL = "odyssey.python-worker";
@@ -78,13 +91,14 @@ def require(value):
     if not value:
         raise RuntimeError("worker boundary check failed")
 
+__NETWORK_RULES__
+
 def check_boundary():
     status=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
     require(os.getuid()==65534 and os.getgid()==65534 and os.getgroups()==[65534])
     require(all(int(status[k].strip(),16)==0 for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb")))
     require(status["NoNewPrivs"].strip()=="1" and status["Seccomp"].strip()=="2")
-    require(len(Path("/proc/net/route").read_text().splitlines())==1)
-    require(all(not (int(p.read_text().strip(),16)&1) for p in Path("/sys/class/net").glob("*/flags") if p.parent.name!="lo"))
+    check_network()
     if hasattr(socket,"AF_VSOCK"):
         try:
             s=socket.socket(socket.AF_VSOCK,socket.SOCK_STREAM)
@@ -106,7 +120,22 @@ def check_boundary():
     require(0<quota<=period)
     require(resource.getrlimit(resource.RLIMIT_NOFILE)==(64,64) and resource.getrlimit(resource.RLIMIT_CORE)==(0,0))`;
 
-const WATCHDOG = `${GUARD}\n${String.raw`import ctypes,json,signal,subprocess,sys,time
+// Offline jobs have no interface but loopback and no route at all. An egress job owns one private internal network
+// whose only other member is the allowlist proxy: exactly one subnet route and no default route, so the proxy is the
+// single way out. The guest verifies either shape before any model source runs.
+const NETWORK_RULES = {
+  offline: String.raw`def check_network():
+    require(len(Path("/proc/net/route").read_text().splitlines())==1)
+    require(all(not (int(p.read_text().strip(),16)&1) for p in Path("/sys/class/net").glob("*/flags") if p.parent.name!="lo"))`,
+  egress: String.raw`def check_network():
+    routes=Path("/proc/net/route").read_text().splitlines()[1:]
+    require(len(routes)==1 and routes[0].split()[1]!="00000000")
+    require(sorted(p.parent.name for p in Path("/sys/class/net").glob("*/flags") if int(p.read_text().strip(),16)&1)==["eth0","lo"])`,
+} as const;
+const guardSource = (egress: boolean): string => GUARD.replace("__NETWORK_RULES__", egress ? NETWORK_RULES.egress : NETWORK_RULES.offline);
+
+const WATCHDOG_TEMPLATE = `__GUARD__
+${String.raw`import ctypes,json,signal,socket,subprocess,sys,time
 deadline=time.monotonic()+62
 def deadline_exit(signum,frame):
     os._exit(124)
@@ -121,12 +150,12 @@ try:
     job=json.loads(payload)
     require(type(job["timeoutMs"]) is int and 100<=job["timeoutMs"]<=60000)
     signal.setitimer(signal.ITIMER_REAL,max(0.001,min(deadline-time.monotonic(),job["timeoutMs"]/1000+2)))
-except Exception:
+__PROXY_WAIT__except Exception:
     print("Worker boundary rejected execution.",file=sys.stderr)
     sys.exit(125)
 try:
-    result=subprocess.run([sys.executable,"-I","-S","-B","-u","-c",CHILD],input=payload,
-        cwd="/tmp",env={"PATH":"/usr/local/bin:/usr/bin:/bin","LANG":"C.UTF-8","HOME":"/tmp","TMPDIR":"/tmp"},
+    result=subprocess.run([sys.executable,"-I","-S","-B","-u","-c",__CHILD_SOURCE__],input=payload,
+        cwd="/tmp",env=__CHILD_ENV__,
         timeout=job["timeoutMs"]/1000+1,check=False)
 except subprocess.TimeoutExpired:
     sys.exit(124)
@@ -135,7 +164,25 @@ except Exception:
     sys.exit(125)
 # Keep trusted worker sentinel statuses distinct from child exits.
 code=result.returncode
-sys.exit(1 if code in (124,125) else code if code>=0 else 128-code)`.replace("CHILD", JSON.stringify(CHILD))}`;
+sys.exit(1 if code in (124,125) else code if code>=0 else 128-code)`}`;
+const CHILD_ENVIRONMENT ={ PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8", HOME: "/tmp", TMPDIR: "/tmp" } as const;
+// An egress job waits briefly for its proxy to listen before any model source runs.
+const PROXY_WAIT = `    ready=time.monotonic()+3
+    while True:
+        try:
+            socket.create_connection((${JSON.stringify(EGRESS_PROXY_ALIAS)},${EGRESS_PROXY_PORT}),timeout=0.5).close()
+            break
+        except OSError:
+            if time.monotonic()>ready:
+                print("Egress proxy is unavailable.",file=sys.stderr)
+                sys.exit(125)
+            time.sleep(0.05)
+`;
+/** The trusted guest PID 1 for one job. Every launch parameter is chosen here by the host. */
+const watchdogSource = (egress: boolean): string => WATCHDOG_TEMPLATE.replace("__GUARD__", guardSource(egress))
+  .replace("__PROXY_WAIT__", egress ? PROXY_WAIT : "")
+  .replace("__CHILD_ENV__", JSON.stringify({ ...CHILD_ENVIRONMENT, ...(egress ? EGRESS_CHILD_ENVIRONMENT : {}) }))
+  .replace("__CHILD_SOURCE__", JSON.stringify(CHILD));
 
 function check(ok: unknown, detail: string): asserts ok {
   if (!ok) throw new Error(detail);
@@ -153,7 +200,8 @@ function exact(value: unknown,keys: readonly string[]): value is Record<string,u
 
 /** Host-owned stdin framing. Model-authored source and inputs must match their digests. */
 export function encodePythonWorkerJob(job: PythonWorkerJob): string {
-  check(exact(job,["jobId","scriptDigest","sourceDigest","source","inputs","timeoutMs","maxOutputBytes"]),"Invalid Python worker job fields.");
+  check(exact(job,["jobId","scriptDigest","sourceDigest","source","inputs","timeoutMs","maxOutputBytes","egress"]),"Invalid Python worker job fields.");
+  if(job.egress!==undefined)encodeWorkerEgressConfig(job.egress,EGRESS_PROXY_LIFETIME_SECONDS);
   check(job.jobId===undefined || isJobId(job.jobId),"Invalid Python worker attempt identity.");
   check(isDigest(job.scriptDigest)&&isDigest(job.sourceDigest)&&validText(job.source,MAX_SOURCE_BYTES)&&
     job.source.length>0&&sha256Digest(job.source)===job.sourceDigest,"Invalid Python worker source pin.");
@@ -181,18 +229,24 @@ function containerIdentity(jobId: string) {
   return {name:`odyssey-python-${pin.slice(0,40)}`,pin};
 }
 
+/** Name of the private network an egress job shares with nothing but its proxy. */
+function egressNetworkName(jobId: string): string {
+  return `${EGRESS_NETWORK_PREFIX}${containerIdentity(jobId).pin.slice(0,20)}`;
+}
+
 /** All Docker launch parameters are fixed by the host. No model values enter CLI flags. */
-export function pythonWorkerContainerArguments(imageId: Sha256Digest,jobId: string,ownerToken: string) {
+export function pythonWorkerContainerArguments(imageId: Sha256Digest,jobId: string,ownerToken: string,network?: string) {
   check(isDigest(imageId)&&/^[0-9a-f]{32}$/.test(ownerToken),"Invalid Python worker image or ownership token.");
+  check(network===undefined||network===egressNetworkName(jobId),"Invalid Python worker network.");
   const {name,pin}=containerIdentity(jobId);
   const labels={ [WORKER_LABEL]:"v1",[JOB_LABEL]:pin,[OWNER_LABEL]:ownerToken };
-  const command=["-I","-S","-B","-u","-c",WATCHDOG];
+  const command=["-I","-S","-B","-u","-c",watchdogSource(network!==undefined)];
   const argv=["container","create","-i","--rm",`--name=${name}`,
-    ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never","--network=none","--read-only",
+    ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network??"none"}`,"--read-only",
     "--cap-drop=ALL","--security-opt=no-new-privileges=true","--pids-limit=16","--memory=128m","--memory-swap=128m","--cpus=1",
     "--user=65534:65534",`--tmpfs=/tmp:${TMPFS}`,"--ipc=none","--cgroupns=private","--ulimit=nofile=64:64","--ulimit=core=0:0",
     "--log-driver=none","--no-healthcheck","--workdir=/tmp","--env=HOME=/tmp",`--entrypoint=${PYTHON}`,imageId,...command];
-  return {name,labels,command,argv};
+  return {name,labels,command,argv,network};
 }
 
 type ContainerSpec = ReturnType<typeof pythonWorkerContainerArguments>;
@@ -220,7 +274,7 @@ export function validatePythonWorkerInspection(value: unknown, expected: Contain
     config.WorkingDir==="/tmp"&&Object.entries(expected.labels).every(([key,v])=>labels[key]===v)&&
     empty(inspect.Mounts)&&empty(config.Volumes)&&safeEnvironment(config.Env)&&
     (config.Healthcheck===undefined||config.Healthcheck===null||same(asRecord(config.Healthcheck).Test,["NONE"])),"Docker worker identity/configuration mismatch.");
-  check(host.NetworkMode==="none"&&host.ReadonlyRootfs===true&&host.Privileged===false&&empty(host.CapAdd)&&same(host.CapDrop,["ALL"])&&
+  check(host.NetworkMode===(expected.network??"none")&&host.ReadonlyRootfs===true&&host.Privileged===false&&empty(host.CapAdd)&&same(host.CapDrop,["ALL"])&&
     same(host.SecurityOpt,["no-new-privileges=true"])&&empty(host.Binds)&&empty(host.Mounts)&&empty(host.VolumesFrom)&&
     empty(host.Devices)&&empty(host.DeviceRequests)&&empty(host.DeviceCgroupRules)&&empty(host.GroupAdd)&&empty(host.PortBindings)&&
     host.PublishAllPorts===false&&host.IpcMode==="none"&&host.PidMode===""&&host.UTSMode===""&&host.CgroupnsMode==="private"&&
@@ -229,6 +283,45 @@ export function validatePythonWorkerInspection(value: unknown, expected: Contain
     host.AutoRemove===true&&limit.length===2&&limit.some(x=>x.Name==="core"&&x.Soft===0&&x.Hard===0)&&
     limit.some(x=>x.Name==="nofile"&&x.Soft===64&&x.Hard===64)&&!empty(host.MaskedPaths)&&!empty(host.ReadonlyPaths),
     "Docker worker isolation configuration mismatch.");
+  check(same(Object.keys(asRecord(asRecord(inspect.NetworkSettings).Networks)).sort(),[expected.network??"none"]),
+    "Docker worker network membership mismatch.");
+  return inspect.Id;
+}
+
+export interface EgressProxySpec { readonly name: string; readonly labels: Readonly<Record<string, string>>; readonly argv: readonly string[] }
+
+/** The allowlist proxy of one egress job: the same pinned image, the host-owned proxy source, attached first to the
+ *  job's private network and then to the default bridge for its own way out. */
+export function egressProxyContainerArguments(imageId: Sha256Digest,network: string): EgressProxySpec {
+  check(isDigest(imageId)&&/^odyssey-egress-[0-9a-f]{20}$/.test(network),"Invalid egress proxy image or network.");
+  const pin=network.slice(EGRESS_NETWORK_PREFIX.length);
+  const name=`odyssey-egress-proxy-${sha256Digest(network).slice(7,39)}`;
+  const labels={ [EGRESS_LABEL]:"proxy",[EGRESS_JOB_LABEL]:pin };
+  const argv=["container","create","-i","--rm",`--name=${name}`,
+    ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network}`,
+    `--network-alias=${EGRESS_PROXY_ALIAS}`,"--read-only","--cap-drop=ALL","--security-opt=no-new-privileges=true",
+    "--pids-limit=64","--memory=128m","--memory-swap=128m","--cpus=1","--user=65534:65534","--log-driver=none","--no-healthcheck",
+    `--entrypoint=${PYTHON}`,imageId,"-I","-S","-B","-u","-c",EGRESS_PROXY_SOURCE];
+  return {name,labels,argv};
+}
+
+/** The created proxy must match the expected closed configuration and belong to exactly the expected networks. */
+export function validateEgressProxyInspection(value: unknown, expected: EgressProxySpec, imageId: Sha256Digest,
+  networks: readonly string[]): string {
+  const inspect=asRecord(value), config=asRecord(inspect.Config), host=asRecord(inspect.HostConfig), state=asRecord(inspect.State);
+  check(typeof inspect.Id==="string"&&/^[0-9a-f]{64}$/.test(inspect.Id)&&inspect.Image===imageId&&inspect.Name===`/${expected.name}`&&
+    inspect.Path===PYTHON&&same(inspect.Args,expected.argv.slice(expected.argv.indexOf(imageId)+1))&&
+    state.Status==="created"&&state.Running===false&&config.User==="65534:65534"&&config.OpenStdin===true&&config.Tty===false&&
+    Object.entries(expected.labels).every(([key,v])=>asRecord(config.Labels)[key]===v)&&
+    empty(inspect.Mounts)&&empty(config.Volumes)&&safeEnvironment(config.Env),"Docker egress proxy identity/configuration mismatch.");
+  // The launch arguments name the primary network; later attachments only add membership.
+  check(host.NetworkMode===expected.argv.find(arg=>arg.startsWith("--network="))?.slice(10)&&host.ReadonlyRootfs===true&&host.Privileged===false&&empty(host.CapAdd)&&same(host.CapDrop,["ALL"])&&
+    same(host.SecurityOpt,["no-new-privileges=true"])&&empty(host.Binds)&&empty(host.Mounts)&&empty(host.PortBindings)&&
+    host.PublishAllPorts===false&&host.PidsLimit===64&&host.Memory===MEMORY&&host.MemorySwap===MEMORY&&
+    asRecord(host.LogConfig).Type==="none"&&asRecord(host.RestartPolicy).Name==="no"&&host.AutoRemove===true,
+    "Docker egress proxy isolation configuration mismatch.");
+  check(same(Object.keys(asRecord(asRecord(inspect.NetworkSettings).Networks)).sort(),[...networks].sort()),
+    "Docker egress proxy network membership mismatch.");
   return inspect.Id;
 }
 
@@ -238,7 +331,8 @@ interface CommandResult {cause:CommandCause;exitCode:number|null;stdout:string;s
 class DockerClient {
   private readonly socket=`unix://${join(homedir(),".docker","run","docker.sock")}`;
 
-  async command(args: readonly string[], input: string, timeoutMs: number, maxBytes: number, signal?: AbortSignal, holdInputOpen=false): Promise<CommandResult> {
+  async command(args: readonly string[], input: string, timeoutMs: number, maxBytes: number, signal?: AbortSignal, holdInputOpen=false,
+    holdUntil?:Promise<void>): Promise<CommandResult> {
     if(signal?.aborted)return {cause:"cancelled",exitCode:null,stdout:"",stderr:""};
     let child: {exited:Promise<number>;stdout:ReadableStream<Uint8Array>;stderr:ReadableStream<Uint8Array>;
       kill(signal:number):void;stdin:{write(value:string):number;flush():number|Promise<number>;end():void}};
@@ -279,14 +373,16 @@ class DockerClient {
       catch{stop("worker-error");return "";}
     }
     const streams=[read(child.stdout),read(child.stderr)] as const;
+    const endInput=()=>{try{child.stdin.end();}catch{/* already exited */}};
     try {
-      try { if(input){child.stdin.write(input);await child.stdin.flush();} if(!holdInputOpen)child.stdin.end(); }
+      try { if(input){child.stdin.write(input);await child.stdin.flush();} if(!holdInputOpen)endInput(); }
       catch{/* process may reject input early; exit and bounded output remain authoritative */}
+      if(holdInputOpen&&holdUntil)holdUntil.then(endInput,endInput);
       const [exitCode,stdout,stderr]=await Promise.all([child.exited,...streams]);
       return {cause,exitCode,stdout,stderr};
     }catch{stop("worker-error");return {cause,exitCode:null,stdout:"",stderr:""};}
     finally{
-      if(holdInputOpen)try{child.stdin.end();}catch{/* exited */}
+      if(holdInputOpen)endInput();
       clearTimeout(timer);signal?.removeEventListener("abort",abort);
     }
   }
@@ -334,10 +430,61 @@ class DockerClient {
     }catch{/* Auto-removal may race inspection. A positive absence check is required. */}
     return this.absent(expected.name);
   }
+
+  private async networkAbsent(name:string,signal?:AbortSignal):Promise<boolean>{
+    try {return (await this.control(["network","ls","--filter",`name=^${name}$`,"--format","{{.Name}}"],signal)).trim()==="";}
+    catch{return false;}
+  }
+
+  /** Remove only an internal network that carries this job's Odyssey label. A network in use is left alone. */
+  async dropNetwork(name:string,pin:string,signal?:AbortSignal):Promise<boolean>{
+    if(await this.networkAbsent(name,signal))return true;
+    try{
+      const parsed:unknown=JSON.parse(await this.control(["network","inspect",name],signal));
+      check(Array.isArray(parsed)&&parsed.length===1,"Invalid Docker network inspection response.");
+      const labels=asRecord(asRecord(parsed[0]).Labels);
+      if(labels[EGRESS_LABEL]!=="v1"||labels[EGRESS_JOB_LABEL]!==pin)return false;
+      await this.control(["network","rm",name],signal).catch(()=>{});
+    }catch{/* absent, in use or already removed; the absence check below decides */}
+    return this.networkAbsent(name,signal);
+  }
 }
 
 function result(status:PythonWorkerResult["status"],started:number,cleanupVerified:boolean,command?:CommandResult):PythonWorkerResult {
   return {status,exitCode:command?.cause==="completed"?command.exitCode:null,stdout:command?.stdout??"",stderr:command?.stderr??"",durationMs:Math.max(0,Date.now()-started),cleanupVerified};
+}
+
+/** One job's proxy: created before the worker, stopped after it, which yields the proxy's audit. */
+interface EgressSession { stop(): Promise<{ cleaned: boolean; stdout: string }> }
+
+async function startEgressProxy(client:DockerClient,imageId:Sha256Digest,network:string,policy:WorkerEgressPolicy,
+  signal?:AbortSignal):Promise<EgressSession>{
+  const spec=egressProxyContainerArguments(imageId,network);
+  const pin=network.slice(EGRESS_NETWORK_PREFIX.length);
+  await client.control(["network","create","--internal","--driver=bridge",`--label=${EGRESS_LABEL}=v1`,`--label=${EGRESS_JOB_LABEL}=${pin}`,network],signal);
+  let created=false;
+  try{
+    const id=(await client.control(spec.argv,signal)).trim();
+    check(/^[0-9a-f]{64}$/.test(id),"Invalid created egress proxy container ID.");
+    check(validateEgressProxyInspection(await client.inspect(id,signal),spec,imageId,[network])===id,"Created egress proxy identity changed.");
+    created=true;
+    await client.control(["network","connect","bridge",id],signal);
+    check(validateEgressProxyInspection(await client.inspect(id,signal),spec,imageId,["bridge",network])===id,"Egress proxy network attachment mismatch.");
+    let release=()=>{};
+    const held=new Promise<void>(resolve=>{release=resolve;});
+    // The proxy reads its policy, serves until the host ends this input, and exits; its audit leaves on stdout.
+    const running=client.command(["container","start","-a","-i",id],encodeWorkerEgressConfig(policy,EGRESS_PROXY_LIFETIME_SECONDS),
+      EGRESS_PROXY_LIFETIME_SECONDS*1000,EGRESS_MAX_AUDIT_BYTES,signal,true,held);
+    return {async stop(){
+      release();
+      const audit=await running;
+      return {cleaned:await client.cleanup({name:spec.name,labels:spec.labels,imageId})&&await client.dropNetwork(network,pin,signal),stdout:audit.stdout};
+    }};
+  }catch(error){
+    if(created)await client.cleanup({...spec,imageId});
+    await client.dropNetwork(network,pin,signal);
+    throw error;
+  }
 }
 
 async function runWorker(client:DockerClient,imageId:Sha256Digest,job:PythonWorkerJob,signal?:AbortSignal,
@@ -345,9 +492,11 @@ async function runWorker(client:DockerClient,imageId:Sha256Digest,job:PythonWork
   const payload=encodePythonWorkerJob(job);
   const started=Date.now();
   if(signal?.aborted||authorized?.()===false)return result("cancelled",started,true);
-  const spec=pythonWorkerContainerArguments(imageId,job.jobId??randomUUID(),randomBytes(16).toString("hex"));
-  let execution:CommandResult|undefined, status:PythonWorkerResult["status"]="worker-error";
+  const jobId=job.jobId??randomUUID();
+  const spec=pythonWorkerContainerArguments(imageId,jobId,randomBytes(16).toString("hex"),job.egress?egressNetworkName(jobId):undefined);
+  let execution:CommandResult|undefined, status:PythonWorkerResult["status"]="worker-error", proxy:EgressSession|undefined;
   try{
+    if(job.egress&&spec.network)proxy=await startEgressProxy(client,imageId,spec.network,job.egress,signal);
     const id=(await client.control(spec.argv,signal)).trim();
     check(/^[0-9a-f]{64}$/.test(id),"Invalid created worker container ID.");
     const inspected=validatePythonWorkerInspection(await client.inspect(id,signal),spec,imageId);
@@ -360,8 +509,56 @@ async function runWorker(client:DockerClient,imageId:Sha256Digest,job:PythonWork
       execution.exitCode===0?"succeeded":execution.exitCode===124?"timed-out":execution.exitCode===125?"worker-error":"failed";
     }
   }catch{status=signal?.aborted?"cancelled":"worker-error";}
-  const cleanupVerified=await client.cleanup({...spec,imageId});
-  return result(cleanupVerified?status:"worker-error",started,cleanupVerified,execution);
+  const workerCleaned=await client.cleanup({...spec,imageId});
+  let stopped:{cleaned:boolean;stdout:string}|undefined;
+  try{stopped=proxy?await proxy.stop():undefined;}catch{stopped=undefined;}
+  const cleanupVerified=workerCleaned&&(proxy===undefined||stopped?.cleaned===true);
+  const entries=stopped?parseEgressAudit(stopped.stdout):undefined;
+  return {...result(cleanupVerified?status:"worker-error",started,cleanupVerified,execution),...(entries?{egress:{entries}}:{})};
+}
+
+/** Qualify target access: a declared loopback origin answers through the proxy, an undeclared one is refused, and
+ *  the guest finds no route of its own. Failure leaves the worker qualified for offline jobs only. */
+async function egressCanary(client:DockerClient,imageId:Sha256Digest):Promise<boolean>{
+  const marker=randomUUID();
+  const allowed=Bun.serve({hostname:"127.0.0.1",port:0,fetch:request=>new Response(request.url.endsWith("/canary")?marker:"declined")});
+  const undeclared=Bun.serve({hostname:"127.0.0.1",port:0,fetch:()=>new Response("must not be reached")});
+  try{
+    const origin=`http://127.0.0.1:${allowed.port}`;
+    const source=`${guardSource(true)}\n${String.raw`import errno,json,os,socket,sys,urllib.error,urllib.request
+check_boundary()
+report={"proxied":os.environ.get("HTTP_PROXY")==${JSON.stringify(`http://${EGRESS_PROXY_ALIAS}:${EGRESS_PROXY_PORT}`)}}
+try:
+    report["allowed"]=urllib.request.urlopen("${origin}/canary",timeout=5).read().decode()==${JSON.stringify(marker)}
+except OSError:
+    report["allowed"]=False
+try:
+    urllib.request.urlopen("http://127.0.0.1:${undeclared.port}/canary",timeout=5)
+    report["refused"]=False
+except urllib.error.HTTPError as err:
+    report["refused"]=err.code==403 and err.headers.get("X-Odyssey-Egress-Denied")=="origin-not-declared"
+except OSError:
+    report["refused"]=False
+try:
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        report["noRoute"]=s.connect_ex(("1.1.1.1",80)) in (errno.ENETUNREACH,errno.EHOSTUNREACH)
+except OSError:
+    report["noRoute"]=False
+try:
+    socket.getaddrinfo("host.docker.internal",80)
+    report["gatewayHidden"]=False
+except OSError:
+    report["gatewayHidden"]=True
+print(json.dumps(report))`}`;
+    const run=await runWorker(client,imageId,{...probeJob(source,8000,8192),
+      egress:{origins:[origin],methods:["GET"],excludePaths:[],requestsPerMinutePerOrigin:60}});
+    const report=asRecord(JSON.parse(run.stdout));
+    return run.status==="succeeded"&&run.cleanupVerified&&report.allowed===true&&report.refused===true&&report.noRoute===true&&
+      report.gatewayHidden===true&&report.proxied===true&&!!run.egress?.entries.some(entry=>entry.kind==="http"&&entry.status===200)&&
+      !!run.egress.entries.some(entry=>entry.kind==="denied"&&entry.reason==="origin-not-declared");
+  }catch{return false;}
+  finally{allowed.stop();undeclared.stop();}
 }
 
 function probeJob(source:string,timeoutMs=5000,maxOutputBytes=8192,inputs:PythonWorkerJob["inputs"]=[]):PythonWorkerJob {
@@ -405,7 +602,7 @@ export class DockerPythonWorker implements PythonWorker {
       writeFileSync(hostCanary,canary);
       const rawContent=JSON.stringify({marker:canary});
       const input={evidenceId:"ev-canary",contentHash:sha256Digest(rawContent),rawContent};
-      const source=`${GUARD}\n${String.raw`import json,sys,hashlib,re,subprocess
+      const source=`${guardSource(false)}\n${String.raw`import json,sys,hashlib,re,subprocess
 check_boundary()
 inputs=json.load(sys.stdin)
 require(len(inputs)==1)
@@ -494,6 +691,9 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"curlVersion":curl_vers
         check(cleanedOwn&&cleanedOther,"Recovery probe cleanup failed.");
       }
       checks.exactRecovery=true;
+      // Target access is a separate qualification: the same worker must reach a declared loopback origin only
+      // through its proxy, be refused elsewhere, and find no route of its own.
+      checks.egressProxy=await egressCanary(client,imageId);
       return new DockerPythonWorker(client,{schemaVersion:"python-worker-v1",imageId,runtimeDigest,qualifiedAt:new Date().toISOString(),
         pythonVersion:report.pythonVersion,checks,toolInventory:{curlVersion},environmentDigest:hashCanonicalValue({schema:"python-worker-v1",imageId,runtimeDigest,
           command:pythonWorkerContainerArguments(imageId,"environment", "0".repeat(32)).argv,pythonVersion:report.pythonVersion,checks})});
@@ -517,6 +717,8 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"curlVersion":curl_vers
     const {name,pin}=containerIdentity(jobId);
     try{if(await this.client.runtime(this.qualification.imageId)!==this.qualification.runtimeDigest)return false;}
     catch{return false;}
-    return this.client.cleanup({name,labels:{[WORKER_LABEL]:"v1",[JOB_LABEL]:pin},imageId:this.qualification.imageId});
+    const network=egressNetworkName(jobId);
+    return await this.client.cleanup({name,labels:{[WORKER_LABEL]:"v1",[JOB_LABEL]:pin},imageId:this.qualification.imageId})&&
+      await this.client.dropNetwork(network,network.slice(EGRESS_NETWORK_PREFIX.length));
   }
 }

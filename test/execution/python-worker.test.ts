@@ -15,7 +15,7 @@ function inspection(){
   const args=pythonWorkerContainerArguments(imageId,jobId,token);
   return {
     Id:"c".repeat(64), Image:imageId, Name:`/${args.name}`, Path:"/usr/local/bin/python3", Args:args.command,
-    State:{Status:"created",Running:false}, Mounts:[],
+    State:{Status:"created",Running:false}, Mounts:[], NetworkSettings:{Networks:{none:{}}},
     Config:{User:"65534:65534",OpenStdin:true,Tty:false,WorkingDir:"/tmp",Labels:args.labels,Volumes:null,Env:["HOME=/tmp"]},
     HostConfig:{NetworkMode:"none",ReadonlyRootfs:true,Privileged:false,CapAdd:null,CapDrop:["ALL"],
       SecurityOpt:["no-new-privileges=true"],Binds:null,Mounts:null,VolumesFrom:null,Devices:[],DeviceRequests:null,

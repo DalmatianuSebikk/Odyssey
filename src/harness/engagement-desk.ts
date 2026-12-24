@@ -6,7 +6,7 @@ import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
-import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
 import { projectWebReport, renderReviewedWebReport } from "../views/assessment-report.ts";
 import { projectFieldWebReport, renderFieldWebReport } from "../views/field-web-report.ts";
 import { projectDeskCognition } from "./assessment-cognition.ts";
@@ -120,12 +120,12 @@ export interface ConfiguredFieldProvider {
   readonly transport?: HalTransport;
 }
 const FIELD_WEB_DESK_LIMITATIONS = [
-  "Live target: read-only GET and HEAD requests inside the approved origins only.",
+  "Live target: Odyssey's own requests are read-only GET and HEAD inside the approved origins; a Python script in the qualified worker reaches only those origins, through the audited proxy.",
   "Only derived, redacted observations reach the model; original responses stay on this machine.",
   "Checks and model review requests are observations for the operator, never confirmed vulnerabilities.",
 ] as const;
 const FIELD_WEB_PYTHON_LIMITATIONS = {
-  pinned: "Isolated Python runs only inside the qualified worker without network access; its output is derived interpretation, never verification.",
+  pinned: "Isolated Python runs only inside the qualified worker, reaching no host file; when the worker is qualified for network reach a script may contact only the declared origins through the audited proxy. Its output is derived interpretation, never verification.",
   unavailable: "Isolated Python analysis is unavailable: no reviewed qualified worker was pinned to this mission.",
 } as const;
 
@@ -381,7 +381,8 @@ export class EngagementDesk {
       concerns: this.store.engagements.listConcerns(missionId, engagementId), steps: currentSteps,
       publicAdvisories:publicAdvisoryReferences(this.store,extractAdvisoryIds(`${engagement.objective} ${evidence.filter(item=>item.runId===reportRun.runId&&isFieldWebEvidenceItem(item)).map(item=>item.rawContent).join(" ")}`)) }) : null;
     const fieldScopeDecisions = isFieldWeb(engagement.profile) ? currentAudits.filter(audit =>
-      audit.action === `egress:${FIELD_WEB_TARGET_CAPABILITY}` || audit.action === "assessment:web.fetch" || audit.action === "assessment:web.inspect")
+      audit.action === `egress:${FIELD_WEB_TARGET_CAPABILITY}` || audit.action === "assessment:web.fetch" || audit.action === "assessment:web.inspect" ||
+      audit.action === FIELD_WEB_WORKER_EGRESS_ACTION)
       .map(({ action, decision, reasonCode, reason, decidedAt }) => ({ action, decision, reasonCode, reason, decidedAt })) : undefined;
     const fieldReportVerification = fieldReport ? currentAudits.findLast(audit => audit.action === "assessment:field-report-verification" &&
       audit.metadata.reportDigest === fieldReport.digest) ?? null : null;

@@ -5,7 +5,8 @@ import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { EngagementDesk, localAssessmentRuntime, standardFieldObjective } from "../../src/harness/engagement-desk.ts";
 import type { ConfiguredFieldProvider } from "../../src/harness/engagement-desk.ts";
 import { FIELD_WEB_DATA_CLASS, M1_PROVIDER_INFERENCE_CAPABILITY } from "../../src/chandra/index.ts";
-import { FIELD_WEB_DATA_BOUNDARY_NOTICE } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_WORKER_EGRESS_ACTION } from "../../src/contracts/field-web.ts";
+import { buildFieldWebMenuMessages } from "../../src/hal/provider/field-web-menu.ts";
 import type { HalDomainReasoningRequest, HalEvidenceItem, HalHttpRequest, HalModelAdapter, HalTransport, ProviderProfile } from "../../src/hal/index.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 import type { FieldWebAcquirerFactory } from "../../src/execution/field-web-executor.ts";
@@ -267,6 +268,8 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
     expect(job.sourceDigest).toBe(sha256Digest(SCRIPT_SOURCE));
     expect(job.scriptDigest).toBe(pythonOf(seen[2]!)!.scripts[0]!.digest);
     expect(job.maxOutputBytes).toBe(8192);
+    // A worker not qualified for egress grants a script no network at all.
+    expect(job.egress).toBeUndefined();
     // Dispatch stays behind the CHANDRA capability check polled while the job runs.
     expect(checks).toBeGreaterThan(0);
     const runId = status.runs.at(-1)!.runId;
@@ -287,6 +290,46 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
     expect(status.fieldReport?.limitations.at(-1)).toContain("not verification");
     expect(status.fieldReportPreview).toContain("## Local Python analyses");
     expect(store.listAudit(INPUT.missionId, runId).filter(audit => audit.action === "assessment:python.run").map(audit => audit.decision)).toEqual(["allow"]);
+  } finally { store.close(); }
+});
+
+test("a worker qualified for egress receives the survey's network rules and every proxied request is audited", async () => {
+  const environment = sha256Digest("field-python-worker-egress");
+  const jobs: PythonWorkerJob[] = [];
+  const offline = reviewedWorker(environment, async job => {
+    jobs.push(job);
+    return { ...SUCCEEDED(), egress: { entries: [
+      { kind: "http", method: "GET", origin: "https://target.example", path: "/api", status: 200, requestBytes: 0, responseBytes: 120, at: 0.012 },
+      { kind: "denied", reason: "origin-not-declared", method: "GET", origin: "http://127.0.0.1:9", path: "/", at: 0.03 },
+      { kind: "connect", origin: "https://target.example:443", requestBytes: 300, responseBytes: 900, at: 0.1 },
+    ] } };
+  });
+  const worker: PythonWorker = { ...offline, qualification: { ...offline.qualification, checks: { ...offline.qualification.checks, egressProxy: true } } };
+  const { store, desk, seen } = rig(PYTHON_STEPS, worker);
+  try {
+    await desk.createField(INPUT);
+    const status = await desk.advance(INPUT.missionId, "field");
+    expect(status.runs.at(-1)?.state).toBe("completed");
+    // The rules are the pinned scope: its origins, the depth's methods, its excluded paths, the bounded rate.
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.egress).toEqual({ origins: ["https://target.example"], methods: ["*"], excludePaths: [], requestsPerMinutePerOrigin: 120 });
+    const runId = status.runs.at(-1)!.runId;
+    const audits = store.listAudit(INPUT.missionId, runId).filter(audit => audit.action === FIELD_WEB_WORKER_EGRESS_ACTION);
+    expect(audits.map(audit => [audit.category, audit.decision, audit.reasonCode ?? null])).toEqual([
+      ["egress", "allow", "worker-egress-authorized"], ["egress", "deny", "origin-not-declared"], ["egress", "allow", "worker-egress-authorized"]]);
+    expect(new Set(audits.map(audit => audit.auditId)).size).toBe(3);
+    expect(audits[0]?.metadata).toMatchObject({ method: "GET", origin: "https://target.example", path: "/api", status: 200 });
+    expect(audits[1]?.metadata).toMatchObject({ method: "GET", origin: "http://127.0.0.1:9", path: "/" });
+    expect(audits[2]?.metadata).toMatchObject({ origin: "https://target.example:443" });
+    expect(status.fieldScopeDecisions?.filter(decision => decision.action === FIELD_WEB_WORKER_EGRESS_ACTION)).toHaveLength(3);
+    const result = store.listEvidence(INPUT.missionId, runId).find(item => item.artifactKind === "python-result");
+    expect(JSON.parse(result!.rawContent).egress).toEqual({ requests: 1, tunnels: 1, denied: { "origin-not-declared": 1 } });
+    // The next step tells the model the network rules and what the proxy refused.
+    const step = seen[3]!, python = pythonOf(step) as unknown as { network?: boolean; feedback?: { egress?: string } | null };
+    expect(python.network).toBe(true);
+    expect(python.feedback?.egress).toBe("worker network: 1 requests, 1 tunnels to declared origins; refused: origin-not-declared x1.");
+    const messages = buildFieldWebMenuMessages(step, JSON.parse(step.assessmentStep!.state), step.allowedCapabilities ?? []);
+    expect(JSON.stringify(messages[0])).toContain("WORKER NETWORK:");
   } finally { store.close(); }
 });
 

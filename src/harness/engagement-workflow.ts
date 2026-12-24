@@ -24,7 +24,9 @@ import { deriveStableId, hashCanonicalValue, sha256Digest, strictRecord, getReas
 import { ENGAGEMENT_LAB_DECLARATION, ENGAGEMENT_LAB_QUESTION, observeLabResponseRecords, observeLabPythonResult, assessLabPythonResult, describeLabPythonResult, LAB_PYTHON_OUTPUT_SCHEMA } from "../discovery/engagement-laboratory.ts";
 import { WEB_ENGAGEMENT_DECLARATION, WEB_ENGAGEMENT_QUESTION, WEB_PYTHON_OUTPUT_SCHEMA, observeWebResponseRecords, observeWebPythonResult, assessWebPythonResult, describeWebPythonResult } from "../discovery/web-engagement/index.ts";
 import { engagementMissionFamily, isFieldWeb, isWebLaboratory } from "../contracts/engagement.ts";
-import { FIELD_WEB_EVIDENCE_MAX_BYTES, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
+import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_WORKER_EGRESS_ACTION, FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, fieldDepthMethods, fieldWebDepth, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
+import type { EgressAuditEntry } from "../execution/egress-proxy.ts";
+import type { AuditRecord } from "../contracts/types.ts";
 import type { FieldWebAcquirerFactory, FieldWebGate } from "../execution/field-web-executor.ts";
 import type { FieldWebOriginalStore } from "../execution/field-web-originals.ts";
 import { FIELD_WEB_ENGAGEMENT_DECLARATION, FIELD_WEB_QUESTION, applyFieldWebChecks, observeFieldWebRecords } from "../discovery/web-engagement/field.ts";
@@ -56,6 +58,34 @@ const laboratoryDomain = (web: boolean, terminal = false, mcp = false, profile?:
     observeResponse: observeLabResponseRecords, observePython: observeLabPythonResult, assessPython: assessLabPythonResult, describePython: describeLabPythonResult };
 
 /** Explicit engagement entry point. Ordinary chat proposals remain advisory. */
+/** Counted proxy decisions carried in the Python evidence, so the model and the report see what the script reached. */
+export function workerEgressSummary(entries: readonly EgressAuditEntry[]) {
+  if (entries.length === 0) return undefined;
+  const denied: Record<string, number> = {};
+  let requests = 0, tunnels = 0;
+  for (const entry of entries) {
+    if (entry.kind === "http") requests += 1;
+    else if (entry.kind === "connect") tunnels += 1;
+    else denied[entry.reason] = (denied[entry.reason] ?? 0) + 1;
+  }
+  return { requests, tunnels, denied };
+}
+
+/** One audit record per proxy decision: the script's traffic is evidence of the survey, allowed or refused. */
+export function workerEgressAudit(base: AuditRecord, entry: EgressAuditEntry, index: number, decidedAt: IsoTimestamp): AuditRecord {
+  const refused = entry.kind === "denied";
+  // Each proxied request keeps its own moment, so entries of one job list in the order the proxy saw them.
+  return { ...base, auditId: deriveStableId("aud", [base.auditId, FIELD_WEB_WORKER_EGRESS_ACTION, String(index)]),
+    decidedAt: new Date(Date.parse(decidedAt) + Math.round(entry.at * 1000)).toISOString(),
+    category: "egress", action: FIELD_WEB_WORKER_EGRESS_ACTION, decision: refused ? "deny" : "allow",
+    reasonCode: refused ? entry.reason : "worker-egress-authorized",
+    reason: refused ? `The worker proxy refused a script request (${entry.reason}).` :
+      entry.kind === "connect" ? "Worker script opened a tunnel to a declared origin." : "Worker script request to a declared origin.",
+    metadata: { method: "method" in entry ? entry.method ?? null : null, origin: entry.origin ?? null, path: "path" in entry ? entry.path ?? null : null,
+      status: entry.kind === "http" ? entry.status : null,
+      requestBytes: entry.kind === "denied" ? null : entry.requestBytes, responseBytes: entry.kind === "denied" ? null : entry.responseBytes } };
+}
+
 export class EngagementWorkflow {
   readonly workspace: EngagementWorkspace;
 
@@ -718,11 +748,16 @@ export class EngagementWorkflow {
     const stop = () => abort.abort();
     signal?.addEventListener("abort", stop, { once: true });
     const poll = setInterval(() => { if (!authorized()) stop(); }, 100);
+    // A field script reaches the network only when the worker qualified for it, and then only the declared origins.
+    const scope = field ? engagement.fieldScope : undefined;
+    const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
+      origins: scope.origins, methods: fieldDepthMethods(fieldWebDepth(scope)), excludePaths: scope.excludePaths,
+      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN } : undefined;
     let result: PythonWorkerResult;
     try {
       if (timeoutMs < 100 || !authorized()) throw new Error("Python job expired before dispatch.");
       result = await this.worker.execute({ jobId: this.workerJobId(action), scriptDigest: script.digest, sourceDigest: script.sourceDigest,
-        source: script.source, inputs, timeoutMs, maxOutputBytes }, abort.signal, authorized);
+        source: script.source, inputs, timeoutMs, maxOutputBytes, ...(egress ? { egress } : {}) }, abort.signal, authorized);
     } catch (error) {
       this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(),
         "Worker outcome unavailable; reservation retained.", leaseToken);
@@ -740,9 +775,13 @@ export class EngagementWorkflow {
       throw new Error("Worker response or cleanup could not be verified.");
     }
     const finishedAt = this.now();
+    // Each proxy decision becomes an audit record under the same mission and run as the Python action it served.
+    for (const [index, entry] of (result.egress?.entries ?? []).entries()) this.store.recordAudit(workerEgressAudit(gate.audit, entry, index, finishedAt));
+    const egressSummary = workerEgressSummary(result.egress?.entries ?? []);
     const payload = JSON.stringify({ status: result.status, exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr,
       durationMs: result.durationMs, cleanupVerified: result.cleanupVerified, scriptDigest: script.digest,
-      sourceDigest: script.sourceDigest, environmentDigest: action.parameters.environmentDigest, inputs: script.inputs });
+      sourceDigest: script.sourceDigest, environmentDigest: action.parameters.environmentDigest, inputs: script.inputs,
+      ...(egressSummary ? { egress: egressSummary } : {}) });
     const evidence: EvidenceRecord = {
       evidenceId: deriveStableId("ev", [action.missionId, action.runId, receipt.actionDigest]),
       missionId: action.missionId, runId: action.runId, artifactKind: "python-result", mediaType: "application/json",
@@ -839,7 +878,7 @@ export class EngagementWorkflow {
   private compileStep(run: RunRecord, engagementId: string, step: AssessmentStepRecord) {
     const { engagement, plan } = this.pins(engagementId);
     if (isFieldWeb(engagement.profile)) {
-      const field = compileFieldStep({ store: this.store, run, engagement, plan, step, now: this.now() });
+      const field = compileFieldStep({ store: this.store, run, engagement, plan, step, now: this.now(), network: this.worker?.qualification.checks.egressProxy === true });
       this.store.recordContextSnapshot(run.missionId, run.runId, field.provenance);
       this.store.recordUsage(run.missionId, run.runId, field.usage);
       return { request: field.request, provenance: field.provenance, cognition: null };

@@ -15,6 +15,7 @@ import { createCatalogueKnowledgeSource } from "../knowledge/catalogue-source.ts
 import { checkedReferences } from "../knowledge/interoperability.ts";
 import type { MonolithStore } from "../monolith/store.ts";
 import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/engagement.ts";
+import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
 
 /** The model sees at most this many open actions and this much evidence per step. */
 export const FIELD_WEB_MAX_OFFERS = 12;
@@ -226,13 +227,28 @@ export interface FieldPythonState {
   /** Latest revision of the most recently saved scripts. */
   readonly scripts: readonly { readonly scriptId: string; readonly revision: number; readonly digest: string; readonly source: string;
     readonly inputs: readonly ScriptInputPin[]; readonly runs: number }[];
-  readonly feedback: { readonly scriptDigest: string; readonly status: string; readonly exitCode: number | null; readonly stdout: string; readonly stderr: string } | null;
+  /** What the last run's script reached through the proxy, when it made any connection. */
+  readonly feedback: { readonly scriptDigest: string; readonly status: string; readonly exitCode: number | null; readonly stdout: string; readonly stderr: string;
+    readonly egress?: string } | null;
+  /** The pinned worker is qualified for network reach: a script may contact the declared origins through the audited proxy. */
+  readonly network?: boolean;
   /** Digests of every saved script source: the same program cannot be authored twice. */
   readonly attemptedSources: readonly string[];
 }
 
 /** Isolated Python analysis exists in a field run only when the engagement, the phase and the run all pin
- * the qualified worker. It reads committed acquisitions and saved revisions; it grants no network or host access. */
+ * the qualified worker. It reads committed acquisitions and saved revisions; a script reaches the network only when the
+ * pinned worker qualified for it, and then only the declared origins through the audited proxy. */
+/** One line of Python feedback: the proxy decisions counted in the script's evidence. */
+export function workerEgressFeedback(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const summary = value as { requests?: unknown; tunnels?: unknown; denied?: unknown };
+  const refused = typeof summary.denied === "object" && summary.denied !== null ?
+    Object.entries(summary.denied).map(([reason, count]) => `${reason} x${count}`).join(", ") : "";
+  return `worker network: ${Number(summary.requests) || 0} requests, ${Number(summary.tunnels) || 0} tunnels to declared origins` +
+    (refused ? `; refused: ${refused}` : "") + ".";
+}
+
 export function fieldPythonState(input: {
   readonly store: MonolithStore;
   readonly engagement: EngagementRevision;
@@ -255,11 +271,12 @@ export function fieldPythonState(input: {
   let feedback: FieldPythonState["feedback"] = null;
   if (last && result) {
     try {
-      const actual = JSON.parse(result.rawContent) as { status?: unknown; exitCode?: unknown; stdout?: unknown; stderr?: unknown };
+      const actual = JSON.parse(result.rawContent) as { status?: unknown; exitCode?: unknown; stdout?: unknown; stderr?: unknown; egress?: unknown };
       feedback = { scriptDigest: last.action.parameters.scriptDigest, status: typeof actual.status === "string" ? actual.status : "unknown",
         exitCode: typeof actual.exitCode === "number" ? actual.exitCode : null,
         stdout: typeof actual.stdout === "string" ? actual.stdout.slice(0, FIELD_WEB_PYTHON_OUTPUT_CHARS) : "",
-        stderr: typeof actual.stderr === "string" ? actual.stderr.slice(-FIELD_WEB_PYTHON_OUTPUT_CHARS) : "" };
+        stderr: typeof actual.stderr === "string" ? actual.stderr.slice(-FIELD_WEB_PYTHON_OUTPUT_CHARS) : "",
+        ...(workerEgressFeedback(actual.egress) ? { egress: workerEgressFeedback(actual.egress)! } : {}) };
     } catch { /* An unreadable receipt is reported through its step record; no output is projected. */ }
   }
   return {
@@ -284,8 +301,10 @@ export function compileFieldStep(input: {
   readonly plan: AssessmentPlanRevision;
   readonly step: AssessmentStepRecord;
   readonly now: IsoTimestamp;
+  /** The pinned worker qualified for network reach; the step then states the proxy rules to the model. */
+  readonly network?: boolean;
 }): { readonly request: HalDomainReasoningRequest; readonly provenance: Compiled["provenance"]; readonly usage: Compiled["usage"] } {
-  const { store, run, engagement, plan, step, now } = input;
+  const { store, run, engagement, plan, step, now, network } = input;
   const scope = engagement.fieldScope;
   const phase = plan.phases.find(item => item.phaseId === step.phaseId);
   if (!scope || !phase) throw new Error("Field web step has no scope or phase.");
@@ -317,6 +336,7 @@ export function compileFieldStep(input: {
     scripts: python.scripts.map(script => compact ? { ...script, source: script.source.slice(0, 256) } : script),
     feedback: python.feedback && (compact ? { ...python.feedback, stdout: python.feedback.stdout.slice(0, 256), stderr: python.feedback.stderr.slice(-256) } : python.feedback),
     attemptedSources: python.attemptedSources,
+    ...(network && python ? { network: true } : {}),
   };
   const stateFor = (surface: FieldPythonState | null) => JSON.stringify({
     requiredAnalysis: engagement.requiredAnalysis === true,
