@@ -5,18 +5,17 @@ import {selectKnowledgeUnits} from "../knowledge/section-relevance.ts";
 import type {SourceTrace} from "../contracts/source-turn.ts";
 import {randomUUID} from "node:crypto";
 import {hashCanonicalValue,MISSION_FAMILIES,type MissionFamily,type ExtensionLockEntry,type Sha256Digest} from "../contracts/index.ts";
-import {parseFieldWebScope} from "../contracts/field-web.ts";
 import {resolveEffectiveReview} from "../extensions/review.ts";
 import {verifyExtensionIntegrity} from "../extensions/verify.ts";
 import type {MonolithStore} from "../monolith/index.ts";
 import type {StaticDomainRegistry} from "../discovery/index.ts";
 
 export const WORKFLOW_PROPOSAL_TOOL="odyssey_propose_workflow";
-const WORKFLOWS=["prepare","chat","fixture","lab-fixture","lab-python","lab-web","field-web"] as const;
+const WORKFLOWS=["prepare","chat","fixture","lab-fixture","lab-python","lab-web"] as const;
 export type WorkflowKind=typeof WORKFLOWS[number];
 export type SkillPin={id:string;manifestHash:Sha256Digest};
 export type ProposalScope={conversationId:string;operatorMessageId:string};
-export type WorkflowPlan={missionMode:"current"|"create"|"switch";missionId:string|null;title:string;objective:string;family:MissionFamily|null;workflow:WorkflowKind;skills:SkillPin[];tools:string[];domainId:string;questionId:string|null;fixtureDir:string|null;origins:string[]};
+export type WorkflowPlan={missionMode:"current"|"create"|"switch";missionId:string|null;title:string;objective:string;family:MissionFamily|null;workflow:WorkflowKind;skills:SkillPin[];tools:string[];domainId:string;questionId:string|null;fixtureDir:string|null};
 export type WorkflowProposal={id:string;digest:Sha256Digest;originMission:string;scope:ProposalScope;routeRevision:string;destination:string;expiresAt:number;plan:WorkflowPlan;state:"pending"|"approved"|"completed"|"declined"|"failed";result?:{missionId:string;conversationId?:string;runId?:string;engagementId?:string};error?:string};
 const idPattern=/^[A-Za-z0-9._:-]{1,128}$/;
 function requirePlan(condition:unknown,message:string):asserts condition{if(!condition)throw Error(message);}
@@ -54,7 +53,7 @@ export class WorkflowProposalDesk {
   }
   draft(originMission:string,scope:ProposalScope,input:unknown,destination:string){
     requirePlan(!!this.store.getMission(originMission)&&!this.store.replayOnly(originMission)&&!!this.store.getConversation(originMission,scope.conversationId),"Workflow drafting requires a current writable chat.");
-    requirePlan(object(input)&&Object.keys(input).every(key=>["missionMode","missionId","title","objective","family","workflow","skills","tools","domainId","questionId","fixtureDir","origins"].includes(key)),"Invalid workflow proposal fields.");
+    requirePlan(object(input)&&Object.keys(input).every(key=>["missionMode","missionId","title","objective","family","workflow","skills","tools","domainId","questionId","fixtureDir"].includes(key)),"Invalid workflow proposal fields.");
     const missionMode=input.missionMode;requirePlan(missionMode==="current"||missionMode==="switch"||missionMode==="create","Choose current, switch or create mission.");
     const workflow=input.workflow;requirePlan(typeof workflow==="string"&&WORKFLOWS.includes(workflow as WorkflowKind),"Unknown workflow.");
     const objective=text(input.objective,1200),title=input.title===undefined?objective.slice(0,100):text(input.title,120);
@@ -68,7 +67,8 @@ export class WorkflowProposalDesk {
     const skills=list(input.skills,6);const tools=list(input.tools,6);const eligible=eligibleWorkflowSkills(this.store);
     requirePlan(skills.every(id=>eligible.some(entry=>entry.extensionId===id)),"Choose enabled, reviewed shipped skills from harness status.");
     requirePlan(tools.every(name=>this.availableTools().includes(name)),"Choose configured operational tools from harness status.");
-    const engagement=workflow.startsWith("lab-")||workflow==="field-web";
+    // A field survey is never proposed: the operator names its origins in the Start panel or the CLI (ADR 0086).
+    const engagement=workflow.startsWith("lab-");
     if(engagement)requirePlan(missionMode==="create"&&!skills.length&&!tools.length,"Engagements create a fresh mission and select their own reviewed methods and tools.");
     if(workflow!=="chat")requirePlan(!tools.length,"Standalone operational tool grants apply to chat investigations.");
     if(workflow==="prepare")requirePlan(!skills.length,"Select skills when starting an investigation or fixture assessment.");
@@ -80,10 +80,7 @@ export class WorkflowProposalDesk {
     if(workflow==="fixture")requirePlan(!!domain&&!!(questionId??domain.declaration.implementedQuestionIds[0]),"Choose an implemented fixture assessment domain.");
     const fixtureDir=input.fixtureDir===undefined?null:text(input.fixtureDir,200);
     requirePlan(fixtureDir===null||(!fixtureDir.startsWith("/")&&!fixtureDir.includes("\\")&&!fixtureDir.split("/").includes("..")),"Use a relative allowed fixture directory.");
-    const origins=list(input.origins,4);
-    if(workflow==="field-web")parseFieldWebScope({origins,excludePaths:[],respectRobots:true,allowPrivateAddresses:false});
-    else requirePlan(!origins.length,"Origins only belong to a field web workflow.");
-    const plan:WorkflowPlan={missionMode,missionId,title,objective,family:family as MissionFamily|null,workflow:workflow as WorkflowKind,skills:skills.map(id=>({id,manifestHash:eligible.find(entry=>entry.extensionId===id)!.manifestHash})),tools,domainId,questionId,fixtureDir,origins};
+    const plan:WorkflowPlan={missionMode,missionId,title,objective,family:family as MissionFamily|null,workflow:workflow as WorkflowKind,skills:skills.map(id=>({id,manifestHash:eligible.find(entry=>entry.extensionId===id)!.manifestHash})),tools,domainId,questionId,fixtureDir};
     for(const [id,p] of this.proposals)if(p.state!=="approved"&&p.expiresAt<Date.now())this.proposals.delete(id);
     requirePlan(this.proposals.size<32,"Too many open workflow proposals.");
     requirePlan(![...this.proposals.values()].some(p=>p.originMission===originMission&&p.scope.operatorMessageId===scope.operatorMessageId),"Only one workflow draft per chat turn." );

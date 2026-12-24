@@ -1,6 +1,6 @@
 import {node,note,action,select,field,checkbox} from "./cases.js";
 const endpoint="/api/workflow-proposals";
-const labels={prepare:"Prepare mission only",chat:"Start chat investigation",fixture:"Run approved fixture assessment","lab-fixture":"Start synthetic fixture laboratory","lab-python":"Start isolated Python laboratory","lab-web":"Start owned web laboratory","field-web":"Start authorized read-only field survey"};
+const labels={prepare:"Prepare mission only",chat:"Start chat investigation",fixture:"Run approved fixture assessment","lab-fixture":"Start synthetic fixture laboratory","lab-python":"Start isolated Python laboratory","lab-web":"Start owned web laboratory"};
 
 /** Drafts are visible only after their originating HAL turn commits. Approval is explicit. */
 export function watchWorkflowProposals(api,{scope,active,busy,setBusy,openResult}){
@@ -32,28 +32,22 @@ export function watchWorkflowProposals(api,{scope,active,busy,setBusy,openResult
         if(proposal.result&&missions.some(m=>m.id===proposal.result.missionId))region.append(action(proposal.state==="failed"?"Open partial result":"Open workflow",()=>{dismissed.add(proposal.id);openResult(proposal.result);}));
         region.append(action("Dismiss",()=>{dismissed.add(proposal.id);region.hidden=true;previous="";}));region.hidden=false;return;
       }
-      let target,fixture,operator,authorization,localModel,live,privateAddresses;
+      let target,fixture,operator,localModel;
       if(plan.missionMode==="switch"&&!plan.missionId)target=select(region,"Select destination mission",[["","Choose mission"],...missions.filter(m=>plan.workflow==="prepare"||m.id!=="general").map(m=>[m.id,m.title+" · "+m.id])]);
       if(plan.workflow==="fixture"){
         region.append(note("Domain · "+plan.domainId+(plan.questionId?" · "+plan.questionId:"")));
         fixture=field(region,"Relative approved fixture directory",plan.fixtureDir??"",200);
       }
-      if(plan.workflow.startsWith("lab-")||plan.workflow==="field-web"){
-        operator=field(region,"Operator identity","",120);localModel=field(region,plan.workflow==="field-web"?"Installed local Ollama model (optional; blank uses the configured HAL provider)":"Installed local model (optional; blank uses laboratory mock)","",120);
-      }
-      if(plan.workflow==="field-web"){
-        region.append(note("Exact origins · "+plan.origins.join(", ")),note("GET/HEAD only · robots rules respected · standard sensitive locations offered on every origin: /.env, /.git/HEAD, /.htaccess, /.DS_Store · 20 actions · 60 minutes · derived, redacted observations reach the selected model (the configured HAL provider when the model field is blank) · isolated local Python when a reviewed Docker worker is available."),note("One phase approval covers routine actions within this scope. Review requests and scope decisions appear in the mission."));
-        if(plan.origins.every(origin=>new URL(origin).hostname==="127.0.0.1"))privateAddresses=checkbox(region,"I own these exact local loopback services and authorize the displayed read-only scope.",false);
-        authorization=field(region,"Written authorization (program, ticket or contract)","",2000);
-        live=checkbox(region,"I authorize the displayed read-only scope and limits.",false);
+      if(plan.workflow.startsWith("lab-")){
+        operator=field(region,"Operator identity","",120);localModel=field(region,"Installed local model (optional; blank uses laboratory mock)","",120);
       }
       const feedback=node("p","","settings-message");feedback.setAttribute("role","status");region.append(feedback);
       async function decide(approve){
         if(applying||scope()!==origin||busy())return;
-        if(approve&&((target&&!target.value)||(fixture&&!fixture.value.trim())||(operator&&!operator.value.trim())||(privateAddresses&&!privateAddresses.checked)||(live&&(!live.checked||!authorization.value.trim())))){feedback.textContent="Complete the required scope and approval fields.";return;}
+        if(approve&&((target&&!target.value)||(fixture&&!fixture.value.trim())||(operator&&!operator.value.trim()))){feedback.textContent="Complete the required scope and approval fields.";return;}
         applying=true;setBusy(true);region.inert=true;feedback.textContent=approve?"Applying the approved workflow…":"Declining…";
         try{
-          const response=await api(endpoint,{method:"POST",body:JSON.stringify({id:proposal.id,digest:proposal.digest,originMission:origin,approve,confirm:true,...(target?{targetMissionId:target.value}:{}),...(fixture?{fixtureDir:fixture.value.trim()}:{}),...(operator?{operator:operator.value.trim()}:{}),...(localModel&&localModel.value.trim()?{localModel:localModel.value.trim()}:{}),...(authorization?{authorization:authorization.value.trim()}:{}),...(live?{confirmLive:live.checked}:{}) ,...(privateAddresses?{allowPrivateAddresses:privateAddresses.checked}:{})})});
+          const response=await api(endpoint,{method:"POST",body:JSON.stringify({id:proposal.id,digest:proposal.digest,originMission:origin,approve,confirm:true,...(target?{targetMissionId:target.value}:{}),...(fixture?{fixtureDir:fixture.value.trim()}:{}),...(operator?{operator:operator.value.trim()}:{}),...(localModel&&localModel.value.trim()?{localModel:localModel.value.trim()}:{})})});
           previous="";region.hidden=true;region.replaceChildren();if(approve&&response.result){dismissed.add(proposal.id);await openResult(response.result);}
         }catch(error){feedback.textContent=error.message||"Workflow could not complete. Review the current proposal.";previous="";}
         finally{applying=false;setBusy(false);region.inert=false;}

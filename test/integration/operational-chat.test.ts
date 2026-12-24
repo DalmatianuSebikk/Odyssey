@@ -497,41 +497,20 @@ test("workflow switch can be chosen locally, uncommitted drafts cannot apply and
   }finally{s.store.close();}
 });
 
-test("field workflow requires locally entered written authorization and exact origin confirmation before the engagement service runs",async()=>{
-  const s=fixture(glm),registry=createDefaultDomainRegistry();let creates=0,advances=0;
+test("a live field survey is never proposed: the operator names its origin in the Start panel or on the command line",async()=>{
+  const s=fixture(glm),registry=createDefaultDomainRegistry();
   try{
     const desk=new WorkflowProposalDesk(s.store,registry,()=>"route-1",()=>[],()=>undefined);
     const ops=new OperationalTools(s.store,{online:false,proposals:desk,fetchImpl:s.fetchImpl});
-    const r=s.runtime(ops);const h=new OdysseyHarness({store:s.store,supervisor:r.supervisor,halRuntime:r.halRuntime!,registry});
     s.replies.push(s.call("odyssey_propose_workflow",{missionMode:"create",missionId:"field-proposal-test",objective:"Authorized read-only survey",workflow:"field-web",origins:["https://example.test"]}));
-    expect((await h.chat({missionId:mission,message:"/plan Prepare a field workflow for https://example.test."})).ok).toBe(true);
-    const p=desk.list(mission)[0]!;
-    const deps={store:s.store,workflowDesk:desk,registry,settingsStore:{load:()=>({limits:null,defaultSal:false})},engagementDesk:{async createField(input:any){creates++;expect(input.fieldWeb).toEqual(["https://example.test"]);expect(input.authorization).toBe("Written test authorization");expect(input.allowPrivateAddresses).toBe(false);expect(input.maxActions).toBe(20);
-      // A blank model field reasons on the configured HAL provider (ADR 0085); the revision names it.
-      expect(input.localModel).toBeUndefined();const now=new Date().toISOString();s.store.createMission({missionId:input.missionId,title:"Field test",objective:input.objective,createdAt:now,updatedAt:now});},async advance(){advances++;}}} as unknown as WebDeps;
-    const approval={id:p.id,digest:p.digest,originMission:mission,approve:true,confirm:true};
-    expect((await workflowProposalRequest(approvalRequest(approval),deps,approval,contextOptions,resolveFixtureDirectory,false)).status).toBe(400);expect(creates).toBe(0);expect(s.store.getMission("field-proposal-test")).toBeNull();
-    const authorized={...approval,operator:"Operator",authorization:"Written test authorization",confirmLive:true};
-    const privateOutsideLoopback={...authorized,allowPrivateAddresses:true};
-    expect((await workflowProposalRequest(approvalRequest(privateOutsideLoopback),deps,privateOutsideLoopback,contextOptions,resolveFixtureDirectory,false)).status).toBe(400);expect(creates).toBe(0);
-    expect((await workflowProposalRequest(approvalRequest(authorized),deps,authorized,contextOptions,resolveFixtureDirectory,false)).status).toBe(200);expect(creates).toBe(1);expect(advances).toBe(1);
-  }finally{s.store.close();}
-});
-
-test("an ordinary local security review request offers the approved workflow and requires literal loopback ownership confirmation",async()=>{
-  const s=fixture(glm),registry=createDefaultDomainRegistry();let created=false;
-  try{
-    const desk=new WorkflowProposalDesk(s.store,registry,()=>"route-1",()=>[],()=>undefined);
-    const ops=new OperationalTools(s.store,{online:false,proposals:desk,fetchImpl:s.fetchImpl});
-    s.replies.push(s.call("odyssey_propose_workflow",{missionMode:"create",missionId:"owned-local-review",objective:"Read-only security review of an owned local service",workflow:"field-web",origins:["http://127.0.0.1:3000"]}));
-    expect((await s.chat(ops,"Perform a read-only security assessment of my local application at http://127.0.0.1:3000.")).ok).toBe(true);
-    const p=desk.list(mission)[0]!;
-    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toContain("odyssey_propose_workflow");
-    const deps={store:s.store,workflowDesk:desk,registry,settingsStore:{load:()=>({limits:null,defaultSal:false})},engagementDesk:{async createField(input:any){expect(input.fieldWeb).toEqual(["http://127.0.0.1:3000"]);expect(input.allowPrivateAddresses).toBe(true);expect(input.localModel).toBe("installed");created=true;const now=new Date().toISOString();s.store.createMission({missionId:input.missionId,title:"Owned local review",objective:input.objective,createdAt:now,updatedAt:now});},async advance(){}}} as unknown as WebDeps;
-    const approval={id:p.id,digest:p.digest,originMission:mission,approve:true,confirm:true,operator:"Operator",authorization:"Owned local service",localModel:"installed",confirmLive:true};
-    expect((await workflowProposalRequest(approvalRequest(approval),deps,approval,contextOptions,resolveFixtureDirectory,false)).status).toBe(400);expect(created).toBe(false);
-    const confirmed={...approval,allowPrivateAddresses:true};
-    expect((await workflowProposalRequest(approvalRequest(confirmed),deps,confirmed,contextOptions,resolveFixtureDirectory,false)).status).toBe(200);expect(created).toBe(true);
+    await s.chat(ops,"Prepare a field workflow for https://example.test.");
+    const offered=(s.bodies[0] as any).tools.find((tool:any)=>tool.function.name==="odyssey_propose_workflow").function;
+    expect(offered.parameters.properties.workflow.enum).not.toContain("field-web");
+    expect(Object.hasOwn(offered.parameters.properties, "origins")).toBe(false);
+    expect(offered.description).toContain("odyssey engagement start <origin>");
+    // A model that proposes one anyway drafts nothing and creates no mission.
+    expect(desk.list(mission)).toHaveLength(0);
+    expect(s.store.getMission("field-proposal-test")).toBeNull();
   }finally{s.store.close();}
 });
 

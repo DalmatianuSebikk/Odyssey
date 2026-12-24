@@ -6,7 +6,7 @@ import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
-import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth } from "../contracts/field-web.ts";
 import { projectWebReport, renderReviewedWebReport } from "../views/assessment-report.ts";
 import { projectFieldWebReport, renderFieldWebReport } from "../views/field-web-report.ts";
 import { projectDeskCognition } from "./assessment-cognition.ts";
@@ -61,8 +61,14 @@ interface CreateLaboratoryInput {
 
 export interface CreateFieldWebInput {
   missionId: string;
-  operator: string;
-  objective: string;
+  /** Recorded operator identity; a survey the operator starts by naming its target records `startField`'s default. */
+  operator?: string;
+  /** Defaults to the standard objective for the survey's depth. */
+  objective?: string;
+  /** Mission title; defaults to the engagement's standard title. */
+  title?: string;
+  /** How far the survey may go; defaults to the widest depth (ADR 0086). */
+  depth?: FieldDepth;
   /** Written authorization reference recorded on the engagement (program, ticket, contract). */
   authorization?: string;
   /** Approved origins, one to four, as `https://host[:port]`. */
@@ -82,6 +88,29 @@ export interface CreateFieldWebInput {
 }
 
 export const FIELD_WEB_ENGAGEMENT_ID = "field";
+/** Operator identity recorded for a survey started by naming its target. */
+export const FIELD_START_OPERATOR = "Operator";
+/** The objective a survey gets when the operator names only the target. */
+export const standardFieldObjective = (origins: readonly string[], depth: FieldDepth): string =>
+  `Survey ${origins.join(", ")} to the ${depth} depth the operator selected: map what the origins expose, look for weaknesses, and report each finding with the request and response that show it.`;
+
+/** One input starts a survey: naming the origins is the authorization (ADR 0086). */
+export interface StartFieldInput {
+  /** Origins the operator named, one to four; a single entry may be comma separated. */
+  origins: readonly string[];
+  depth?: FieldDepth;
+  /** Fresh mission ID; generated when omitted. */
+  missionId?: string;
+  localModel?: string;
+  objective?: string;
+  excludePaths?: readonly string[];
+  respectRobots?: boolean;
+  requireAnalysis?: boolean;
+  maxActions?: number;
+  maxSteps?: number;
+  /** Whether the first plan is approved per action or as one phase; a survey starts at once either way. */
+  automation?: "action" | "phase";
+}
 /** The HAL provider the operator configured for this workstation or CLI. `credential` (system credential store)
  * and `transport` (offline tests; still CHANDRA-gated) are optional. */
 export interface ConfiguredFieldProvider {
@@ -449,8 +478,10 @@ export class EngagementDesk {
     if (!this.fieldOptions.originalStore) throw new Error("Field web assessment requires local original storage.");
     // The reasoner is fixed before anything is created: an installed local model, or the configured HAL provider.
     if (!input.localModel && !this.fieldOptions.provider?.()) throw new Error("Field web assessment requires an installed local model or a configured HAL provider.");
+    const depth = input.depth ?? DEFAULT_FIELD_DEPTH;
     const scope = parseFieldWebScope({ origins: input.fieldWeb, excludePaths: input.excludePaths ?? [],
-      respectRobots: input.respectRobots ?? true, allowPrivateAddresses: input.allowPrivateAddresses ?? false });
+      respectRobots: input.respectRobots ?? true, allowPrivateAddresses: input.allowPrivateAddresses ?? false, depth });
+    const objective = input.objective ?? standardFieldObjective(scope.origins, depth);
     const now = new Date().toISOString();
     const validUntil = new Date(Date.parse(now) + (input.validMinutes ?? 120) * 60 * 1000).toISOString();
     const actions = input.maxActions ?? 100;
@@ -461,7 +492,7 @@ export class EngagementDesk {
     const capabilities = ["web.fetch", "web.inspect", ...(worker ? FIELD_WEB_PYTHON_CAPABILITIES : [])];
     const revision = parseEngagementRevision({
       schemaVersion: "engagement-v1", missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, revision: 1, previousDigest: null,
-      recordedAt: now, operatorIdentity: input.operator, kind: "penetration-testing", objective: input.objective,
+      recordedAt: now, operatorIdentity: input.operator ?? FIELD_START_OPERATOR, kind: "penetration-testing", objective,
       authorization: { reference: input.authorization ?? `Operator started this field mission for ${input.fieldWeb.join(", ")}.`, validFrom: now, validUntil },
       profile: "field-web", fixtures, allowedCapabilities: capabilities, ...(worker ? { workerEnvironmentDigest: worker.qualification.environmentDigest } : {}),
       automation: input.automation ?? "phase",
@@ -469,7 +500,7 @@ export class EngagementDesk {
       providerData: input.localModel ? "local-only" : "configured-provider", ...(input.localModel ? { localModel: input.localModel } : {}), fieldScope: scope,
       ...(input.requireAnalysis ? { requiredAnalysis: true } : {}),
     });
-    this.store.createMission({ missionId, title: "ENG field web assessment", objective: revision.objective, createdAt: now, updatedAt: now });
+    this.store.createMission({ missionId, title: input.title ?? "ENG field web assessment", objective: revision.objective, createdAt: now, updatedAt: now });
     const engagement = this.store.engagements.appendEngagement(revision);
     if (worker) this.store.engagements.recordWorkerQualification(missionId, FIELD_WEB_ENGAGEMENT_ID, worker.qualification);
     const plan = this.store.engagements.appendPlan(parseAssessmentPlan({
@@ -478,11 +509,30 @@ export class EngagementDesk {
       phases: [{ phaseId: "survey", objective: engagement.objective, fixtureIds: fixtures.map(fixture => fixture.fixtureId),
         capabilities, maxActions: engagement.limits.actions }],
     }));
-    this.store.engagements.approvePlan(missionId, FIELD_WEB_ENGAGEMENT_ID, plan.digest, input.operator, now, validUntil);
-    if (revision.automation === "phase") this.store.engagements.approvePhase(missionId, FIELD_WEB_ENGAGEMENT_ID, plan.digest, "survey", input.operator, now, validUntil);
+    const operator = input.operator ?? FIELD_START_OPERATOR;
+    this.store.engagements.approvePlan(missionId, FIELD_WEB_ENGAGEMENT_ID, plan.digest, operator, now, validUntil);
+    if (revision.automation === "phase") this.store.engagements.approvePhase(missionId, FIELD_WEB_ENGAGEMENT_ID, plan.digest, "survey", operator, now, validUntil);
     if (worker) this.workers.set(this.key(missionId, FIELD_WEB_ENGAGEMENT_ID), worker);
     this.runtimeFor(engagement, worker ?? undefined).startRun(FIELD_WEB_ENGAGEMENT_ID);
     return this.status(missionId, FIELD_WEB_ENGAGEMENT_ID);
+  }
+
+  /** Creates the mission and runs the survey: the origins the operator named are the authorization (ADR 0086).
+   * A private or loopback origin is part of what was named, so it is in scope. */
+  async startField(input: StartFieldInput) {
+    // The scope is validated before anything is created, so a mistyped origin leaves no mission behind.
+    const named = input.origins.flatMap(item => item.split(",").map(item => item.trim()).filter(item => item !== ""));
+    const scope = parseFieldWebScope({ origins: named, excludePaths: input.excludePaths ?? [], respectRobots: input.respectRobots ?? true,
+      allowPrivateAddresses: true, depth: input.depth ?? DEFAULT_FIELD_DEPTH });
+    const missionId = engagementId(input.missionId ?? `field-${randomUUID().replace(/-/g, "").slice(0, 12)}`, "mission ID");
+    const title = `Field survey of ${scope.origins[0]}${scope.origins.length > 1 ? ` and ${scope.origins.length - 1} more` : ""}`.slice(0, 160);
+    await this.createField({ missionId, fieldWeb: scope.origins, depth: input.depth ?? DEFAULT_FIELD_DEPTH, allowPrivateAddresses: true, title,
+      ...(input.localModel ? { localModel: input.localModel } : {}), ...(input.objective ? { objective: input.objective } : {}),
+      excludePaths: scope.excludePaths, respectRobots: scope.respectRobots,
+      ...(input.requireAnalysis ? { requireAnalysis: true } : {}), ...(input.maxActions !== undefined ? { maxActions: input.maxActions } : {}),
+      ...(input.maxSteps !== undefined ? { maxSteps: input.maxSteps } : {}), ...(input.automation ? { automation: input.automation } : {}) });
+    const status = await this.advance(missionId, FIELD_WEB_ENGAGEMENT_ID);
+    return { ...status, missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, origins: scope.origins, depth: scope.depth };
   }
 
   /** Only a reviewed qualified worker may carry field Python; any other worker leaves the capability unpinned. */

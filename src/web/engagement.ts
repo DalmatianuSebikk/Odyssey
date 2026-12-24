@@ -7,7 +7,8 @@ export interface EngagementDesk {
   status(missionId: string, engagementId: string): unknown | Promise<unknown>;
   defaultEngagementId?(missionId: string): string | null;
   create(input: { missionId: string; operator: string; workerImage?: string; localModel?: string; localReviewer?: string; webLab?: boolean; terminalLab?: boolean; cognitiveLab?: boolean; mcpLab?: boolean; accountLab?: boolean; controlLab?: boolean; kind?: ProfileGovernanceKind; automation: "action" | "phase" }): Promise<unknown>;
-  createField?(input: import("../harness/engagement-desk.ts").CreateFieldWebInput): Promise<unknown>;
+  /** One input starts a survey; naming the origins is the authorization (ADR 0086). */
+  startField?(input: import("../harness/engagement-desk.ts").StartFieldInput): Promise<unknown>;
   advance(missionId: string, engagementId: string): Promise<unknown>;
   approve(missionId: string, engagementId: string, concernId: string, operator: string): Promise<unknown>;
   control(missionId: string, engagementId: string, operation: "pause" | "resume" | "stop", operator: string): Promise<unknown>;

@@ -1056,6 +1056,7 @@ function renderActiveView() {
       missionDetail: state.missionDetail,
       onSelectMission: (id) => void loadMissionDetail(id),
       onCreateMission: (input) => createMission(input),
+      onStartField: (input) => startFieldSurvey(input),
       onOpenRunDialog: (missionId) => openRunDialog(missionId),
       onRunAction: (action, missionId, runId) => void runLifecycleAction(action, missionId, runId),
       onNavigate: (viewId, missionId) => {
@@ -1660,6 +1661,14 @@ async function createMission(input) {
   if (res.mission?.missionId) {
     await loadMissionDetail(res.mission.missionId);
   }
+  await refreshSystemAndTelemetry();
+}
+
+/** One input starts a survey; the new mission opens with its engagement panel. */
+async function startFieldSurvey(input) {
+  const res = await apiFetch("/api/field/start", { method: "POST", body: JSON.stringify({ origins: input.origins, depth: input.depth }) });
+  await loadMissions();
+  if (res && res.result && res.result.missionId) await loadMissionDetail(res.result.missionId);
   await refreshSystemAndTelemetry();
 }
 

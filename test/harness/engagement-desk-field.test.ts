@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { sha256Digest, type Sha256Digest } from "../../src/contracts/index.ts";
 import { parseFieldWebAcquisition } from "../../src/contracts/field-web.ts";
 import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
-import { EngagementDesk, localAssessmentRuntime } from "../../src/harness/engagement-desk.ts";
+import { EngagementDesk, localAssessmentRuntime, standardFieldObjective } from "../../src/harness/engagement-desk.ts";
 import type { ConfiguredFieldProvider } from "../../src/harness/engagement-desk.ts";
 import { FIELD_WEB_DATA_CLASS, M1_PROVIDER_INFERENCE_CAPABILITY } from "../../src/chandra/index.ts";
 import { FIELD_WEB_DATA_BOUNDARY_NOTICE } from "../../src/contracts/field-web.ts";
@@ -505,5 +505,43 @@ test("the ledger reserves exactly one configured provider request per step, with
     expect(reserve("hal.assessment-step", "survey-model")).toBe(false);
     expect(store.listAudit(missionId, runId).filter(item => item.action === "assessment:provider.reserve" && item.decision === "allow")).toHaveLength(engagement.limits.steps);
     expect(store.engagements.pinProviderModel({ missionId, engagementId, runId, token, consumer: "hal", model: "survey-model", digest: "a".repeat(64), now })).toBe(false);
+  } finally { store.close(); }
+});
+
+test("one input starts a survey: the origins the operator names are the authorization", async () => {
+  const { store, desk, fetches } = rig([fieldMenuChoice(fieldChoiceFor("/")), fieldDone]);
+  try {
+    // No operator, authorization text, objective or mission ID is needed; the survey runs at once.
+    const started = await desk.startField({ origins: ["https://target.example"], localModel: "test-model" });
+    expect(started.missionId).toMatch(/^field-[0-9a-f]{12}$/);
+    expect(started.engagementId).toBe("field");
+    expect(started.origins).toEqual(["https://target.example"]);
+    expect(started.depth).toBe("full");
+    const mission = store.getMission(started.missionId)!;
+    expect(mission.title).toBe("Field survey of https://target.example");
+    expect(mission.objective).toBe(standardFieldObjective(["https://target.example"], "full"));
+    expect(started.engagement.operatorIdentity).toBe("Operator");
+    expect(started.engagement.authorization.reference).toBe("Operator started this field mission for https://target.example.");
+    expect(started.engagement.fieldScope).toEqual({ origins: ["https://target.example"], excludePaths: [], respectRobots: true, allowPrivateAddresses: true, depth: "full" });
+    expect(started.runs.length).toBe(1);
+    expect(started.runs[0]!.state).not.toBe("running");
+    expect(fetches).toEqual([FIELD_ORIGIN + "/"]);
+
+    // A pasted line may name several origins, and the operator chooses the depth and may name the mission.
+    const named = await desk.startField({ origins: ["http://127.0.0.1:3000, https://b.example"], missionId: "field-named", depth: "read-only", localModel: "test-model",
+      objective: "Map the two services." });
+    expect(named.missionId).toBe("field-named");
+    expect(named.origins).toEqual(["http://127.0.0.1:3000", "https://b.example"]);
+    expect(named.engagement.fieldScope).toMatchObject({ origins: ["http://127.0.0.1:3000", "https://b.example"], depth: "read-only", allowPrivateAddresses: true });
+    expect(store.getMission("field-named")!.objective).toBe("Map the two services.");
+
+    // An origin that cannot be surveyed leaves no mission behind, with or without a reasoner.
+    for (const input of [{ origins: ["ftp://target.example"] }, { origins: [] }, { origins: ["https://a.example", "https://a.example"] }, { origins: ["https://a.example"], depth: "wider" as never }]) {
+      await expect(desk.startField({ ...input, missionId: "field-invalid", localModel: "test-model" })).rejects.toThrow();
+      expect(store.getMission("field-invalid")).toBeNull();
+    }
+    // Naming no reasoner at all is refused before anything is created.
+    await expect(desk.startField({ origins: ["https://target.example"], missionId: "field-no-reasoner" })).rejects.toThrow("requires an installed local model or a configured HAL provider");
+    expect(store.getMission("field-no-reasoner")).toBeNull();
   } finally { store.close(); }
 });

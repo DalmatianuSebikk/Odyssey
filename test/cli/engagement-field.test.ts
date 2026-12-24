@@ -13,17 +13,22 @@ import { MonolithStore } from "../../src/monolith/index.ts";
 import { expectedFieldReportReview, FIELD_REPORT_TOOL_DIGEST } from "../../src/execution/field-report-verifier.ts";
 import { fakeFieldWebTransport, fieldChoiceFor, fieldDone, fieldFactory, fieldMenuChoice, recordingOriginalStore, scriptedFieldModel } from "../helpers/field-rig.ts";
 
-/** Answers the loopback Ollama inventory with the given installed model names. */
+/** Answers the loopback Ollama inventory with the given installed model names; no model is ever asked anything. */
 function inventoryTransport(models: readonly string[], calls: string[] = []): HalTransport {
   return async request => {
     calls.push(request.url);
+    if (!request.url.endsWith("/api/tags")) throw new Error("No model answered in this test.");
     return { ok: true, latencyMs: 1, response: { status: 200, headers: {}, body: null,
       textBody: JSON.stringify({ models: models.map(name => ({ name, digest: "a".repeat(64), size: 1024 })) }) } };
   };
 }
 
-const FIELD = ["--field-web", "https://target.example,http://second.example", "--objective", "Survey two owned origins",
-  "--authorization", "Written authorization REF-1", "--local-model", "test-model"];
+const ORIGINS = "https://target.example,http://second.example";
+
+/** `engagement start <origins> [options]`: the origin is the first token after the subcommand. */
+function start(db: string, origins: string, options: readonly string[] = []) {
+  return ["engagement", "start", origins, "--db", db, ...options];
+}
 
 async function run(args: readonly string[], transport?: HalTransport) {
   let out = "";
@@ -37,59 +42,66 @@ function workspace(name: string) {
   return { dir, db: join(dir, name + ".sqlite") };
 }
 
-test("field web creation requires an explicit live confirmation and a complete scope before anything is created", async () => {
+test("a survey starts from the origin alone, and anything it cannot use creates nothing", async () => {
   const { db } = workspace("validation");
-  const create = (extra: readonly string[]) => ["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", ...FIELD, ...extra];
+  const refused = "Survey options require `odyssey engagement start <origin>`";
 
-  // No confirmation names the live target.
-  let result = await run(create([]));
+  let result = await run(["engagement", "start", "--db", db, "--mission", "fm"]);
   expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("--confirm-live");
+  expect(result.err).toContain("Name the origin to survey");
   expect(existsSync(db)).toBe(false);
 
-  result = await run(create(["--confirm-lab", "--confirm-live"]));
-  expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("Choose --confirm-live");
+  // Laboratory options never carry into a survey.
+  for (const option of ["--web-lab", "--confirm-lab", "--account-lab", "--kind penetration-testing"]) {
+    const args = option.split(" ");
+    result = await run(start(db, "https://target.example", ["--mission", "fm", ...args]));
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("Laboratory options do not apply to a survey");
+  }
 
-  result = await run(create(["--confirm-live", "--web-lab"]));
+  // The origin, the depth and the limits are validated before anything is stored or requested.
+  for (const [origins, options, message] of [
+    ["ftp://target.example", ["--mission", "fm"], "Field web origins must be bare http(s) origins"],
+    ["https://target.example", ["--mission", "fm", "--depth", "wider"], "--depth must be read-only, active or full"],
+    ["https://target.example", ["--mission", "fm", "--max-actions", "0"], "--max-actions must be a whole number from 1 to 150"],
+    ["https://target.example", ["--mission", "fm", "--max-actions", "1.5"], "--max-actions must be a whole number from 1 to 150"],
+  ] as const) {
+    result = await run(start(db, origins, options));
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain(message);
+  }
+  result = await run(start(db, "https://target.example,https://target.example", ["--mission", "fm"]));
   expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("Laboratory options do not apply");
+  expect(result.err).toContain("Duplicate field web origin");
 
-  // The authorization text and the local model are optional; the objective is not.
-  result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
-    "--field-web", "https://target.example", "--authorization", "Written authorization REF-1"]);
+  // Survey options never carry into a laboratory or an existing engagement.
+  result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-lab", "--ignore-robots"]);
   expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("Field web creation requires --field-web origins and --objective");
+  expect(result.err).toContain(refused);
+  result = await run(["engagement", "demo", "https://target.example", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-lab"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain(refused);
+  result = await run(["engagement", "advance", "--db", db, "--mission", "fm", "--engagement", "field", "--depth", "full"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain(refused);
 
-  result = await run(create(["--confirm-live", "--max-actions", "0"]));
-  expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("--max-actions must be a whole number from 1 to 150");
-
-  // A laboratory confirmation does not cover a live target, and live options do not apply to a laboratory.
-  result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-lab", "--confirm-live"]);
-  expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("Field web options require --field-web");
-
-  result = await run(["engagement", "demo", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD]);
-  expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("A field web assessment has no demo");
-
-  result = await run(["engagement", "advance", "--db", db, "--mission", "fm", "--engagement", "field", "--field-web", "https://target.example"]);
-  expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("--field-web is set during creation");
   expect(existsSync(db)).toBe(false);
+
+  // An operation on a mission without an engagement still names the engagement it means.
+  result = await run(["engagement", "status", "--db", db, "--mission", "absent"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.err).toContain("Existing operations require --engagement");
 });
 
-test("the local model is verified before a field engagement is created", async () => {
+test("the local model is verified before a survey is created", async () => {
   const { db } = workspace("model");
-  const create = (transport?: HalTransport) => run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD], transport);
 
-  let result = await create(inventoryTransport(["other-model"]));
+  let result = await run(start(db, "https://target.example", ["--mission", "fm", "--local-model", "test-model"]), inventoryTransport(["other-model"]));
   expect(result.exitCode).toBe(1);
   expect(result.err).toContain('Model "test-model" is not installed in the local Ollama server');
   expect(existsSync(db)).toBe(false);
 
-  result = await create(async () => { throw new Error("connection refused"); });
+  result = await run(start(db, "https://target.example", ["--mission", "fm", "--local-model", "test-model"]), async () => { throw new Error("connection refused"); });
   expect(result.exitCode).toBe(1);
   expect(result.err).toContain("local Ollama server is unavailable");
   expect(existsSync(db)).toBe(false);
@@ -98,79 +110,84 @@ test("the local model is verified before a field engagement is created", async (
 /** Names a hosted HAL profile on the command line; no configuration file is read for it. */
 const CONFIGURED_PROVIDER = ["--hal-profile", "custom", "--base-url", "https://provider.example/v1", "--model", "survey-model"];
 
-test("without --local-model a field engagement reasons on the HAL provider the operator configured", async () => {
+test("without --local-model one command starts the survey on the HAL provider the operator configured", async () => {
   const { dir, db } = workspace("configured");
   try {
     const calls: string[] = [];
     const offline: HalTransport = async request => { calls.push(request.url); throw new Error("No model answered in this test."); };
-    const create = (extra: readonly string[]) => run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
-      "--field-web", "https://target.example", "--objective", "Survey an owned origin", ...extra], offline);
 
     // The mock profile is no reasoner for target-derived data; nothing is created for it.
-    let result = await create(["--hal-profile", "mock"]);
+    let result = await run(start(db, "https://target.example", ["--mission", "fm", "--hal-profile", "mock"]), offline);
     expect(result.exitCode).toBe(1);
     expect(result.err).toContain("requires a real provider profile");
     expect(result.err).toContain("or on an installed --local-model");
     expect(existsSync(db)).toBe(false);
 
-    // Creation records the configured provider as the reasoner. No local model is verified and no model is asked anything yet.
-    result = await create(CONFIGURED_PROVIDER);
+    // One command creates the mission and runs the survey. The exact origin is echoed back as it will be requested,
+    // in the normalized spelling, and the configured provider is asked nothing before the mission exists.
+    result = await run(start(db, "HTTP://Target.Example:443", ["--mission", "fm", "--depth", "active", ...CONFIGURED_PROVIDER]), offline);
     expect(result.exitCode).toBe(0);
-    expect(calls).toEqual([]);
-    const created = JSON.parse(result.out);
-    expect(created.engagement.providerData).toBe("configured-provider");
-    expect(created.engagement.localModel).toBeUndefined();
-    expect(created.engagement.authorization.reference).toBe("Operator started this field mission for https://target.example.");
+    expect(result.err).toContain("Surveying http://target.example:443 at the active depth.");
     expect(result.err).not.toContain("Ollama");
-
-    // Every dispatch resolves the configured provider again, and refuses without a real profile.
-    const advance = (extra: readonly string[]) => run(["engagement", "advance", "--db", db, "--mission", "fm", "--engagement", "field", ...extra], offline);
-    result = await advance(["--hal-profile", "mock"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.err).toContain("requires a real provider profile");
-    expect(calls).toEqual([]);
-
-    // The step reaches exactly the named profile's endpoint under its model. With no answer the run ends
-    // partial after a bounded number of requests, and the target is never contacted.
-    result = await advance(CONFIGURED_PROVIDER);
-    expect(result.exitCode).toBe(0);
     expect(calls.length).toBeGreaterThan(0);
     expect(new Set(calls)).toEqual(new Set(["https://provider.example/v1/chat/completions"]));
-    const advanced = JSON.parse(result.out);
-    expect(advanced.runs.map((run: { state: string }) => run.state)).toEqual(["partial"]);
-    expect(advanced.actions).toEqual([]);
-    expect(advanced.providerExecution.reservations.every((item: { decision: string; metadata: { model: string; operation: string } }) =>
+    const started = JSON.parse(result.out);
+    expect(started.missionId).toBe("fm");
+    expect(started.engagementId).toBe("field");
+    expect(started.origins).toEqual(["http://target.example:443"]);
+    expect(started.depth).toBe("active");
+    expect(started.engagement.providerData).toBe("configured-provider");
+    expect(started.engagement.localModel).toBeUndefined();
+    expect(started.engagement.operatorIdentity).toBe("Operator");
+    expect(started.engagement.authorization.reference).toBe("Operator started this field mission for http://target.example:443.");
+    expect(started.engagement.fieldScope).toEqual({ origins: ["http://target.example:443"], excludePaths: [], respectRobots: true, allowPrivateAddresses: true, depth: "active" });
+    // With no answer the run ends partial after a bounded number of requests; nothing was fetched and no action ran.
+    expect(started.runs.map((run: { state: string }) => run.state)).toEqual(["partial"]);
+    expect(started.actions).toEqual([]);
+    expect(started.providerExecution.reservations.every((item: { decision: string; metadata: { model: string; operation: string } }) =>
       item.decision === "allow" && item.metadata.model === "survey-model" && item.metadata.operation === "hal.assessment-step")).toBe(true);
+
+    // Every later dispatch resolves the configured provider again and refuses without a real profile; the survey is the mission's only engagement.
+    result = await run(["engagement", "advance", "--db", db, "--mission", "fm", "--hal-profile", "mock"], offline);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("requires a real provider profile");
+    result = await run(["engagement", "advance", "--db", db, "--mission", "fm", ...CONFIGURED_PROVIDER], offline);
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.out).runs.map((run: { state: string }) => run.state)).toEqual(["partial"]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a confirmed field engagement is created with its scope and reported through the normal commands", async () => {
+test("a survey is created with its scope and reported through the normal commands", async () => {
   const { dir, db } = workspace("create");
   try {
     const calls: string[] = [];
-    let result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
-      "--exclude-path", "/private", "--max-actions", "20", ...FIELD], inventoryTransport(["test-model", "second"], calls));
+    let result = await run(start(db, ORIGINS, ["--mission", "fm", "--objective", "Survey two owned origins", "--exclude-path", "/private", "--max-actions", "20",
+      "--local-model", "test-model"]), inventoryTransport(["test-model", "second"], calls));
     expect(result.exitCode).toBe(0);
-    expect(calls).toEqual(["http://127.0.0.1:11434/api/tags"]);
+    expect(calls[0]).toBe("http://127.0.0.1:11434/api/tags");
+    expect(calls.every(url => url.startsWith("http://127.0.0.1:11434/"))).toBe(true);
+    expect(result.err).toContain("Surveying https://target.example, http://second.example at the full depth.");
     const created = JSON.parse(result.out);
     expect(created.engagement.engagementId).toBe("field");
     expect(created.engagement.profile).toBe("field-web");
-    expect(created.engagement.operatorIdentity).toBe("op");
-    expect(created.engagement.authorization.reference).toBe("Written authorization REF-1");
-    expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: ["/private"], respectRobots: true, allowPrivateAddresses: false });
+    expect(created.engagement.operatorIdentity).toBe("Operator");
+    expect(created.engagement.authorization.reference).toBe("Operator started this field mission for https://target.example, http://second.example.");
+    expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: ["/private"], respectRobots: true,
+      allowPrivateAddresses: true, depth: "full" });
     expect(created.engagement.fixtures.map((pin: { fixtureId: string }) => pin.fixtureId)).toEqual(["scope-0", "scope-1"]);
     expect(created.engagement.limits).toEqual({ actions: 20, bytes: 20 * 131072, steps: 60, wallMs: 3600000 });
     expect(created.engagement.automation).toBe("phase");
     expect(created.plan.planId).toBe("field-plan");
     expect(created.plan.phases.map((phase: { phaseId: string }) => phase.phaseId)).toEqual(["survey"]);
-    expect(created.runs.map((run: { state: string }) => run.state)).toEqual(["running"]);
+    expect(created.runs.length).toBe(1);
+    expect(created.runs[0].state).not.toBe("running");
     expect(created.fieldReport.schemaVersion).toBe("field-web-report-v1");
     expect(created.fieldReport.scope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: ["/private"], respectRobots: true });
     expect(created.fieldReport.findings).toEqual([]);
     expect(created.fieldReportPreview).toContain("# Field web assessment report");
     expect(created.coverage.limitations.join(" ")).toContain("never confirmed");
     expect(created.webReport).toBeNull();
-    // Original responses are stored per mission only once a request has been made.
+    // The partial run made no request, so no original response is stored yet.
     expect(existsSync(join(dir, "field-evidence"))).toBe(false);
 
     result = await run(["engagement", "status", "--db", db, "--mission", "fm", "--engagement", "field"]);
@@ -179,7 +196,12 @@ test("a confirmed field engagement is created with its scope and reported throug
     expect(status.engagement.digest).toBe(created.engagement.digest);
     expect(status.concerns).toEqual([]);
 
-    result = await run(["engagement", "report", "--db", db, "--mission", "fm", "--engagement", "field"]);
+    // A survey is the only engagement of its mission, so later commands need no engagement id.
+    result = await run(["engagement", "status", "--db", db, "--mission", "fm"]);
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.out).engagement.digest).toBe(created.engagement.digest);
+
+    result = await run(["engagement", "report", "--db", db, "--mission", "fm"]);
     expect(result.exitCode).toBe(0);
     const report = JSON.parse(result.out);
     expect(report.report.digest).toBe(status.fieldReport.digest);
@@ -194,20 +216,21 @@ test("a confirmed field engagement is created with its scope and reported throug
     expect(result.err).toContain("Exact field web report digest is unavailable");
 
     // A mission holds one engagement of a kind.
-    result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD], inventoryTransport(["test-model"]));
+    result = await run(start(db, ORIGINS, ["--mission", "fm", "--local-model", "test-model"]), inventoryTransport(["test-model"]));
     expect(result.exitCode).toBe(1);
     expect(result.err).toContain("fresh mission ID");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("scope flags are explicit: robots policy can be ignored and private addresses allowed only on request", async () => {
+test("scope flags are explicit: robots policy can be ignored, the depth chosen, and a mission ID generated", async () => {
   const { dir, db } = workspace("flags");
   try {
-    const result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live", "--ignore-robots",
-      "--allow-private-addresses", "--automation", "action", ...FIELD], inventoryTransport(["test-model"]));
+    const result = await run(start(db, ORIGINS, ["--local-model", "test-model", "--ignore-robots", "--automation", "action", "--depth", "read-only"]), inventoryTransport(["test-model"]));
     expect(result.exitCode).toBe(0);
     const created = JSON.parse(result.out);
-    expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: [], respectRobots: false, allowPrivateAddresses: true });
+    expect(created.missionId).toMatch(/^field-[0-9a-f]{12}$/);
+    expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: [], respectRobots: false,
+      allowPrivateAddresses: true, depth: "read-only" });
     expect(created.engagement.automation).toBe("action");
     // With per-action automation the phase is not pre-approved.
     expect(created.approvals.map((approval: { kind: string }) => approval.kind)).toEqual(["plan"]);
@@ -219,35 +242,26 @@ function discoveredWorker(unreviewed = false): PythonWorker {
   const digest = sha256Digest("field-worker");
   return { qualification: { schemaVersion: "python-worker-v1", imageId: digest, runtimeDigest: digest, environmentDigest: digest, qualifiedAt: "2026-12-23T10:00:00.000Z",
     pythonVersion: "3.12.0", checks: Object.fromEntries(REVIEWED_TOOL_WORKER_CHECKS.map(key => [key, !(unreviewed && key === REVIEWED_TOOL_WORKER_CHECKS[0])])) },
-    execute: async () => { throw new Error("Creation dispatches no Python job."); } };
+    execute: async () => { throw new Error("A survey without a model answer dispatches no Python job."); } };
 }
 
-async function createWithWorker(name: string, worker: PythonWorker | undefined, extraArgs: readonly string[] = []) {
+async function startWithWorker(name: string, worker: PythonWorker | undefined, extraArgs: readonly string[] = []) {
   const space = workspace(name);
   let out = "", err = "";
-  const result = await runCli(["engagement", "create", "--db", space.db, "--mission", "fm", "--operator", "op", "--confirm-live", ...FIELD, ...extraArgs],
+  const result = await runCli(start(space.db, "https://target.example", ["--mission", "fm", "--local-model", "test-model", ...extraArgs]),
     { stdout: text => { out += text; }, stderr: text => { err += text; } }, { transport: inventoryTransport(["test-model"]), discoverChatWorker: async () => worker });
   return { ...space, exitCode: result.exitCode, out, err };
 }
 
-test("field creation names the standard probe locations before the operator relies on the scope", async () => {
-  const created = await createWithWorker("probe-notice", undefined);
-  try {
-    expect(created.exitCode).toBe(0);
-    expect(created.err).toContain("Standard sensitive locations offered on every origin: /.env, /.git/HEAD, /.htaccess, /.DS_Store.");
-  } finally {
-    rmSync(created.dir, { recursive: true, force: true });
-  }
-});
-
-test("isolated Python joins a field engagement only when a reviewed qualified local worker is discovered", async () => {
+test("isolated Python joins a survey only when a reviewed qualified local worker is discovered", async () => {
   const trio = ["script.create", "script.revise", "python.run"];
-  const pinned = await createWithWorker("python", discoveredWorker());
-  const unreviewed = await createWithWorker("python-unreviewed", discoveredWorker(true));
-  const missing = await createWithWorker("python-missing", undefined);
+  const pinned = await startWithWorker("python", discoveredWorker());
+  const unreviewed = await startWithWorker("python-unreviewed", discoveredWorker(true));
+  const missing = await startWithWorker("python-missing", undefined);
   try {
     expect(pinned.exitCode).toBe(0);
     expect(pinned.err).toContain("Isolated Python analysis pinned to the qualified local worker");
+    expect(pinned.err).toContain("Surveying https://target.example at the full depth.");
     const created = JSON.parse(pinned.out);
     expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", ...trio]);
     expect(created.engagement.workerEnvironmentDigest).toBe(sha256Digest("field-worker"));
@@ -340,7 +354,7 @@ test("the CLI verifies stored field report totals only with an exact digest, the
 
 describe("field required analysis", () => {
   test("a required analysis is named on stderr and pinned into the engagement", async () => {
-    const created = await createWithWorker("require-analysis", discoveredWorker(), ["--require-analysis"]);
+    const created = await startWithWorker("require-analysis", discoveredWorker(), ["--require-analysis"]);
     try {
       expect(created.exitCode).toBe(0);
       expect(created.err).toContain("Isolated Python analysis is required before this survey can finish.");
@@ -351,7 +365,7 @@ describe("field required analysis", () => {
   });
 
   test("a required analysis is refused without a reviewed qualified local Docker worker", async () => {
-    const created = await createWithWorker("require-analysis-missing", undefined, ["--require-analysis"]);
+    const created = await startWithWorker("require-analysis-missing", undefined, ["--require-analysis"]);
     try {
       expect(created.exitCode).not.toBe(0);
       expect(created.err).toContain("Required analysis requires a reviewed qualified local Docker worker.");

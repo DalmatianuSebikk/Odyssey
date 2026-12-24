@@ -1,4 +1,5 @@
 import { workflowProposalRequest } from "./workflow-proposal.ts";
+import { fieldStartRequest } from "./field-start.ts";
 import type {WorkflowProposalDesk,SkillPin} from "../harness/workflow-proposals.ts";
 import { assessmentQualificationRequest } from "./assessment-qualification.ts";
 import { engagementRequest, type EngagementDesk } from "./engagement.ts";
@@ -1192,6 +1193,11 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
 
     if (path === "/api/engagement") {
       const result = await engagementRequest(request, deps.engagementDesk, missionId => deps.store.getMission(missionId) !== null);
+      return json(result.status, result.body);
+    }
+    if (path === "/api/field/start") {
+      const start = deps.engagementDesk?.startField?.bind(deps.engagementDesk);
+      const result = await fieldStartRequest(request, start, activeGenerations.size > 0 || deps.workflowDesk?.busy === true);
       return json(result.status, result.body);
     }
     if (path === "/api/assessment-qualification") {

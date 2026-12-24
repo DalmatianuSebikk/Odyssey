@@ -49,7 +49,16 @@ export interface FieldWebScope {
   readonly respectRobots: boolean;
   /** Loopback and private ranges are refused unless the operator declares an internal or laboratory target. */
   readonly allowPrivateAddresses: boolean;
+  /** How far the survey may go against the named origins. Absent on revisions recorded before depths
+   * existed; those ran read-only, so absent means read-only and never more. */
+  readonly depth?: FieldDepth;
 }
+
+export const FIELD_WEB_DEPTHS = ["read-only", "active", "full"] as const;
+export type FieldDepth = typeof FIELD_WEB_DEPTHS[number];
+/** Every depth is available to the operator and the widest is the default (ADR 0086). */
+export const DEFAULT_FIELD_DEPTH: FieldDepth = "full";
+export const fieldWebDepth = (scope: Pick<FieldWebScope, "depth">): FieldDepth => scope.depth ?? "read-only";
 
 export interface FieldWebParameters {
   readonly fixtureId: string;
@@ -87,7 +96,8 @@ function fieldPath(value: unknown, label: string, empty: boolean): string {
 }
 
 export function parseFieldWebScope(input: unknown): FieldWebScope {
-  const r = strictRecord(input, ["origins", "excludePaths", "respectRobots", "allowPrivateAddresses"], "field web scope");
+  const r = strictRecord(input, ["origins", "excludePaths", "respectRobots", "allowPrivateAddresses", "depth"], "field web scope");
+  if (r.depth !== undefined && !FIELD_WEB_DEPTHS.includes(r.depth as FieldDepth)) throw new Error("Invalid field web depth.");
   if (!Array.isArray(r.origins) || r.origins.length < 1 || r.origins.length > FIELD_WEB_MAX_ORIGINS) throw new Error("Field web scope requires one to four origins.");
   const origins = r.origins.map(normalizeFieldWebOrigin);
   if (new Set(origins).size !== origins.length) throw new Error("Duplicate field web origin.");
@@ -95,7 +105,7 @@ export function parseFieldWebScope(input: unknown): FieldWebScope {
   const excludePaths = r.excludePaths.map(item => fieldPath(item, "excluded path", false));
   if (new Set(excludePaths).size !== excludePaths.length) throw new Error("Duplicate field web exclusion.");
   if (typeof r.respectRobots !== "boolean" || typeof r.allowPrivateAddresses !== "boolean") throw new Error("Invalid field web scope flags.");
-  return { origins, excludePaths, respectRobots: r.respectRobots, allowPrivateAddresses: r.allowPrivateAddresses };
+  return { origins, excludePaths, respectRobots: r.respectRobots, allowPrivateAddresses: r.allowPrivateAddresses, ...(r.depth !== undefined ? { depth: r.depth as FieldDepth } : {}) };
 }
 
 /** One pinned entry per declared origin; the digest binds service, origin and entry id. */

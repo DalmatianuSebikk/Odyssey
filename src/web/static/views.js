@@ -93,7 +93,7 @@ function filterList(parent,list,kind,scope,previous) {
 export function renderMissionsView(container, ctx) {
   const previous=container.querySelector(".record-search");
   container.replaceChildren();
-  const { missions, activeMissionId, missionDetail, onSelectMission, onCreateMission, onOpenRunDialog, onRunAction, onNavigate } = ctx;
+  const { missions, activeMissionId, missionDetail, onSelectMission, onCreateMission, onStartField, onOpenRunDialog, onRunAction, onNavigate } = ctx;
 
   const newRunBtn = makeBtn("Start analysis run", "primary", "play", () => onOpenRunDialog(activeMissionId));
   container.appendChild(makeViewHeader(
@@ -159,6 +159,62 @@ export function renderMissionsView(container, ctx) {
   });
   createBox.appendChild(form);
   leftCol.appendChild(createBox);
+
+  // Naming the origin is the authorization: one field, one depth, one button (ADR 0086).
+  const surveyBox = document.createElement("details");
+  surveyBox.className = "panel-box";
+  const surveySummary = document.createElement("summary");
+  surveySummary.className = "panel-summary";
+  surveySummary.textContent = "Start field survey";
+  surveyBox.appendChild(surveySummary);
+  const surveyForm = document.createElement("form");
+  surveyForm.className = "inline-form";
+  const surveyOrigins = document.createElement("input");
+  surveyOrigins.setAttribute("aria-label", "Target origins");
+  surveyOrigins.name = "origins";
+  surveyOrigins.placeholder = "http://127.0.0.1:3000";
+  surveyOrigins.required = true;
+  surveyOrigins.autocomplete = "off";
+  const surveyDepth = document.createElement("select");
+  surveyDepth.setAttribute("aria-label", "Survey depth");
+  surveyDepth.name = "depth";
+  for (const [value, label] of [["read-only", "Read-only"], ["active", "Active"], ["full", "Full (widest)"]]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    surveyDepth.appendChild(option);
+  }
+  surveyDepth.value = "full";
+  const surveyNote = document.createElement("p");
+  surveyNote.className = "form-note";
+  surveyNote.textContent = "Naming the origin authorizes a survey of exactly that origin. It runs on the configured model and appears below as its own mission.";
+  const surveyStatus = document.createElement("p");
+  surveyStatus.className = "form-note";
+  surveyStatus.setAttribute("role", "status");
+  const surveySubmit = document.createElement("button");
+  surveySubmit.type = "submit";
+  surveySubmit.className = "btn btn-primary";
+  surveySubmit.textContent = "Start survey";
+  surveyForm.append(surveyOrigins, surveyDepth, surveySubmit, surveyNote, surveyStatus);
+  surveyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    surveyStatus.textContent = "";
+    surveySubmit.disabled = true;
+    const origins = surveyOrigins.value.trim();
+    const depth = surveyDepth.value;
+    surveyStatus.textContent = `Starting the survey of ${origins} (${depth})…`;
+    try {
+      await onStartField({ origins, depth });
+      surveyOrigins.value = "";
+      surveyBox.open = false;
+    } catch (err) {
+      surveyStatus.textContent = err instanceof Error ? err.message : "Unable to start the survey.";
+    } finally {
+      surveySubmit.disabled = false;
+    }
+  });
+  surveyBox.appendChild(surveyForm);
+  leftCol.appendChild(surveyBox);
 
   const list = document.createElement("div");
   list.className = "record-list";

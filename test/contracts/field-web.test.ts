@@ -1,3 +1,4 @@
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_DEPTHS, fieldWebDepth } from "../../src/contracts/field-web.ts";
 import { describe, expect, test } from "bun:test";
 import {
   FIELD_WEB_CAPABILITIES, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, classifyAddress, fieldScopeEntries,
@@ -252,4 +253,21 @@ describe("field web isolated Python scope", () => {
     expect(() => parse({ ...withoutModel, profile: "laboratory-fixture", fieldScope: undefined, fixtures: [LAB_PIN], allowedCapabilities: ["fixture.fetch"],
       limits: { actions: 2, bytes: 1024, steps: 2, wallMs: 300000 }, providerData: "configured-provider" })).toThrow(reasoner);
   });
+});
+
+test("a scope records how far the survey may go, and a scope recorded without one is read-only", () => {
+  const base = { origins: ["https://target.example"], excludePaths: [], respectRobots: true, allowPrivateAddresses: false };
+  for (const depth of ["read-only", "active", "full"]) {
+    const scope = parseFieldWebScope({ ...base, depth });
+    expect(fieldWebDepth(scope)).toBe(depth);
+  }
+  // The widest depth is the default for a new survey; nothing wider exists.
+  expect(DEFAULT_FIELD_DEPTH).toBe("full");
+  expect(FIELD_WEB_DEPTHS).toEqual(["read-only", "active", "full"]);
+  // An older scope keeps its exact shape, so its digest is unchanged, and is never read as wider than read-only.
+  expect(parseFieldWebScope(base)).toEqual(base);
+  expect("depth" in parseFieldWebScope(base)).toBe(false);
+  expect(fieldWebDepth(parseFieldWebScope(base))).toBe("read-only");
+  expect(fieldWebDepth({})).toBe("read-only");
+  for (const depth of ["wider", "", "FULL", 1, null]) expect(() => parseFieldWebScope({ ...base, depth })).toThrow("Invalid field web depth.");
 });

@@ -41,7 +41,7 @@ import type {
   PlannedArtifactRef,
 } from "../contracts/index.ts";
 import { MISSION_FAMILIES, type MissionFamily } from "../contracts/index.ts";
-import { FIELD_WEB_PROBE_PATHS } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_DEPTHS, normalizeFieldWebOrigin, type FieldDepth } from "../contracts/field-web.ts";
 import { createDefaultDomainRegistry, createReasoningRegistry, StaticDomainRegistry } from "../discovery/index.ts";
 import {
   buildEffectiveProviderSnapshot,
@@ -236,7 +236,8 @@ Usage:
   odyssey engagement offline-forecast|offline-recover-read|offline-review|offline-report|offline-retest|offline-purge|offline-retention-sweep|offline-recover-tool (see docs/milestones/ENG-09.md)
   odyssey engagement demo --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--json]
   odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--automation action|phase]
-  odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-live --field-web <origin>[,<origin>...] --objective <text> [--authorization <text>] [--local-model <id> | --hal-profile <id>] [--require-analysis] [--automation phase|action] [--exclude-path <path>]... [--ignore-robots] [--allow-private-addresses] [--max-actions <n>]
+  odyssey engagement start --db <path> <origin>[,<origin>...] [--depth read-only|active|full] [--mission <newId>] [--objective <text>] [--local-model <id> | --hal-profile <id>] [--automation phase|action] [--require-analysis] [--exclude-path <path>]... [--ignore-robots] [--max-actions <n>]
+  (naming the origin starts the survey at once on the configured model; later commands take --engagement field)
   odyssey engagement advance|pause|resume|stop --mission <id> --engagement <id> [--operator <name>]
   odyssey engagement approve --mission <id> --engagement <id> --concern <id> --operator <name>
   odyssey engagement status --db <path> --mission <id> --engagement <id> [--json]
@@ -425,11 +426,9 @@ const BOOLEAN_FLAGS = new Set([
   "all",
   "confirm-provider-calls",
   "confirm-lab",
-  "confirm-live",
   "confirm-verify",
   "require-analysis",
   "ignore-robots",
-  "allow-private-addresses",
   "confirm-scope",
   "confirm-admission",
   "confirm-review",
@@ -1460,9 +1459,9 @@ export async function runCli(
   }
 
   if (parsed.command === "engagement") {
-    const mission = getOne(parsed, "mission");
+    const missionFlag = getOne(parsed, "mission");
     const operator = getOne(parsed, "operator");
-    const id = getOne(parsed, "engagement");
+    const engagementFlag = getOne(parsed, "engagement");
     const workerImage = getOne(parsed, "worker-image");
     const localModel = getOne(parsed, "local-model");
     const accountLab = parsed.booleans.has("account-lab");
@@ -1475,36 +1474,39 @@ export async function runCli(
     const localReviewer = getOne(parsed, "local-reviewer");
     const selectedAutomation = getOne(parsed, "automation");
     const variant = getOne(parsed, "variant");
-    const fieldWeb = getOne(parsed, "field-web");
-    const fieldOrigins = fieldWeb === undefined ? [] : fieldWeb.split(",").map(item => item.trim()).filter(item => item !== "");
     const objective = getOne(parsed, "objective");
-    const authorization = getOne(parsed, "authorization");
     const maxActionsText = getOne(parsed, "max-actions");
     const automation = selectedAutomation ?? "phase";
     const command = parsed.subcommand;
+    // One command starts a survey: the origin the operator names is the authorization (ADR 0086).
+    const start = command === "start";
+    const depthText = getOne(parsed, "depth");
     try {
-      if (!mission || (automation !== "action" && automation !== "phase") ||
-          !["demo", "create", "status", "advance", "approve", "pause", "resume", "stop", "report", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command ?? "")) {
+      if ((!missionFlag && !start) || (automation !== "action" && automation !== "phase") ||
+          !["start", "demo", "create", "status", "advance", "approve", "pause", "resume", "stop", "report", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command ?? "")) {
         throw new Error("Provide an engagement subcommand and explicit mission ID.");
       }
+      const mission = missionFlag ?? "";
       const create = command === "demo" || command === "create";
-      // A live target needs its own explicit confirmation; laboratory options never carry over to it.
       const maxActions = maxActionsText === undefined ? undefined : Number(maxActionsText);
-      const fieldOptionsUsed = parsed.booleans.has("confirm-live") || parsed.booleans.has("ignore-robots") ||
-        parsed.booleans.has("allow-private-addresses") || parsed.booleans.has("require-analysis") || getAll(parsed, "exclude-path").length > 0 || maxActions !== undefined ||
-        objective !== undefined || authorization !== undefined;
-      if (fieldWeb === undefined && fieldOptionsUsed) throw new Error("Field web options require --field-web.");
-      if (fieldWeb !== undefined) {
-        if (!create) throw new Error("--field-web is set during creation.");
-        if (command === "demo") throw new Error("A field web assessment has no demo; use create, then advance.");
-        if (!parsed.booleans.has("confirm-live")) throw new Error("Field web creation of a live target requires explicit --confirm-live.");
-        if (parsed.booleans.has("confirm-lab")) throw new Error("Choose --confirm-live for a field web assessment or --confirm-lab for a synthetic laboratory.");
-        if (workerImage || localReviewer || webLab || accountLab || controlLab || kind !== undefined) throw new Error("Laboratory options do not apply to a field web assessment.");
-        if (fieldOrigins.length === 0 || !objective) throw new Error("Field web creation requires --field-web origins and --objective.");
-        if (maxActions !== undefined && (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > 150)) throw new Error("--max-actions must be a whole number from 1 to 150.");
+      if (maxActions !== undefined && (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > 150)) throw new Error("--max-actions must be a whole number from 1 to 150.");
+      // Survey options belong to `start` alone; they never carry into a laboratory or an existing engagement.
+      if (!start && (parsed.booleans.has("ignore-robots") || parsed.booleans.has("require-analysis") || getAll(parsed, "exclude-path").length > 0 ||
+          objective !== undefined || depthText !== undefined || maxActions !== undefined || parsed.operand !== null)) {
+        throw new Error("Survey options require `odyssey engagement start <origin>`.");
       }
-      if (create ? !operator || !(parsed.booleans.has("confirm-lab") || parsed.booleans.has("confirm-live")) : !id) {
-        throw new Error("Creation requires an explicit operator and --confirm-lab; existing operations require --engagement.");
+      if (start && (workerImage || localReviewer || webLab || accountLab || controlLab || kind !== undefined || variant !== undefined || parsed.booleans.has("confirm-lab"))) {
+        throw new Error("Laboratory options do not apply to a survey; a laboratory is created with `odyssey engagement create --confirm-lab`.");
+      }
+      const surveyOrigins = parsed.operand === null ? [] : parsed.operand.split(",").map(item => item.trim()).filter(item => item !== "");
+      if (start && surveyOrigins.length === 0) throw new Error("Name the origin to survey: odyssey engagement start <origin>[,<origin>...].");
+      if (depthText !== undefined && !(FIELD_WEB_DEPTHS as readonly string[]).includes(depthText)) throw new Error("--depth must be read-only, active or full.");
+      const depth = depthText === undefined ? DEFAULT_FIELD_DEPTH : depthText as FieldDepth;
+      // Normalized before anything is stored or requested, so the echoed origins are the exact ones the survey visits.
+      const origins = surveyOrigins.map(normalizeFieldWebOrigin);
+      if (new Set(origins).size !== origins.length) throw new Error("Duplicate field web origin.");
+      if (create && (!operator || !parsed.booleans.has("confirm-lab"))) {
+        throw new Error("Laboratory creation requires an explicit operator and --confirm-lab; existing operations require --engagement.");
       }
       if (accountLab && controlLab) throw new Error("Choose exactly one assessment profile.");
       if ((accountLab || controlLab) && !workerImage) throw new Error("A qualified worker image is required for the selected assessment profile.");
@@ -1513,7 +1515,7 @@ export async function runCli(
       if (variant !== undefined && (command !== "retest" || !["initial", "remediated"].includes(variant))) throw new Error("Choose an initial or remediated synthetic fixture only for a linked retest.");
       if (command === "retest" && !parsed.booleans.has("confirm-lab")) throw new Error("Retest creation requires fresh --confirm-lab.");
       if (["approve", "pause", "resume", "stop", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command!) && !operator) throw new Error("An operator identity is required.");
-      if (fieldWeb !== undefined && localModel !== undefined) {
+      if (start && localModel !== undefined) {
         // With an installed local model, target-derived data only ever reaches this machine, so verify it before anything is created.
         let installed: readonly string[] = [];
         try { installed = (await listHostOllamaModels(deps)).map(model => model.name); }
@@ -1521,31 +1523,35 @@ export async function runCli(
         if (!installed.includes(localModel ?? "")) throw new Error(`Model "${localModel}" is not installed in the local Ollama server. Nothing was created.`);
       }
       // Without --local-model the survey reasons on the HAL profile the operator configured (ADR 0085).
-      // Creation resolves it before anything is stored; later commands resolve it when a step is dispatched.
-      const fieldProvider = create && fieldWeb !== undefined && localModel === undefined ? configuredFieldProvider(parsed, deps) : undefined;
+      // Start resolves it before anything is stored; later commands resolve it when a step is dispatched.
+      const fieldProvider = start && localModel === undefined ? configuredFieldProvider(parsed, deps) : undefined;
       const store = new MonolithStore({ dbPath });
       try {
         // Isolated field Python joins the mission only when the reviewed local worker is present; nothing is installed for it.
         // The same reviewed worker reconciles the stored field report totals.
-        const discovered = (create && fieldWeb !== undefined) || command === "verify-report"
+        const discovered = start || command === "verify-report"
           ? await (deps?.discoverChatWorker ?? (deps ? async () => undefined : DockerPythonWorker.discover))() : undefined;
         const fieldWorker = reviewedToolWorker(discovered);
-        if (fieldWeb !== undefined) {
+        if (start) {
+          // The exact origins are echoed before any request is made: a mistyped target is the operator's to catch.
+          io.stderr(`Surveying ${origins.join(", ")} at the ${depth} depth.\n`);
           io.stderr(fieldWorker ? `Isolated Python analysis pinned to the qualified local worker ${fieldWorker.qualification.imageId}.\n`
             : "Isolated Python analysis unavailable: no reviewed local Docker worker. The mission proceeds without it.\n");
-          io.stderr(`Standard sensitive locations offered on every origin: ${FIELD_WEB_PROBE_PATHS.join(", ")}.\n`);
           if (parsed.booleans.has("require-analysis")) io.stderr("Isolated Python analysis is required before this survey can finish.\n");
         }
         const desk = new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
           { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(fieldWorker ? { worker: fieldWorker } : {}),
             provider: () => fieldProvider ?? configuredFieldProvider(parsed, deps) });
+        // An existing engagement is addressed by its id, or by the only one the mission has.
+        const id = engagementFlag ?? desk.defaultEngagementId(mission);
+        if (!create && !start && !id) throw new Error("Existing operations require --engagement.");
         let result: unknown;
-        if (command === "demo" && !workerImage && !localModel && !webLab && !localReviewer && !accountLab && !controlLab) result = await runEngagementDemo(store, mission, operator!, registry);
-        else if (create && fieldWeb !== undefined) {
-          result = await desk.createField({ missionId: mission, operator: operator!, objective: objective!, fieldWeb: fieldOrigins,
-            ...(authorization ? { authorization } : {}), ...(localModel ? { localModel } : {}), automation, excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
-            allowPrivateAddresses: parsed.booleans.has("allow-private-addresses"), requireAnalysis: parsed.booleans.has("require-analysis"), ...(maxActions !== undefined ? { maxActions } : {}) });
+        if (start) {
+          result = await desk.startField({ origins, depth, ...(missionFlag ? { missionId: missionFlag } : {}), ...(localModel ? { localModel } : {}),
+            ...(objective ? { objective } : {}), automation, excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
+            requireAnalysis: parsed.booleans.has("require-analysis"), ...(maxActions !== undefined ? { maxActions } : {}) });
         }
+        else if (command === "demo" && !workerImage && !localModel && !webLab && !localReviewer && !accountLab && !controlLab) result = await runEngagementDemo(store, mission, operator!, registry);
         else if (create) {
           result = await desk.create({ missionId: mission, operator: operator!, automation,
             ...(workerImage ? { workerImage } : {}), ...(localModel ? { localModel } : {}), ...(webLab ? { webLab: true } : {}), ...(terminalLab ? { terminalLab: true } : {}), ...(cognitiveLab ? { cognitiveLab: true } : {}), ...(mcpLab ? { mcpLab: true } : {}), ...(accountLab ? { accountLab: true } : {}), ...(controlLab ? { controlLab: true } : {}), ...(kind ? { kind: kind as ProfileGovernanceKind } : {}), ...(localReviewer ? { localReviewer } : {}) });
