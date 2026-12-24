@@ -2,10 +2,10 @@ import {Buffer} from "node:buffer";
 
 import {randomUUID} from "node:crypto";
 import {smartPipeOutput} from "../ae35/smart-pipe.ts";
-import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
+import {sha256Digest,hashCanonicalValue,type AcquisitionMethod,type EvidenceId,type MissionId,type RunId} from "../contracts/index.ts";
 import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
-import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
+import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY,M0_DEFAULT_LIMITS,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
 import type {OperationalMcpRegistry} from "./operational-registry.ts";
 import type {ChandraSupervisor} from "../chandra/index.ts";
 import type {MonolithStore} from "../monolith/index.ts";
@@ -212,6 +212,85 @@ export function summarizeToolOutput(res:unknown):string|undefined{
   try{return JSON.stringify(res,null,2).slice(0,1400);}catch{return undefined;}
 }
 
+const MAX_CHAT_EVIDENCE_BYTES=65536;
+
+/** Persist a verified interactive chat tool output into MONOLITH mission evidence
+ * so inventory.evidenceRecords and the Evidence view reflect real pentest progress. */
+function persistChatToolEvidence(
+  store:MonolithStore,
+  missionId:string,
+  entry:{
+    readonly artifactKind:"chat-command-output"|"chat-python-output"|"chat-mcp-output";
+    readonly acquisitionMethod:AcquisitionMethod;
+    readonly sourceId:string;
+    readonly payload:Record<string,unknown>;
+  },
+):string|null{
+  if(!missionId||missionId==="general"||store.replayOnly(missionId))return null;
+  const mission=store.getMission(missionId as MissionId);
+  if(!mission)return null;
+  try{
+    const now=new Date().toISOString();
+    const runId=`chat-ops-${sha256Digest(missionId).slice(0,12)}` as RunId;
+    if(!store.getRun(missionId as MissionId,runId)){
+      const pinned={
+        objective:mission.objective,
+        domainId:"interactive-chat-ops",
+        domainRevision:"1.0.0",
+        dcsVersion:"1.0.0",
+        questionId:"interactive-operational-evidence",
+        limits:M0_DEFAULT_LIMITS,
+        allowedCapabilities:[CHAT_COMMAND_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_MCP_CAPABILITY],
+        effectiveSettingsHash:hashCanonicalValue({missionId,runId,domainId:"interactive-chat-ops"}),
+      };
+      store.createRun({
+        runId,
+        missionId:missionId as MissionId,
+        parentRunId:null,
+        state:"pending",
+        pinned,
+        createdAt:now,
+        updatedAt:now,
+        completedAt:null,
+        failure:null,
+        cancellationRequestedAt:null,
+        cancellationReason:null,
+      });
+    }
+    let rawContent=JSON.stringify(entry.payload,null,2);
+    if(Buffer.byteLength(rawContent)>MAX_CHAT_EVIDENCE_BYTES){
+      rawContent=JSON.stringify({...entry.payload,truncatedForEvidenceStore:true,excerpt:rawContent.slice(0,MAX_CHAT_EVIDENCE_BYTES-512)},null,2).slice(0,MAX_CHAT_EVIDENCE_BYTES);
+    }
+    const evidenceId=`ev-chat-${randomUUID().slice(0,12)}` as EvidenceId;
+    store.ingestEvidence(missionId as MissionId,runId,{
+      evidenceId,
+      missionId:missionId as MissionId,
+      runId,
+      artifactKind:entry.artifactKind,
+      mediaType:"application/json",
+      basis:"observed",
+      synthetic:false,
+      trustClass:"untrusted-artifact",
+      contentHash:sha256Digest(rawContent),
+      byteLength:Buffer.byteLength(rawContent),
+      rawContent,
+      provenance:{
+        sourceId:entry.sourceId.slice(0,160),
+        sourcePath:null,
+        sourceRevision:null,
+        acquisitionMethod:entry.acquisitionMethod,
+        capturedAt:now,
+        ingestedAt:now,
+        derivationLinks:[],
+        relationships:[],
+      },
+    });
+    return evidenceId;
+  }catch{
+    return null;
+  }
+}
+
 export class OperationalTools {
   constructor(private store:MonolithStore,readonly options:OperationalOptions){
     if(options.maxSteps!==undefined)requireTool(Number.isInteger(options.maxSteps)&&options.maxSteps>=1&&options.maxSteps<=MAX_EXPLORATION_STEPS,`Chat tool steps must be between 1 and ${MAX_EXPLORATION_STEPS}.`);
@@ -308,7 +387,7 @@ export class OperationalTools {
       const topic=args.topic as HarnessStatusTopic;
       const worker=this.options.worker?.qualification;
       result={topic,...(topic==="mission"||topic==="overview"?{mission:currentScope(this.store,missionId),note:"Use the selected mission; exact operator metadata is shown by /whereami or the local /mission brief."}:{}),
-        ...(topic==="tools"||topic==="overview"?{tools:operationalDefinitions.map(tool=>({name:tool.name,permission:this.definitions().some(configured=>configured.name===tool.name)?mode(tool.name):"not-configured"})),model:{route:localOperationalProfile(profile)?"local-ollama":"https-provider",model:profile.model,protocol:profile.protocol},publicAdvisoryOnline:this.options.online,explorationSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,dockerWorker:{qualified:!!worker,networkIsolationVerified:worker?.checks.noNetwork===true},liveAssessment:"Operator-started field survey: odyssey engagement start <origin> or the workstation Start panel; its scripts and shell commands run inside the Docker worker."}:{}),
+        ...(topic==="tools"||topic==="overview"?{tools:operationalDefinitions.map(tool=>({name:tool.name,permission:this.definitions().some(configured=>configured.name===tool.name)?mode(tool.name):"not-configured"})),model:{route:localOperationalProfile(profile)?"local-ollama":"https-provider",model:profile.model,protocol:profile.protocol},publicAdvisoryOnline:this.options.online,explorationSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,dockerWorker:{qualified:!!worker,networkIsolationVerified:worker?.checks.noNetwork===true},liveAssessment:"Operator-started field survey: odyssey engagement start <origin> or the workstation Start panel; its scripts and shell commands run inside the Docker worker.",interactiveChatAuthorization:"Granted session tools (odyssey_command, odyssey_python, odyssey_mcp_call) are authorized directly by the operator's prompt in standalone-chat without requiring an engagement record; verified outputs are automatically persisted as mission evidence."}:{}),
         ...(topic==="workflows"?{workflows:workflowGuide}:topic==="overview"?{workflowTopics:workflowGuide.map(item=>item.task)}:{}),
         ...(topic==="extensions"||topic==="overview"?{extensions:extensionInventory(this.store),...(topic==="extensions"&&this.options.proposals?{eligibleWorkflowSkills:eligibleWorkflowSkillHints(this.store)}:{}),noteExtensions:"Installation and activation counts; actual reference or tool access still depends on review and the current request."}:{}),};
     }else if(name==="odyssey_verify_detection")result=verifyDetectionCases(args.cases);
@@ -330,16 +409,24 @@ export class OperationalTools {
       const called=await reg.callTool(serverId,toolName,toolArgs,{missionId,runId:null,supervisor,capability:CHAT_MCP_CAPABILITY,...(signal?{signal}:{})});
       const rawText=called.text||(called.error??"");
       const piped=smartPipeOutput(rawText,{command:`${serverId} ${toolName}`,minBytesToFilter:4096,maxChars:24576});
+      const mcpOk=called.ok&&!called.isError;
+      const mcpEvidenceId=mcpOk?persistChatToolEvidence(this.store,missionId,{
+        artifactKind:"chat-mcp-output",
+        acquisitionMethod:"isolated-mcp-execution",
+        sourceId:`mcp:${serverId}/${toolName}`,
+        payload:{tool:"odyssey_mcp_call",server:serverId,mcpTool:toolName,arguments:toolArgs,durationMs:called.durationMs,output:piped.text},
+      }):null;
       result={
-        status:called.ok&&!called.isError?"succeeded":"failed",
+        status:mcpOk?"succeeded":"failed",
         server:serverId,
         tool:toolName,
         durationMs:called.durationMs,
         text:piped.text,
+        ...(mcpEvidenceId?{evidenceId:mcpEvidenceId}:{}),
         ...(called.error?{error:called.error}:{}),
         ...(piped.filtered?{ae35SmartPipe:{profile:piped.profile,originalBytes:piped.originalBytes,filteredBytes:piped.filteredBytes,savedPercent:piped.savedPercent}}:{}),
       };
-      if(!called.ok||called.isError){unverified=true;retry=current()&&!signal?.aborted;}
+      if(!mcpOk){unverified=true;retry=current()&&!signal?.aborted;}
     }else if(name==="odyssey_cve_lookup"){
       // Exact public IDs may be proposed during explicitly requested public advisory research or exploration.
       const message=request.mode==="conversation"?request.messages.findLast(m=>m.role==="operator")?.content??"":"";
@@ -388,12 +475,19 @@ export class OperationalTools {
         const totalOrig=pipedOut.originalBytes+pipedErr.originalBytes;
         const totalFilt=pipedOut.filteredBytes+pipedErr.filteredBytes;
         const combinedSaved=totalOrig>0?Math.max(0,Math.round(((totalOrig-totalFilt)/totalOrig)*100)):0;
+        const cmdEvidenceId=reply.status==="succeeded"?persistChatToolEvidence(this.store,missionId,{
+          artifactKind:"chat-command-output",
+          acquisitionMethod:"isolated-command-execution",
+          sourceId:`cmd:${command.trim().slice(0,120)}`,
+          payload:{tool:"odyssey_command",command,exitCode:reply.exitCode,durationMs:reply.durationMs,resultDigest,stdout:pipedOut.text,stderr:pipedErr.text},
+        }):null;
         result={
           status:reply.status,
           exitCode:reply.exitCode,
           stdout:pipedOut.text,
           stderr:pipedErr.text,
           resultDigest,
+          ...(cmdEvidenceId?{evidenceId:cmdEvidenceId}:{}),
           ...(networkHint?{networkHint}:{}),
           ...(pipedOut.filtered||pipedErr.filtered?{ae35SmartPipe:{profile:pipedOut.profile,originalBytes:totalOrig,filteredBytes:totalFilt,savedPercent:combinedSaved}}:{}),
         };
@@ -454,9 +548,16 @@ export class OperationalTools {
                 : reply.status==="failed"
                   ? `Repair the source${errorLine?` (near line ${errorLine})`:""} and ensure its input shape and entrypoint match the supplied JSON data.`
                   : undefined;
+        const pyEvidenceId=reply.status==="succeeded"&&!needsOutput?persistChatToolEvidence(this.store,missionId,{
+          artifactKind:"chat-python-output",
+          acquisitionMethod:"isolated-python-execution",
+          sourceId:`python:${authoredSource.split("\n").map(l=>l.trim()).find(l=>l&&!l.startsWith("#"))?.slice(0,100)??"script"}`,
+          payload:{tool:"odyssey_python",entrypoint:args.entrypoint,durationMs:reply.durationMs,resultDigest,stdout:reply.stdout},
+        }):null;
         result={
           status:reply.status,
           resultDigest,
+          ...(pyEvidenceId?{evidenceId:pyEvidenceId}:{}),
           ...(reply.status==="succeeded"?{stdout:reply.stdout}:(localOperationalProfile(profile)||localLoopbackProfile(profile))?{stderr:reply.stderr}:{errorType,...(missingModule?{missingModule}:{}),...(errorLine?{errorLine}:{})}),
           ...(pyLoopbackHint?{networkHint:pyLoopbackHint}:{}),
           ...(needsOutput?{verification:"missing-output",message:repairMessage}:repairMessage?{message:repairMessage}:{verification:"execution-receipt"}),

@@ -54,6 +54,9 @@ export interface RuntimeProbeSummary {
   readonly halModel: string | null;
   readonly halIsMock: boolean;
   readonly salAvailable: boolean;
+  readonly salModel?: string | null;
+  readonly salProvider?: string | null;
+  readonly salSharedWithHal?: boolean;
   readonly halProvider: string | null;
   readonly halProfileName: string | null;
   readonly halProtocol: string | null;
@@ -274,6 +277,9 @@ export function buildSystemInspection(input: SystemInspectionInput) {
         status: salStatus,
         available: input.probe.salAvailable,
         defaultEnabled: input.defaultSal,
+        model: input.probe.salModel ?? null,
+        provider: input.probe.salProvider ?? null,
+        sharedWithHal: input.probe.salSharedWithHal ?? false,
         reviewCount: allSalReviews.length,
         disagreementCount: allSalReviews.filter((r) => r.agreement === "differs").length,
         recentReviews: allSalReviews.slice(0, 8).map((r) => ({

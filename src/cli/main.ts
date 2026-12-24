@@ -2100,12 +2100,17 @@ export async function runCli(
             : null;
         const envVar = selection.mode === "provider" ? selection.profile.apiKeyEnv : null;
         const credConfigured = hal?.ready??false;
+        const salConfigured = selection.mode === "provider" && !!sal && !!sal.ready;
+        const salSharedWithHal = !!sal && !!hal && sal.connectionId === hal.connectionId && sal.profile.model === hal.profile.model;
         return {
           harness,
           halModel: halRuntime?.identity.modelIdentity ?? "odyssey-mock-deterministic-v1",
           halIsMock: selection.mode === "mock",
-          salAvailable: salCritic !== undefined,
-          salReady: !!salCritic && !!sal?.ready,
+          salAvailable: salCritic !== undefined || salConfigured,
+          salReady: (salCritic !== undefined || salConfigured) && !!sal?.ready,
+          salModel: sal?.profile.model ?? null,
+          salProvider: sal?.profile.label ?? null,
+          salSharedWithHal,
           halProvider: selection.mode === "provider" ? selection.profile.label : "Offline deterministic mock",
           halProfileName: selection.mode === "provider" ? selection.profile.id : "mock",
           halProtocol: selection.mode === "provider" ? selection.profile.protocol : "mock",

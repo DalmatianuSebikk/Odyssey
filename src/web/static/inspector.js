@@ -152,7 +152,7 @@ function discoveryStatusSummary(data) {
 function componentSummaryLine(key, data, chatCtx = null) {
   if (!data) return "Connecting…";
   if (key === "hal") return data.mode === "mock" ? `Mock · ${data.model ?? "offline"}` : `${data.provider ?? "provider"} · ${data.model ?? "N/A"}`;
-  if (key === "sal") return data.available ? `${data.reviewCount} review(s)` : "Not configured";
+  if (key === "sal") return data.available ? `${data.model ? `${data.model} · ` : ""}${data.reviewCount} review(s)` : "Not configured";
   if (key === "ae35") {
     if (chatCtx) return `${fmtPct(chatCtx.pct)} used · ${fmtNum(chatCtx.remaining)} left`;
     return data.utilizationPct !== null ? `${fmtPct(data.utilizationPct)} est. context` : `${data.accounting?.recordCount ?? 0} usage record(s)`;
@@ -234,8 +234,11 @@ function renderComponentDetails(system, selectedId, activeMissionId, activeConve
 
   if (selectedId === "SAL") {
     const sal = c.sal;
+    const salModelText = sal.model ? `${sal.model}${sal.sharedWithHal ? " (shared with HAL)" : ""}` : "Not configured";
     box.appendChild(makeSection("Independent critic", [
       makeRow("Availability", sal.available ? (sal.defaultEnabled ? "Enabled by default" : "Available on demand") : "Not configured"),
+      makeRow("Model", salModelText, true),
+      ...(sal.provider ? [makeRow("Provider", sal.provider, true)] : []),
       makeRow("Completed reviews", fmtNum(sal.reviewCount), true),
       makeRow("Disagreements", fmtNum(sal.disagreementCount), true),
     ]));

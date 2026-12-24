@@ -236,6 +236,9 @@ export interface WebMissionRuntime {
   readonly halIsMock: boolean;
   readonly salAvailable: boolean;
   readonly salReady?:boolean;
+  readonly salModel?: string | null;
+  readonly salProvider?: string | null;
+  readonly salSharedWithHal?: boolean;
   readonly halProvider?: string | null;
   readonly halProfileName?: string | null;
   readonly halProtocol?: string | null;
@@ -1130,6 +1133,9 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
       halModel: probe.halModel,
       halIsMock: probe.halIsMock,
       salAvailable: probe.salAvailable,
+      salModel: probe.salModel ?? null,
+      salProvider: probe.salProvider ?? null,
+      salSharedWithHal: probe.salSharedWithHal ?? false,
       halProvider: probe.halProvider ?? (probe.halIsMock ? "mock-local" : null),
       halProfileName: probe.halProfileName ?? null,
       halProtocol: probe.halProtocol ?? null,
@@ -1172,6 +1178,9 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         credentialConfigured: probe.halCredentialConfigured,
       },
       salAvailable: probe.salAvailable,
+      salModel: probe.salModel ?? null,
+      salProvider: probe.salProvider ?? null,
+      salSharedWithHal: probe.salSharedWithHal ?? false,
       activeGenerationCount: activeGenerations.size,
     };
   };

@@ -14,6 +14,7 @@ import {
   resolveConversationSystemPrompt,
 } from "../../src/harness/mission-methodology.ts";
 import { OdysseyHarness } from "../../src/harness/runner.ts";
+import { currentScope, scopeFrame } from "../../src/harness/runtime-awareness.ts";
 import { classifyMcpError, OperationalMcpRegistry, scanOperationalMcpServers } from "../../src/mcp/operational-registry.ts";
 import { OperationalTools } from "../../src/mcp/operational-tools.ts";
 import { McpDesk } from "../../src/mcp/desk.ts";
@@ -481,6 +482,100 @@ describe("Cybermes integration, local MCP auto-discovery, and automatic mission 
       expect(capturedPrompts[1]).toContain("Coverage Ledger");
     } finally {
       store.close();
+    }
+  });
+
+  test("verified chat tool outputs persist as MONOLITH mission evidence, scopeFrame allows interactive probing without engagements, and SAL surfaces configured/shared model", async () => {
+    const root = mkdtempSync(join(tmpdir(), "odyssey-chat-evidence-"));
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    try {
+      const now = new Date().toISOString();
+      const missionId = "mission-millowi-com-abcdef";
+      store.createMission({
+        missionId,
+        missionFamily: "penetration-testing",
+        title: "Pentest https://millowi.com",
+        objective: "Penetration test https://millowi.com",
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const beforeScope = currentScope(store, missionId);
+      expect(beforeScope.interactiveToolsAuthorized).toBe(true);
+      expect(beforeScope.inventory.evidenceRecords).toBe(0);
+      expect(beforeScope.scopeNote).toContain("without requiring an engagement record");
+      expect(scopeFrame(store, missionId, null)).toContain("do not refuse or wait for a separate engagement record");
+
+      const reg = new OperationalMcpRegistry({
+        runtimeDir: root,
+        desktop: { home: root, platform: "darwin", env: {} },
+        store,
+      });
+      reg.registerCustom({ id: "odyssey-self", transport: "stdio", command: "bun", args: ["run", resolve("src/cli/index.ts"), "mcp-server"] });
+      const basePolicy = createDefaultM0Policy({ missionId, allowedFixtureRoots: [] });
+      const supervisor = new ChandraSupervisor({
+        ...basePolicy,
+        allowedCapabilities: [...basePolicy.allowedCapabilities, CHAT_MCP_CAPABILITY],
+      });
+      const ops = new OperationalTools(store, { online: false, mcpRegistry: reg });
+      const profile = { id: "zai-coding", label: "Z.AI", protocol: "openai-compatible" as const, baseUrl: "https://api.z.ai/api/coding/paas/v4", apiKeyEnv: "ZAI_API_KEY", model: "glm-5.4", maxRetries: 0 };
+      const req = {
+        missionId,
+        runId: null,
+        mode: "conversation" as const,
+        messages: [{ role: "operator" as const, content: "Probe millowi.com" }],
+        allowedCapabilities: [CHAT_MCP_CAPABILITY],
+      };
+      const out = await ops.call(
+        "odyssey_mcp_call",
+        { server: "odyssey-self", tool: "odyssey_parse_version", arguments: { version: "1.2.3" } },
+        req,
+        profile,
+        supervisor,
+        () => true,
+      );
+      const payload = out.result as { status: string; evidenceId?: string };
+      expect(payload.status).toBe("succeeded");
+      expect(payload.evidenceId).toMatch(/^ev-chat-/);
+      expect(store.missionInventoryCounts(missionId).evidenceRecords).toBe(1);
+      const saved = store.listEvidence(missionId);
+      expect(saved).toHaveLength(1);
+      expect(saved[0]!.artifactKind).toBe("chat-mcp-output");
+      expect(saved[0]!.provenance.acquisitionMethod).toBe("isolated-mcp-execution");
+
+      const inspectSal = buildSystemInspection({
+        store,
+        registry: createDefaultDomainRegistry(),
+        allowedFixtureRoots: [],
+        limits: null,
+        defaultSal: false,
+        probe: {
+          halModel: "glm-5.4",
+          halIsMock: false,
+          salAvailable: true,
+          salModel: "glm-5.4",
+          salProvider: "Z.AI GLM Coding Plan",
+          salSharedWithHal: true,
+          halProvider: "Z.AI GLM Coding Plan",
+          halProfileName: "zai-coding",
+          halProtocol: "openai-compatible",
+          halEndpointHost: "api.z.ai",
+          halCredentialEnvVar: null,
+          halCredentialConfigured: true,
+          allowedCapabilities: [CHAT_MCP_CAPABILITY],
+        },
+        activity: { activeGenerations: [], lastGeneration: null, lastError: null },
+        focusMissionId: missionId,
+        dbPath: ":memory:",
+      });
+      expect(inspectSal.components.sal.status).toBe("standby");
+      expect(inspectSal.components.sal.available).toBe(true);
+      expect(inspectSal.components.sal.model).toBe("glm-5.4");
+      expect(inspectSal.components.sal.sharedWithHal).toBe(true);
+      expect(inspectSal.components.monolith.evidenceCount).toBe(1);
+    } finally {
+      store.close();
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
