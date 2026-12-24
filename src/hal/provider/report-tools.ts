@@ -69,16 +69,16 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
     proposals.push({id,name,args});
   }
   if(anthropic){
-    if(doc.role!=="assistant"||doc.stop_reason!=="tool_use"||!Array.isArray(doc.content))throw Error();
+    if(doc.role!=="assistant"||(doc.stop_reason!=="tool_use"&&doc.stop_reason!=="end_turn")||!Array.isArray(doc.content))throw Error();
     for(const entry of doc.content){
       const b=object(entry);
       if(b.type==="tool_use"){
-        const args=parseArguments(JSON.stringify(b.input)??"null");
+        const args=parseArguments(b.input===undefined?"{}":(JSON.stringify(b.input)??"null"));
         propose(b.id,b.name,args);blocks.push({type:"tool_use",id:b.id,name:b.name,input:args});
       }else if(b.type==="text"&&typeof b.text==="string")blocks.push({type:"text",text:b.text});
-      else if(b.type==="thinking"&&typeof b.thinking==="string"&&typeof b.signature==="string"){
+      else if(b.type==="thinking"&&typeof b.thinking==="string"){
         if(b.thinking.length>0)onThinking?.(b.thinking);
-        blocks.push({type:"thinking",thinking:b.thinking,signature:b.signature});
+        if(typeof b.signature==="string")blocks.push({type:"thinking",thinking:b.thinking,signature:b.signature});
       }
       else if(b.type==="redacted_thinking"&&typeof b.data==="string")blocks.push({type:"redacted_thinking",data:b.data});
       else throw Error();

@@ -427,7 +427,7 @@ test("remote permission grants pin the exact destination and block changed route
 test("Anthropic-compatible GLM receives bounded tool results through native tool blocks",async()=>{
   const s=fixture(BUILTIN_PROVIDER_PROFILES["zai-coding-anthropic"]!);try{
     const ops=new OperationalTools(s.store,{online:false,fetchImpl:s.fetchImpl});
-    s.replies.push({role:"assistant",stop_reason:"tool_use",content:[{type:"tool_use",id:"tool_1",name:"odyssey_verify_detection",input:{cases:[{id:"A",expected:true,observed:false}]}}],usage:{input_tokens:12,output_tokens:4}},{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:"Missed A."}],usage:{input_tokens:18,output_tokens:5}});
+    s.replies.push({role:"assistant",stop_reason:"tool_use",content:[{type:"thinking",thinking:"Checking labels first."},{type:"tool_use",id:"tool_1",name:"odyssey_verify_detection",input:{cases:[{id:"A",expected:true,observed:false}]}}],usage:{input_tokens:12,output_tokens:4}},{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:"Missed A."}],usage:{input_tokens:18,output_tokens:5}});
     const result=await s.chat(ops,"Verify detection labels.");expect(result.ok).toBe(true);
     expect(s.bodies[0].tools.map((t:any)=>t.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[1].messages.find((m:any)=>m.role==="user"&&Array.isArray(m.content)).content[0].type).toBe("tool_result");
     expect(JSON.parse(s.bodies[1].messages.find((m:any)=>m.role==="user"&&Array.isArray(m.content)).content[0].content).falseNegatives).toEqual(["A"]);
