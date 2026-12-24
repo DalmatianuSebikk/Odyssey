@@ -282,8 +282,11 @@ export function pythonWorkerContainerArguments(imageId: Sha256Digest,jobId: stri
   const {name,pin}=containerIdentity(jobId);
   const labels={ [WORKER_LABEL]:"v1",[JOB_LABEL]:pin,[OWNER_LABEL]:ownerToken };
   const command=["-I","-S","-B","-u","-c",watchdogSource(network)];
+  // Keep host.docker.internal reachable on bridge so operator-started chat tools can test local
+  // Mac apps and sibling Docker containers (e.g. OWASP Juice Shop on 127.0.0.1:3000 -> host.docker.internal:3000),
+  // while still blocking cloud metadata hostnames.
   const bridgeGuards = network === "bridge"
-    ? ["--add-host=host.docker.internal:0.0.0.0", "--add-host=gateway.docker.internal:0.0.0.0", "--add-host=metadata.google.internal:0.0.0.0"]
+    ? ["--add-host=metadata.google.internal:0.0.0.0"]
     : [];
   const argv=["container","create","-i","--rm",`--name=${name}`,
     ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network??"none"}`,...bridgeGuards,"--read-only",

@@ -91,11 +91,10 @@ describe("Red-team UI streaming, AE-35 smart pipe, 0-day surface, Cognition/SAL 
     expect(deltas.join("")).toBe("Confirmed injection.");
   });
 
-  test("Docker bridge container null-routes host.docker.internal and metadata hosts", () => {
+  test("Docker bridge container blocks cloud metadata while keeping host.docker.internal reachable for local targets", () => {
     const spec = pythonWorkerContainerArguments(`sha256:${"a".repeat(64)}`, "job-bridge-guard-1", "b".repeat(32), "bridge");
-    expect(spec.argv).toContain("--add-host=host.docker.internal:0.0.0.0");
-    expect(spec.argv).toContain("--add-host=gateway.docker.internal:0.0.0.0");
     expect(spec.argv).toContain("--add-host=metadata.google.internal:0.0.0.0");
+    expect(spec.argv).not.toContain("--add-host=host.docker.internal:0.0.0.0");
   });
 
   test("ConnectionDesk addCustom registers a custom local loopback baseUrl without editing hal.json", async () => {
