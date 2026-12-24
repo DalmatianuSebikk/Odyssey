@@ -20,10 +20,10 @@ function inspection(){
     HostConfig:{NetworkMode:"none",ReadonlyRootfs:true,Privileged:false,CapAdd:null,CapDrop:["ALL"],
       SecurityOpt:["no-new-privileges=true"],Binds:null,Mounts:null,VolumesFrom:null,Devices:[],DeviceRequests:null,
       DeviceCgroupRules:null,GroupAdd:null,PortBindings:{},PublishAllPorts:false,IpcMode:"none",PidMode:"",UTSMode:"",
-      CgroupnsMode:"private",Runtime:"runc",PidsLimit:16,Memory:134217728,MemorySwap:134217728,NanoCpus:1000000000,
-      Tmpfs:{"/tmp":"rw,noexec,nosuid,nodev,size=16m,mode=1777"},LogConfig:{Type:"none",Config:{}},
+      CgroupnsMode:"private",Runtime:"runc",PidsLimit:64,Memory:536870912,MemorySwap:536870912,NanoCpus:1000000000,
+      Tmpfs:{"/tmp":"rw,noexec,nosuid,nodev,size=64m,mode=1777"},LogConfig:{Type:"none",Config:{}},
       RestartPolicy:{Name:"no",MaximumRetryCount:0},AutoRemove:true,
-      Ulimits:[{Name:"core",Soft:0,Hard:0},{Name:"nofile",Soft:64,Hard:64}],
+      Ulimits:[{Name:"core",Soft:0,Hard:0},{Name:"nofile",Soft:256,Hard:256}],
       MaskedPaths:["/proc/kcore"],ReadonlyPaths:["/proc/sys"]}
   };
 }

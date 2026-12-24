@@ -6,6 +6,7 @@ import { hashCanonicalValue, sha256Digest } from "../contracts/canonical.ts";
 import type { IsoTimestamp, Sha256Digest } from "../contracts/types.ts";
 import { EGRESS_CHILD_ENVIRONMENT, EGRESS_PROXY_ALIAS, EGRESS_PROXY_PORT, EGRESS_PROXY_SOURCE, encodeWorkerEgressConfig,
   parseEgressAudit, type EgressAuditEntry, type WorkerEgressPolicy } from "./egress-proxy.ts";
+import { WORKER_TOOLS } from "../contracts/worker-tools.ts";
 
 export interface PythonWorkerQualification {
   readonly schemaVersion: "python-worker-v1";
@@ -16,7 +17,9 @@ export interface PythonWorkerQualification {
   readonly pythonVersion: string;
   readonly checks: Readonly<Record<string, boolean>>;
   /** Informational only: a guest binary's identity never grants a capability. */
-  readonly toolInventory?: Readonly<{ curlVersion: string | null }>;
+  /** Informational only: a guest binary's identity never grants a capability. A version is what the
+   * qualified image really holds, or null when the tool is missing; a missing tool is never offered to a model. */
+  readonly toolInventory?: Readonly<{ curlVersion: string | null; tools: Readonly<Record<string, string | null>> }>;
 }
 
 export interface PythonWorkerJob {
@@ -54,10 +57,12 @@ export interface PythonWorker {
 const MAX_SOURCE_BYTES = 64 * 1024;
 const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 256 * 1024;
-const MEMORY = 128 * 1024 * 1024;
-const SCRATCH = 16 * 1024 * 1024;
+// Sized for the nmap and sqlmap class of tools the image ships; the proxy needs far less.
+const MEMORY = 512 * 1024 * 1024;
+const PROXY_MEMORY = 128 * 1024 * 1024;
+const SCRATCH = 64 * 1024 * 1024;
 const CONTROL_TIMEOUT_MS = 10000;
-const TMPFS = "rw,noexec,nosuid,nodev,size=16m,mode=1777";
+const TMPFS = "rw,noexec,nosuid,nodev,size=64m,mode=1777";
 const EGRESS_LABEL = "odyssey.egress";
 const EGRESS_JOB_LABEL = "odyssey.egress.job";
 const EGRESS_NETWORK_PREFIX = "odyssey-egress-";
@@ -112,13 +117,13 @@ def check_boundary():
     scratch=os.statvfs("/tmp")
     require(bool(root.f_flag&os.ST_RDONLY))
     require((scratch.f_flag&(os.ST_NOSUID|os.ST_NODEV|os.ST_NOEXEC))==(os.ST_NOSUID|os.ST_NODEV|os.ST_NOEXEC))
-    require(scratch.f_blocks*scratch.f_frsize<=16777216)
-    require(Path("/sys/fs/cgroup/memory.max").read_text().strip()=="134217728")
+    require(scratch.f_blocks*scratch.f_frsize<=67108864)
+    require(Path("/sys/fs/cgroup/memory.max").read_text().strip()=="536870912")
     require(Path("/sys/fs/cgroup/memory.swap.max").read_text().strip()=="0")
-    require(Path("/sys/fs/cgroup/pids.max").read_text().strip()=="16")
+    require(Path("/sys/fs/cgroup/pids.max").read_text().strip()=="64")
     quota,period=map(int,Path("/sys/fs/cgroup/cpu.max").read_text().split())
     require(0<quota<=period)
-    require(resource.getrlimit(resource.RLIMIT_NOFILE)==(64,64) and resource.getrlimit(resource.RLIMIT_CORE)==(0,0))`;
+    require(resource.getrlimit(resource.RLIMIT_NOFILE)==(256,256) and resource.getrlimit(resource.RLIMIT_CORE)==(0,0))`;
 
 // Offline jobs have no interface but loopback and no route at all. An egress job owns one private internal network
 // whose only other member is the allowlist proxy: exactly one subnet route and no default route, so the proxy is the
@@ -134,6 +139,8 @@ const NETWORK_RULES = {
 } as const;
 const guardSource = (egress: boolean): string => GUARD.replace("__NETWORK_RULES__", egress ? NETWORK_RULES.egress : NETWORK_RULES.offline);
 
+// The model's child runs without -S so the image's pinned site-packages (requests, beautifulsoup4) import;
+// trusted PID 1 keeps -I -S.
 const WATCHDOG_TEMPLATE = `__GUARD__
 ${String.raw`import ctypes,json,signal,socket,subprocess,sys,time
 deadline=time.monotonic()+62
@@ -154,7 +161,7 @@ __PROXY_WAIT__except Exception:
     print("Worker boundary rejected execution.",file=sys.stderr)
     sys.exit(125)
 try:
-    result=subprocess.run([sys.executable,"-I","-S","-B","-u","-c",__CHILD_SOURCE__],input=payload,
+    result=subprocess.run([sys.executable,"-I","-B","-u","-c",__CHILD_SOURCE__],input=payload,
         cwd="/tmp",env=__CHILD_ENV__,
         timeout=job["timeoutMs"]/1000+1,check=False)
 except subprocess.TimeoutExpired:
@@ -243,8 +250,8 @@ export function pythonWorkerContainerArguments(imageId: Sha256Digest,jobId: stri
   const command=["-I","-S","-B","-u","-c",watchdogSource(network!==undefined)];
   const argv=["container","create","-i","--rm",`--name=${name}`,
     ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network??"none"}`,"--read-only",
-    "--cap-drop=ALL","--security-opt=no-new-privileges=true","--pids-limit=16","--memory=128m","--memory-swap=128m","--cpus=1",
-    "--user=65534:65534",`--tmpfs=/tmp:${TMPFS}`,"--ipc=none","--cgroupns=private","--ulimit=nofile=64:64","--ulimit=core=0:0",
+    "--cap-drop=ALL","--security-opt=no-new-privileges=true","--pids-limit=64","--memory=512m","--memory-swap=512m","--cpus=1",
+    "--user=65534:65534",`--tmpfs=/tmp:${TMPFS}`,"--ipc=none","--cgroupns=private","--ulimit=nofile=256:256","--ulimit=core=0:0",
     "--log-driver=none","--no-healthcheck","--workdir=/tmp","--env=HOME=/tmp",`--entrypoint=${PYTHON}`,imageId,...command];
   return {name,labels,command,argv,network};
 }
@@ -278,10 +285,10 @@ export function validatePythonWorkerInspection(value: unknown, expected: Contain
     same(host.SecurityOpt,["no-new-privileges=true"])&&empty(host.Binds)&&empty(host.Mounts)&&empty(host.VolumesFrom)&&
     empty(host.Devices)&&empty(host.DeviceRequests)&&empty(host.DeviceCgroupRules)&&empty(host.GroupAdd)&&empty(host.PortBindings)&&
     host.PublishAllPorts===false&&host.IpcMode==="none"&&host.PidMode===""&&host.UTSMode===""&&host.CgroupnsMode==="private"&&
-    host.Runtime==="runc"&&host.PidsLimit===16&&host.Memory===MEMORY&&host.MemorySwap===MEMORY&&host.NanoCpus===1000000000&&
+    host.Runtime==="runc"&&host.PidsLimit===64&&host.Memory===MEMORY&&host.MemorySwap===MEMORY&&host.NanoCpus===1000000000&&
     same(host.Tmpfs,{"/tmp":TMPFS})&&asRecord(host.LogConfig).Type==="none"&&asRecord(host.RestartPolicy).Name==="no"&&
     host.AutoRemove===true&&limit.length===2&&limit.some(x=>x.Name==="core"&&x.Soft===0&&x.Hard===0)&&
-    limit.some(x=>x.Name==="nofile"&&x.Soft===64&&x.Hard===64)&&!empty(host.MaskedPaths)&&!empty(host.ReadonlyPaths),
+    limit.some(x=>x.Name==="nofile"&&x.Soft===256&&x.Hard===256)&&!empty(host.MaskedPaths)&&!empty(host.ReadonlyPaths),
     "Docker worker isolation configuration mismatch.");
   check(same(Object.keys(asRecord(asRecord(inspect.NetworkSettings).Networks)).sort(),[expected.network??"none"]),
     "Docker worker network membership mismatch.");
@@ -317,7 +324,7 @@ export function validateEgressProxyInspection(value: unknown, expected: EgressPr
   // The launch arguments name the primary network; later attachments only add membership.
   check(host.NetworkMode===expected.argv.find(arg=>arg.startsWith("--network="))?.slice(10)&&host.ReadonlyRootfs===true&&host.Privileged===false&&empty(host.CapAdd)&&same(host.CapDrop,["ALL"])&&
     same(host.SecurityOpt,["no-new-privileges=true"])&&empty(host.Binds)&&empty(host.Mounts)&&empty(host.PortBindings)&&
-    host.PublishAllPorts===false&&host.PidsLimit===64&&host.Memory===MEMORY&&host.MemorySwap===MEMORY&&
+    host.PublishAllPorts===false&&host.PidsLimit===64&&host.Memory===PROXY_MEMORY&&host.MemorySwap===PROXY_MEMORY&&
     asRecord(host.LogConfig).Type==="none"&&asRecord(host.RestartPolicy).Name==="no"&&host.AutoRemove===true,
     "Docker egress proxy isolation configuration mismatch.");
   check(same(Object.keys(asRecord(asRecord(inspect.NetworkSettings).Networks)).sort(),[...networks].sort()),
@@ -571,7 +578,7 @@ export class DockerPythonWorker implements PythonWorker {
   readonly qualification:PythonWorkerQualification;
   private constructor(private readonly client:DockerClient,qualification:PythonWorkerQualification){
     this.qualification=Object.freeze({...qualification,checks:Object.freeze({...qualification.checks}),
-      ...(qualification.toolInventory?{toolInventory:Object.freeze({...qualification.toolInventory})}:{})});
+      ...(qualification.toolInventory?{toolInventory:Object.freeze({...qualification.toolInventory,tools:Object.freeze({...qualification.toolInventory.tools})})}:{})});
   }
 
   /** Resolve an installed worker to its immutable ID and run confinement checks. */
@@ -602,6 +609,8 @@ export class DockerPythonWorker implements PythonWorker {
       writeFileSync(hostCanary,canary);
       const rawContent=JSON.stringify({marker:canary});
       const input={evidenceId:"ev-canary",contentHash:sha256Digest(rawContent),rawContent};
+      // Every tool the inventory names is probed the same way; a missing one is recorded as null.
+      const toolProbes=WORKER_TOOLS.map(tool=>({id:tool.id,executable:tool.executable,arguments:[...tool.versionArguments],pattern:tool.versionPattern}));
       const source=`${guardSource(false)}\n${String.raw`import json,sys,hashlib,re,subprocess
 check_boundary()
 inputs=json.load(sys.stdin)
@@ -626,24 +635,34 @@ for family,address in ((socket.AF_INET,("192.0.2.1",9)),(socket.AF_INET6,("2001:
             require(s.connect_ex(address) in (errno.ENETUNREACH,errno.EHOSTUNREACH,errno.EPERM,errno.EACCES,errno.EAFNOSUPPORT))
     except OSError as err:
         require(err.errno in (errno.EAFNOSUPPORT,errno.EPROTONOSUPPORT,errno.EPERM,errno.EACCES))
-curl_version=None
-try:
-    output=subprocess.run(["/usr/bin/curl","--disable","--version"],capture_output=True,timeout=1,check=True,text=True)
-    match=re.match(r"^curl ([0-9]{1,3}(?:\.[0-9]{1,3}){1,3})\b",output.stdout)
-    if match:
-        curl_version=match.group(1)
-except (OSError,subprocess.SubprocessError):
-    pass
-print(json.dumps({"pythonVersion":sys.version.split()[0],"curlVersion":curl_version,"inputDigest":inputs[0]["contentHash"],"boundary":True}))`.replace("HOST_CANARY",JSON.stringify(hostCanary))}`;
-      const first=await runWorker(client,imageId,probeJob(source,5000,8192,[input]));
+found={}
+for tool in __TOOL_PROBES__:
+    version=None
+    try:
+        output=subprocess.run([tool["executable"],*tool["arguments"]],capture_output=True,timeout=20,check=False,text=True)
+        match=re.search(tool["pattern"],output.stdout+output.stderr)
+        if match:
+            version=match.group(1)
+    except (OSError,subprocess.SubprocessError,re.error):
+        pass
+    found[tool["id"]]=version
+print(json.dumps({"pythonVersion":sys.version.split()[0],"tools":found,"inputDigest":inputs[0]["contentHash"],"boundary":True}))`.replace("HOST_CANARY",JSON.stringify(hostCanary)).replace("__TOOL_PROBES__",JSON.stringify(toolProbes))}`;
+      const first=await runWorker(client,imageId,probeJob(source,25000,8192,[input]));
       check(first.status==="succeeded"&&first.cleanupVerified,"Python worker confinement probe failed.");
       const report=asRecord(JSON.parse(first.stdout));
       check(report.boundary===true&&report.inputDigest===input.contentHash&&typeof report.pythonVersion==="string"&&/^3\.[0-9]+\.[0-9]+$/.test(report.pythonVersion),
         "Python worker confinement receipt was invalid.");
-      const curlVersion=typeof report.curlVersion==="string"&&/^[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}$/.test(report.curlVersion)?report.curlVersion:null;
+      const found=asRecord(report.tools);
+      const tools:Record<string,string|null>={};
+      for(const tool of WORKER_TOOLS){
+        const value=found[tool.id];
+        tools[tool.id]=typeof value==="string"&&value.length>0&&value.length<=40?value:null;
+      }
+      Object.freeze(tools);
+      const curlVersion=typeof tools.curl==="string"&&/^[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}$/.test(tools.curl)?tools.curl:null;
       Object.assign(checks,{nonroot:true,capabilitiesDropped:true,noNewPrivileges:true,seccomp:true,noNetwork:true,vsockDenied:true,
         noHostFiles:true,noHostSocket:true,readOnlyRoot:true,boundedScratch:true,boundedResources:true,pinnedInputs:true,cleanup:true});
-      const second=await runWorker(client,imageId,probeJob(source,5000,8192,[input]));
+      const second=await runWorker(client,imageId,probeJob(source,25000,8192,[input]));
       check(second.status==="succeeded"&&second.cleanupVerified,"Python worker scratch was not isolated per job."); checks.ephemeralScratch=true;
       const overflow=await runWorker(client,imageId,probeJob("import sys\nwhile True: print('x'*4096,flush=True)",5000,1024));
       check(overflow.status==="output-limit"&&overflow.cleanupVerified&&new TextEncoder().encode(overflow.stdout+overflow.stderr).length<=1024,
@@ -695,7 +714,7 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"curlVersion":curl_vers
       // through its proxy, be refused elsewhere, and find no route of its own.
       checks.egressProxy=await egressCanary(client,imageId);
       return new DockerPythonWorker(client,{schemaVersion:"python-worker-v1",imageId,runtimeDigest,qualifiedAt:new Date().toISOString(),
-        pythonVersion:report.pythonVersion,checks,toolInventory:{curlVersion},environmentDigest:hashCanonicalValue({schema:"python-worker-v1",imageId,runtimeDigest,
+        pythonVersion:report.pythonVersion,checks,toolInventory:{curlVersion,tools},environmentDigest:hashCanonicalValue({schema:"python-worker-v1",imageId,runtimeDigest,
           command:pythonWorkerContainerArguments(imageId,"environment", "0".repeat(32)).argv,pythonVersion:report.pythonVersion,checks})});
     }finally{rmSync(dir,{recursive:true,force:true});}
   }

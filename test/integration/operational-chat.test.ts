@@ -178,7 +178,7 @@ test("capability questions are answered by current scoped configuration without 
 test("worker binary diagnostics are informational and grant no network capability",()=>{
   const s=fixture();try{
     const digest=sha256Digest("worker-environment");
-    const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true},toolInventory:{curlVersion:"8.14.1"}},async execute(){throw Error("a status query cannot execute tools");}};
+    const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true},toolInventory:{curlVersion:"8.14.1",tools:{curl:"8.14.1"}}},async execute(){throw Error("a status query cannot execute tools");}};
     const ops=new OperationalTools(s.store,{worker,online:false});
     const report=operationalCapabilityReport(profile,ops,()=>"ask");
     expect(report).toContain("curl 8.14.1 verified in the isolated image");

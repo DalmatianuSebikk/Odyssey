@@ -75,9 +75,10 @@ export const FIELD_WEB_WORKER_EGRESS_ACTION = "egress:worker.http";
 export const FIELD_WEB_WORKER_NETWORK_NOTICE =
   "WORKER NETWORK: the script runs in the qualified worker, which reaches the network only through Odyssey's proxy. " +
   "It connects to the declared origins only (an origin on 127.0.0.1 or localhost is the operator's own machine), " +
-  "with the HTTP methods the selected depth permits and at a bounded rate; anything else is refused with HTTP 403 and " +
+  "with the HTTP methods the selected depth permits; anything else is refused with HTTP 403 and " +
   "header X-Odyssey-Egress-Denied naming the reason. Excluded paths are refused on plain-HTTP origins. " +
-  "Every request and tunnel is audited.";
+  `The proxy passes at most ${FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN} requests per minute per origin and answers HTTP 429 beyond it, ` +
+  "so give a tool a delay or rate. Every request and tunnel is audited.";
 
 export interface FieldWebParameters {
   readonly fixtureId: string;

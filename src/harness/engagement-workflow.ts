@@ -25,6 +25,7 @@ import { ENGAGEMENT_LAB_DECLARATION, ENGAGEMENT_LAB_QUESTION, observeLabResponse
 import { WEB_ENGAGEMENT_DECLARATION, WEB_ENGAGEMENT_QUESTION, WEB_PYTHON_OUTPUT_SCHEMA, observeWebResponseRecords, observeWebPythonResult, assessWebPythonResult, describeWebPythonResult } from "../discovery/web-engagement/index.ts";
 import { engagementMissionFamily, isFieldWeb, isWebLaboratory } from "../contracts/engagement.ts";
 import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_WORKER_EGRESS_ACTION, FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, fieldDepthMethods, fieldWebDepth, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
+import { workerToolLines } from "../contracts/worker-tools.ts";
 import type { EgressAuditEntry } from "../execution/egress-proxy.ts";
 import type { AuditRecord } from "../contracts/types.ts";
 import type { FieldWebAcquirerFactory, FieldWebGate } from "../execution/field-web-executor.ts";
@@ -741,7 +742,7 @@ export class EngagementWorkflow {
       }
     } else receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, reservedBytes, now, leaseToken);
     const run = this.store.getRun(action.missionId, action.runId)!;
-    const timeoutMs = Math.min(30000, engagement.limits.wallMs - (Date.parse(now) - Date.parse(run.createdAt)),
+    const timeoutMs = Math.min(60000, engagement.limits.wallMs - (Date.parse(now) - Date.parse(run.createdAt)),
       Date.parse(engagement.authorization.validUntil) - Date.parse(now));
     const abort = new AbortController();
     const authorized = () => !abort.signal.aborted && !signal?.aborted && this.store.engagements.actionDispatchAllowed(action.missionId, engagementId, action.actionId, leaseToken, this.now());
@@ -878,7 +879,8 @@ export class EngagementWorkflow {
   private compileStep(run: RunRecord, engagementId: string, step: AssessmentStepRecord) {
     const { engagement, plan } = this.pins(engagementId);
     if (isFieldWeb(engagement.profile)) {
-      const field = compileFieldStep({ store: this.store, run, engagement, plan, step, now: this.now(), network: this.worker?.qualification.checks.egressProxy === true });
+      const field = compileFieldStep({ store: this.store, run, engagement, plan, step, now: this.now(), network: this.worker?.qualification.checks.egressProxy === true,
+        tools: workerToolLines(this.worker?.qualification.toolInventory?.tools ?? {}) });
       this.store.recordContextSnapshot(run.missionId, run.runId, field.provenance);
       this.store.recordUsage(run.missionId, run.runId, field.usage);
       return { request: field.request, provenance: field.provenance, cognition: null };

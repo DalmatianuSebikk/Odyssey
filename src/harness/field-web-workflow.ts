@@ -232,6 +232,8 @@ export interface FieldPythonState {
     readonly egress?: string } | null;
   /** The pinned worker is qualified for network reach: a script may contact the declared origins through the audited proxy. */
   readonly network?: boolean;
+  /** One prompt line per tool the pinned image really holds, from the qualification's inventory. */
+  readonly tools?: readonly string[];
   /** Digests of every saved script source: the same program cannot be authored twice. */
   readonly attemptedSources: readonly string[];
 }
@@ -303,8 +305,10 @@ export function compileFieldStep(input: {
   readonly now: IsoTimestamp;
   /** The pinned worker qualified for network reach; the step then states the proxy rules to the model. */
   readonly network?: boolean;
+  /** Prompt lines for the tools the pinned image holds; shown when Python is offered. */
+  readonly tools?: readonly string[];
 }): { readonly request: HalDomainReasoningRequest; readonly provenance: Compiled["provenance"]; readonly usage: Compiled["usage"] } {
-  const { store, run, engagement, plan, step, now, network } = input;
+  const { store, run, engagement, plan, step, now, network, tools } = input;
   const scope = engagement.fieldScope;
   const phase = plan.phases.find(item => item.phaseId === step.phaseId);
   if (!scope || !phase) throw new Error("Field web step has no scope or phase.");
@@ -337,6 +341,7 @@ export function compileFieldStep(input: {
     feedback: python.feedback && (compact ? { ...python.feedback, stdout: python.feedback.stdout.slice(0, 256), stderr: python.feedback.stderr.slice(-256) } : python.feedback),
     attemptedSources: python.attemptedSources,
     ...(network && python ? { network: true } : {}),
+    ...(tools && tools.length > 0 ? { tools } : {}),
   };
   const stateFor = (surface: FieldPythonState | null) => JSON.stringify({
     requiredAnalysis: engagement.requiredAnalysis === true,

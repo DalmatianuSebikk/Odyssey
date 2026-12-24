@@ -2,6 +2,7 @@ import {Buffer} from "node:buffer";
 
 import {randomUUID} from "node:crypto";
 import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
+import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
 import {CHAT_ADVISORY_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
 import type {ChandraSupervisor} from "../chandra/index.ts";
@@ -89,7 +90,7 @@ export function operationalCapabilityReport(profile:ProviderProfile|null,operati
     `- Harness status: ${access(HARNESS_STATUS_TOOL)}. Inspect the selected scope, tools and workflow routes without changing the mission.`,
     `Current HAL route: ${profile?local?"local Ollama (installation verified at tool dispatch)":supported?"configured HTTPS model provider (execution remains local)":"unsupported provider endpoint":"offline mock"}${profile?` · ${profile.model}`:""}.`,
     `- Isolated Python: ${access("odyssey_python")}. Odyssey can execute bounded scripts in a qualified immutable worker when configured.`,
-    ...(worker?[`- Docker worker: Python ${worker.pythonVersion}. ${worker.toolInventory?.curlVersion?`curl ${worker.toolInventory.curlVersion} verified in the isolated image.`:"curl version unavailable in this worker receipt."} Target-network isolation is ${worker.checks.noNetwork===true?"verified":"unverified"}; live read-only observations use the approved field engagement.`]:[]),
+    ...(worker?[`- Docker worker: Python ${worker.pythonVersion}. ${workerToolSummary(worker.toolInventory?.tools ?? {})} verified in the isolated image. Target-network isolation is ${worker.checks.noNetwork===true?"verified":"unverified"}; live read-only observations use the approved field engagement.`]:[]),
     `- Public CVE intelligence: ${access("odyssey_cve_lookup")}. ${operations?.options.online?"Live exact-ID NVD/OSV lookup enabled":"Offline advisory cache only; live refresh requires --online-advisories"}. Retrieved facts can extend model training knowledge.`,
     `- Detection verification: ${access("odyssey_verify_detection")}. Checks supplied labeled cases deterministically; actual rule execution needs its own evidence.`,
     "- Authorized assessment: a field survey of an origin the operator owns starts from the workstation Start panel or with `odyssey engagement start <origin>`; the operator names the origin and nothing in chat starts one. A qualified laboratory engagement runs its approved tools. CHANDRA checks each action. Local analysis of supplied data uses the local tool grants.",

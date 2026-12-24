@@ -304,7 +304,8 @@ test("a worker qualified for egress receives the survey's network rules and ever
       { kind: "connect", origin: "https://target.example:443", requestBytes: 300, responseBytes: 900, at: 0.1 },
     ] } };
   });
-  const worker: PythonWorker = { ...offline, qualification: { ...offline.qualification, checks: { ...offline.qualification.checks, egressProxy: true } } };
+  const worker: PythonWorker = { ...offline, qualification: { ...offline.qualification,
+    checks: { ...offline.qualification.checks, egressProxy: true }, toolInventory: { curlVersion: "8.14.1", tools: { curl: "8.14.1", ffuf: "2.1.0", dirb: null } } } };
   const { store, desk, seen } = rig(PYTHON_STEPS, worker);
   try {
     await desk.createField(INPUT);
@@ -330,6 +331,11 @@ test("a worker qualified for egress receives the survey's network rules and ever
     expect(python.feedback?.egress).toBe("worker network: 1 requests, 1 tunnels to declared origins; refused: origin-not-declared x1.");
     const messages = buildFieldWebMenuMessages(step, JSON.parse(step.assessmentStep!.state), step.allowedCapabilities ?? []);
     expect(JSON.stringify(messages[0])).toContain("WORKER NETWORK:");
+    // The model sees exactly the tools qualification verified inside the image.
+    expect(JSON.stringify(messages[0])).toContain("WORKER TOOLS");
+    expect(JSON.stringify(messages[0])).toContain("ffuf 2.1.0: ");
+    expect(JSON.stringify(messages[0])).toContain("curl 8.14.1: ");
+    expect(JSON.stringify(messages[0])).not.toContain("dirb");
   } finally { store.close(); }
 });
 

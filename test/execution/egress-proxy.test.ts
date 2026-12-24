@@ -65,10 +65,10 @@ describe("worker egress containers", () => {
       Config: { User: "65534:65534", OpenStdin: true, Tty: false, WorkingDir: "/tmp", Labels: spec.labels, Volumes: null, Env: ["HOME=/tmp"] },
       HostConfig: { NetworkMode: mode, ReadonlyRootfs: true, Privileged: false, CapAdd: null, CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges=true"],
         Binds: null, Mounts: null, VolumesFrom: null, Devices: [], DeviceRequests: null, DeviceCgroupRules: null, GroupAdd: null, PortBindings: {},
-        PublishAllPorts: false, IpcMode: "none", PidMode: "", UTSMode: "", CgroupnsMode: "private", Runtime: "runc", PidsLimit: 16, Memory: 134217728,
-        MemorySwap: 134217728, NanoCpus: 1000000000, Tmpfs: { "/tmp": "rw,noexec,nosuid,nodev,size=16m,mode=1777" }, LogConfig: { Type: "none", Config: {} },
+        PublishAllPorts: false, IpcMode: "none", PidMode: "", UTSMode: "", CgroupnsMode: "private", Runtime: "runc", PidsLimit: 64, Memory: 536870912,
+        MemorySwap: 536870912, NanoCpus: 1000000000, Tmpfs: { "/tmp": "rw,noexec,nosuid,nodev,size=64m,mode=1777" }, LogConfig: { Type: "none", Config: {} },
         RestartPolicy: { Name: "no", MaximumRetryCount: 0 }, AutoRemove: true,
-        Ulimits: [{ Name: "core", Soft: 0, Hard: 0 }, { Name: "nofile", Soft: 64, Hard: 64 }], MaskedPaths: ["/proc/kcore"], ReadonlyPaths: ["/proc/sys"] } };
+        Ulimits: [{ Name: "core", Soft: 0, Hard: 0 }, { Name: "nofile", Soft: 256, Hard: 256 }], MaskedPaths: ["/proc/kcore"], ReadonlyPaths: ["/proc/sys"] } };
   }
 
   function proxyInspection(spec: ReturnType<typeof egressProxyContainerArguments>, networks: readonly string[]) {
@@ -244,5 +244,45 @@ describe("worker egress proxy guest", () => {
       guest.kill(9);
       target.stop();
     }
+  });
+
+  test("a declared plain-HTTP origin becomes a tunnel only when every method is allowed", async () => {
+    if (!python) return;
+    const hits: string[] = [];
+    const target = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: request => {
+      hits.push(`${request.method} ${request.url}`);
+      return new Response(`hit ${request.method} ${request.url}`, { headers: { connection: "close" } });
+    } });
+    const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: request => new Response(request.url) });
+    const port = probe.port;
+    probe.stop();
+    const origin = `http://127.0.0.1:${target.port}`;
+    const connect = `CONNECT 127.0.0.1:${target.port} HTTP/1.1\r\nHost: 127.0.0.1:${target.port}\r\n\r\n`;
+    const inner = `GET /through-tunnel HTTP/1.1\r\nHost: 127.0.0.1:${target.port}\r\nConnection: close\r\n\r\n`;
+    for (const [methods, tunnels] of [["GET", false], ["*", true]] as const) {
+      hits.length = 0;
+      const guest = spawnGuest(port);
+      try {
+        guest.stdin.write(JSON.stringify({ origins: [origin], methods: [methods], excludePaths: ["/secret"], perMinute: 60,
+          hostGateway: "127.0.0.1", lifetimeSeconds: 30 }) + "\n");
+        await guest.stdin.flush();
+        await awaitGuest(port);
+        const answer = await exchange(port, connect + inner);
+        // A tunnel hides its method and path, so it is reserved for the depth that allows every method.
+        if (tunnels) {
+          expect(answer).toMatch(/^HTTP\/1\.1 200[\s\S]*hit GET http:\/\/127\.0\.0\.1:\d+\/through-tunnel/);
+        } else {
+          expect(answer).toContain("X-Odyssey-Egress-Denied: origin-not-declared");
+        }
+        guest.stdin.end();
+        expect(await guest.exited).toBe(0);
+        const entries = parseEgressAudit(await new Response(guest.stdout).text());
+        expect(entries.some(entry => entry.kind === "connect" && entry.origin === origin)).toBe(tunnels);
+      } finally {
+        guest.kill(9);
+      }
+      expect(hits).toEqual(tunnels ? ["GET http://127.0.0.1:" + target.port + "/through-tunnel"] : []);
+    }
+    target.stop();
   });
 });

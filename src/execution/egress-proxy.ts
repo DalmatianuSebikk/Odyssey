@@ -271,14 +271,20 @@ def forward(conn,method,target,headers,rest):
         upstream.close()
         log({"kind":"http","method":method[:32],"origin":origin,"path":path[:MAX_FIELD],"status":status,"requestBytes":len(body),"responseBytes":received})
 
-def tunnel(conn,authority):
+def tunnel(conn,authority,rest=b""):
     host,port=split_host_port(authority,443)
     routed=route("https",host,port)
+    scheme="https"
+    # A plain-HTTP origin is tunneled only where every method is already allowed: a tunnel hides its
+    # requests, so it must never widen a narrower depth.
+    if routed is None and ANY_METHOD:
+        routed=route("http",host,port)
+        scheme="http"
     if routed is None:
         return refuse(conn,403,"origin-not-declared",origin="https://"+authority[:MAX_FIELD])
     name,target_host,port=routed
-    origin="https://"+name+":"+str(port)
-    if not admit(("https",name,port)):
+    origin=scheme+"://"+name+":"+str(port)
+    if not admit((scheme,name,port)):
         return refuse(conn,429,"rate-limited",origin=origin)
     try:
         upstream=socket.create_connection((target_host,port),CONNECT_TIMEOUT)
@@ -313,6 +319,15 @@ def tunnel(conn,authority):
     except OSError:
         upstream.close()
         return
+    if rest:
+        # Bytes the client sent behind its CONNECT line belong inside the tunnel.
+        try:
+            upstream.sendall(rest)
+            sent[0]+=len(rest)
+        except OSError:
+            close_both()
+            upstream.close()
+            return
     conn.settimeout(TUNNEL_IDLE)
     upstream.settimeout(TUNNEL_IDLE)
     timer=threading.Timer(TUNNEL_MAX,close_both)
@@ -335,7 +350,7 @@ def serve(conn):
             return
         parts=line.split()
         if len(parts)==3 and parts[0]=="CONNECT":
-            tunnel(conn,parts[1])
+            tunnel(conn,parts[1],rest)
         elif len(parts)==3 and parts[2].startswith("HTTP/") and parts[1].startswith("http://") and re.match(r"^[!#$%&'*+.^_\x60|~0-9A-Za-z-]{1,32}$",parts[0]):
             forward(conn,parts[0],parts[1],headers,rest)
         else:
