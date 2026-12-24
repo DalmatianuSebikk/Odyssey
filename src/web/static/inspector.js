@@ -72,18 +72,80 @@ function statusTone(status) {
   return "muted";
 }
 
-function componentSummaryLine(key, data) {
+function resolveChatContextMetrics(ae, conversationContext, contextBudget, inConversation) {
+  if (!inConversation) return null;
+  const providerWindow = Number.isSafeInteger(contextBudget?.providerContextWindowTokens) && contextBudget.providerContextWindowTokens > 0
+    ? contextBudget.providerContextWindowTokens
+    : null;
+  const p = conversationContext?.profile ?? null;
+  if (p) {
+    const used = Number.isFinite(p.total) ? p.total : 0;
+    const hardLimit = Number.isFinite(p.hardLimit) && p.hardLimit > 0 ? p.hardLimit : (ae?.effectiveLimits?.hardLimit ?? 16000);
+    const softBudget = Number.isFinite(p.softBudget) && p.softBudget > 0 ? p.softBudget : (ae?.effectiveLimits?.softBudget ?? hardLimit);
+    const budget = providerWindow ?? hardLimit;
+    const remaining = Math.max(0, budget - used);
+    const pct = budget > 0 ? Math.min(100, Math.round((used / budget) * 1000) / 10) : 0;
+    return {
+      fresh: false,
+      used,
+      budget,
+      remaining,
+      pct,
+      softBudget,
+      hardLimit,
+      providerWindow,
+      stage: p.stage ?? "normal",
+      through: conversationContext.through ?? null,
+      included: p.included ?? 0,
+      excluded: p.excluded ?? 0,
+      system: p.system ?? 0,
+      history: p.history ?? 0,
+      current: p.current ?? 0,
+      mission: p.mission ?? 0,
+      sources: p.sources ?? 0,
+      provider: conversationContext.provider ?? null,
+    };
+  }
+  const hardLimit = contextBudget?.effective?.hardLimit ?? ae?.effectiveLimits?.hardLimit ?? 16000;
+  const softBudget = contextBudget?.effective?.softBudget ?? ae?.effectiveLimits?.softBudget ?? hardLimit;
+  const budget = providerWindow ?? hardLimit;
+  return {
+    fresh: true,
+    used: 0,
+    budget,
+    remaining: budget,
+    pct: 0,
+    softBudget,
+    hardLimit,
+    providerWindow,
+    stage: "normal",
+    through: 0,
+    included: 0,
+    excluded: 0,
+    system: 0,
+    history: 0,
+    current: 0,
+    mission: 0,
+    sources: 0,
+    provider: null,
+  };
+}
+
+function componentSummaryLine(key, data, chatCtx = null) {
   if (!data) return "Connecting…";
   if (key === "hal") return data.mode === "mock" ? `Mock · ${data.model ?? "offline"}` : `${data.provider ?? "provider"} · ${data.model ?? "N/A"}`;
   if (key === "sal") return data.available ? `${data.reviewCount} review(s)` : "Not configured";
-  if (key === "ae35") return data.utilizationPct !== null ? `${fmtPct(data.utilizationPct)} est. context` : `${data.accounting?.recordCount ?? 0} usage record(s)`;
+  if (key === "ae35") {
+    if (chatCtx) return `${fmtPct(chatCtx.pct)} used · ${fmtNum(chatCtx.remaining)} left`;
+    return data.utilizationPct !== null ? `${fmtPct(data.utilizationPct)} est. context` : `${data.accounting?.recordCount ?? 0} usage record(s)`;
+  }
   if (key === "monolith") return `${data.missionCount} mission(s) · ${data.evidenceCount} evidence`;
   if (key === "chandra") return `${data.decisionCounts?.allowed ?? 0} allow · ${data.decisionCounts?.denied ?? 0} deny`;
   if (key === "discovery") return `${data.domains?.length ?? 0} domain(s) registered`;
   return data.role ?? "";
 }
 
-function renderComponentDetails(system, selectedId, activeMissionId, activeConversationId, chatActive) {
+function renderComponentDetails(system, selectedId, activeMissionId, activeConversationId, chatActive, chatCtx = null) {
   const box = document.createElement("div");
   box.className = "inspector-detail-body";
 
@@ -184,27 +246,64 @@ function renderComponentDetails(system, selectedId, activeMissionId, activeConve
 
   if (selectedId === "AE-35") {
     const ae = c.ae35;
-    const utilRows = [
-      makeRow("Context utilization", fmtPct(ae.utilizationPct), true),
-      makeRow("Utilization basis", ae.utilizationBasis ?? "N/A", true),
-      makeRow("Soft / hard budget", `${fmtNum(ae.effectiveLimits.softBudget)} / ${fmtNum(ae.effectiveLimits.hardLimit)}`, true),
-      makeRow("Model capacity", fmtNum(ae.effectiveLimits.modelContextCapacity), true),
-      makeRow("Retrieved evidence", fmtNum(ae.retrievedEvidenceCount), true),
-      makeRow("Omissions", fmtNum(ae.omissionCount), true),
-    ];
-
-    if (typeof ae.utilizationPct === "number") {
+    if (chatCtx) {
+      const breakdownParts = [
+        `Sys ${fmtNum(chatCtx.system)}`,
+        `Hist ${fmtNum(chatCtx.history)}`,
+        `Prompt ${fmtNum(chatCtx.current)}`,
+      ];
+      if (chatCtx.mission > 0) breakdownParts.push(`Mission ${fmtNum(chatCtx.mission)}`);
+      if (chatCtx.sources > 0) breakdownParts.push(`Sources ${fmtNum(chatCtx.sources)}`);
+      const chatRows = [
+        makeRow("Scope", chatCtx.fresh ? "Current chat (new)" : `Current chat (msg #${chatCtx.through})`, true),
+        makeRow("Context used", `${fmtNum(chatCtx.used)} / ${fmtNum(chatCtx.budget)} (${fmtPct(chatCtx.pct)})`, true),
+        makeRow("Remaining", `${fmtNum(chatCtx.remaining)} est. units`, true),
+        makeRow("Budget stage", `${chatCtx.stage} · soft ${fmtNum(chatCtx.softBudget)} / hard ${fmtNum(chatCtx.hardLimit)}`, true),
+        ...(chatCtx.providerWindow ? [makeRow("Provider window", `${fmtNum(chatCtx.providerWindow)} tokens`, true)] : []),
+        makeRow("Breakdown", breakdownParts.join(" · "), true),
+        makeRow("History messages", `${fmtNum(chatCtx.included)} included · ${fmtNum(chatCtx.excluded)} omitted`, true),
+      ];
       const meter = document.createElement("div");
       meter.className = "util-bar";
       const fill = document.createElement("div");
       fill.className = "util-fill";
-      fill.style.width = `${Math.min(100, Math.round(ae.utilizationPct))}%`;
+      fill.style.width = `${Math.min(100, Math.round(chatCtx.pct))}%`;
+      if (chatCtx.pct >= 90) fill.style.background = "var(--status-error)";
+      else if (chatCtx.pct >= 75) fill.style.background = "var(--status-warning)";
       meter.appendChild(fill);
-      utilRows.unshift(meter);
-    }
-    box.appendChild(makeSection("Context diagnostics", utilRows));
+      chatRows.unshift(meter);
+      box.appendChild(makeSection("Current chat context", chatRows));
 
-    box.appendChild(makeSection("Provider-reported tokens", [
+      if (chatCtx.provider) {
+        box.appendChild(makeSection("Last turn tokens (this chat)", [
+          makeRow("Input tokens", fmtNum(chatCtx.provider.input), true),
+          makeRow("Output tokens", fmtNum(chatCtx.provider.output), true),
+          makeRow("Cached tokens", fmtNum(chatCtx.provider.cacheRead), true),
+          makeRow("Reasoning tokens", fmtNum(chatCtx.provider.reasoning), true),
+        ]));
+      }
+    } else {
+      const utilRows = [
+        makeRow("Context utilization", fmtPct(ae.utilizationPct), true),
+        makeRow("Utilization basis", ae.utilizationBasis ?? "N/A", true),
+        makeRow("Soft / hard budget", `${fmtNum(ae.effectiveLimits.softBudget)} / ${fmtNum(ae.effectiveLimits.hardLimit)}`, true),
+        makeRow("Model capacity", fmtNum(ae.effectiveLimits.modelContextCapacity), true),
+        makeRow("Retrieved evidence", fmtNum(ae.retrievedEvidenceCount), true),
+        makeRow("Omissions", fmtNum(ae.omissionCount), true),
+      ];
+      if (typeof ae.utilizationPct === "number") {
+        const meter = document.createElement("div");
+        meter.className = "util-bar";
+        const fill = document.createElement("div");
+        fill.className = "util-fill";
+        fill.style.width = `${Math.min(100, Math.round(ae.utilizationPct))}%`;
+        meter.appendChild(fill);
+        utilRows.unshift(meter);
+      }
+      box.appendChild(makeSection("Context diagnostics", utilRows));
+    }
+
+    box.appendChild(makeSection("Workspace token totals", [
       makeRow("Input tokens", fmtNum(ae.accounting.providerReported.inputTokens), true),
       makeRow("Output tokens", fmtNum(ae.accounting.providerReported.outputTokens), true),
       makeRow("Cached tokens", fmtNum(ae.accounting.providerReported.cachedInputTokens), true),
@@ -332,7 +431,8 @@ function renderComponentDetails(system, selectedId, activeMissionId, activeConve
 }
 
 export function renderSystemInspector(container, options) {
-  const { system, selectedComponent, onSelectComponent, activeMissionId, activeConversationId } = options;
+  const { system, selectedComponent, onSelectComponent, activeMissionId, activeConversationId, conversationContext, contextBudget, inConversation } = options;
+  const chatCtx = resolveChatContextMetrics(system?.components?.ae35 ?? null, conversationContext ?? null, contextBudget ?? null, Boolean(inConversation));
   const hadFocus=container.querySelector(".comp-row:focus")!==null;
   container.replaceChildren();
 
@@ -350,7 +450,7 @@ export function renderSystemInspector(container, options) {
 
   for (const meta of COMPONENT_ORDER) {
     const data = system?.components?.[meta.key] ?? null;
-    const chatActive = meta.key==="hal" && options.chatActive && data?.status==="standby";
+    const chatActive = meta.key==="hal" && options.chatActive && (data?.status==="standby" || data?.status==="ready");
     const status = chatActive ? "active" : data?.status ?? "unavailable";
     const btn = document.createElement("button");
     btn.type = "button";
@@ -373,7 +473,7 @@ export function renderSystemInspector(container, options) {
     title.textContent = meta.id;
     const role = document.createElement("span");
     role.className = "comp-role";
-    role.textContent = componentSummaryLine(meta.key, data);
+    role.textContent = componentSummaryLine(meta.key, data, meta.key === "ae35" ? chatCtx : null);
     nameWrap.append(title, role);
     const symbol=document.createElement("span");
     symbol.className="component-symbol";
@@ -400,8 +500,8 @@ export function renderSystemInspector(container, options) {
   details.setAttribute("role","tabpanel");
   details.setAttribute("aria-labelledby","inspect-"+activeMeta.key);
   details.tabIndex=0;
-  details.append(detailHead,renderComponentDetails(system,selectedComponent,activeMissionId,activeConversationId,options.chatActive));
+  details.append(detailHead,renderComponentDetails(system,selectedComponent,activeMissionId,activeConversationId,options.chatActive,chatCtx));
   container.append(details);
 }
 
-export { COMPONENT_ORDER, STATUS_LABELS, statusTone, fmtNum, fmtMs, fmtPct, makePill, makeRow, componentSummaryLine };
+export { COMPONENT_ORDER, STATUS_LABELS, statusTone, fmtNum, fmtMs, fmtPct, makePill, makeRow, componentSummaryLine, resolveChatContextMetrics };

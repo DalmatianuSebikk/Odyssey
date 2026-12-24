@@ -205,7 +205,8 @@ export function buildSystemInspection(input: SystemInspectionInput) {
       : "standby";
 
   const latestSnapshot = allSnapshots[0] ?? null;
-  const latestContextUsage = [...allUsage].reverse().find((u) => u.operation.includes("context")) ?? null;
+  const latestContextUsage =
+    [...allUsage].reverse().find((u) => u.operation.includes("context") || u.operation === "ae35.conversation-compile") ?? null;
   const latestHalUsage = [...allUsage].reverse().find((u) => u.operation.startsWith("hal.")) ?? null;
 
   const providerInputTotal = sumNullable(allUsage.map((u) => u.providerTokens.input));
@@ -218,10 +219,19 @@ export function buildSystemInspection(input: SystemInspectionInput) {
   const allowedDecisions = allAudit.filter((a) => a.decision === "allow").length;
   const deniedDecisions = allAudit.filter((a) => a.decision === "deny").length;
 
-  const lastEstimatedUnits = latestSnapshot?.estimatedTotalUnits ?? latestContextUsage?.estimatedInputUnits ?? null;
+  const useConversationCompile =
+    latestContextUsage !== null &&
+    (latestSnapshot === null || latestContextUsage.recordedAt.localeCompare(latestSnapshot.createdAt) >= 0);
+  const compileProfile = useConversationCompile ? latestContextUsage.conversationLayers?.profile ?? null : null;
+  const lastEstimatedUnits = useConversationCompile
+    ? (compileProfile?.total ?? latestContextUsage.estimatedInputUnits ?? null)
+    : (latestSnapshot?.estimatedTotalUnits ?? null);
+  const utilizationCapacity =
+    (compileProfile && compileProfile.hardLimit > 0 ? compileProfile.hardLimit : null) ??
+    effectiveLimits.modelContextCapacity;
   const utilizationPct =
-    lastEstimatedUnits !== null && effectiveLimits.modelContextCapacity > 0
-      ? Math.min(100, Math.round((lastEstimatedUnits / effectiveLimits.modelContextCapacity) * 1000) / 10)
+    lastEstimatedUnits !== null && utilizationCapacity > 0
+      ? Math.min(100, Math.round((lastEstimatedUnits / utilizationCapacity) * 1000) / 10)
       : null;
 
   const focusMission = input.focusMissionId !== null ? input.store.getMission(input.focusMissionId as MissionId) : null;
@@ -289,8 +299,8 @@ export function buildSystemInspection(input: SystemInspectionInput) {
         lastEstimatedUnits,
         utilizationPct,
         utilizationBasis: lastEstimatedUnits === null ? null : "local-estimate",
-        retrievedEvidenceCount: latestSnapshot?.manifest.length ?? null,
-        omissionCount: latestSnapshot?.omissions.length ?? null,
+        retrievedEvidenceCount: useConversationCompile ? (compileProfile?.included ?? null) : (latestSnapshot?.manifest.length ?? null),
+        omissionCount: useConversationCompile ? (compileProfile?.excluded ?? null) : (latestSnapshot?.omissions.length ?? null),
         softBudgetExceeded: latestSnapshot?.softBudgetExceeded ?? null,
         requiredContextBlocked: latestSnapshot?.requiredContextBlocked ?? null,
         blockedReason: latestSnapshot?.blockedReason ?? null,
@@ -464,10 +474,21 @@ export function buildTelemetryReport(input: {
 
   const effectiveLimits = input.limits ?? M0_DEFAULT_LIMITS;
   const latestSnapshot = allSnapshots.length > 0 ? allSnapshots[allSnapshots.length - 1] ?? null : null;
-  const lastContextUnits = latestSnapshot?.estimatedTotalUnits ?? null;
+  const latestContextUsage =
+    [...allUsage].reverse().find((u) => u.operation.includes("context") || u.operation === "ae35.conversation-compile") ?? null;
+  const useConversationCompile =
+    latestContextUsage !== null &&
+    (latestSnapshot === null || latestContextUsage.recordedAt.localeCompare(latestSnapshot.createdAt) >= 0);
+  const compileProfile = useConversationCompile ? latestContextUsage.conversationLayers?.profile ?? null : null;
+  const lastContextUnits = useConversationCompile
+    ? (compileProfile?.total ?? latestContextUsage.estimatedInputUnits ?? null)
+    : (latestSnapshot?.estimatedTotalUnits ?? null);
+  const contextCapacity =
+    (compileProfile && compileProfile.hardLimit > 0 ? compileProfile.hardLimit : null) ??
+    effectiveLimits.modelContextCapacity;
   const contextUtilizationPct =
-    lastContextUnits !== null && effectiveLimits.modelContextCapacity > 0
-      ? Math.min(100, Math.round((lastContextUnits / effectiveLimits.modelContextCapacity) * 1000) / 10)
+    lastContextUnits !== null && contextCapacity > 0
+      ? Math.min(100, Math.round((lastContextUnits / contextCapacity) * 1000) / 10)
       : null;
 
   const byComponentMap = new Map<

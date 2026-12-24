@@ -307,12 +307,16 @@ function renderNavigation() {
 }
 
 function renderInspector() {
+  const inConversation = state.activeView === "conversation";
   renderSystemInspector(els.inspectorContent, {
     system: state.system,
     chatActive: state.streaming,
     selectedComponent: state.selectedComponent,
     activeMissionId: viewMission(state),
-    activeConversationId: state.activeView==="conversation"?state.activeConversationId:null,
+    activeConversationId: inConversation ? state.activeConversationId : null,
+    inConversation,
+    conversationContext: inConversation ? state.conversationContext : null,
+    contextBudget: state.contextBudget?.consumers?.hal ?? null,
     onSelectComponent: (id) => {
       state.selectedComponent = id;
       renderInspector();
@@ -1336,6 +1340,7 @@ async function startNewConversation() {
   resetConversation();
   updateHeaderAndLens();
   renderConversationView();
+  renderInspector();
   composerInputEl?.focus();
 }
 
@@ -1632,6 +1637,7 @@ async function sendChatMessage() {
           state.conversationContext = payload.context??null;
           state.nextTask=null;
           state.taskDraft=null;
+          renderInspector();
         }
         if (payload.omittedMessages > 0 && reply?.role==="assistant") {
           turnOmissions.set(reply,{

@@ -14,7 +14,7 @@ _2026-12-24 · Post-v0.3.0 Upgrade + Independent Code Review Hardening (local co
 
 **Relevant files.** `src/hal/provider/{openai-compatible,anthropic,adapter,report-tools,field-web-menu}.ts`, `src/web/{api,workflow-proposal}.ts`, `src/web/static/{turn-activity,app,settings,workflow-proposals,styles}.*`, `src/cli/{connections,main}.ts`, `src/execution/{python-worker,egress-proxy,field-web-page}.ts`, `src/ae35/smart-pipe.ts`, `src/discovery/{source-code-review/zero-day-scanner,cve-applicability/version}.ts`, `src/harness/{field-web-cognition,field-web-workflow,engagement-workflow}.ts`, `src/mcp/{utilities,operational-tools,tool-client,odyssey-server}.ts`, `test/integration/redteam-mcp-cognition.test.ts`.
 
-**Validation.** `bun check`: 0 errors in 615 files. Full `bun test`: 2,235 pass, 0 fail (28,638 assertions, 225 files). Python `unittest`: 6 + 11 pass.
+**Validation.** `bun check`: 0 errors in 615 files. `bun test test/web/`: 213 pass, 0 fail (4,369 assertions, 20 files); last full `bun test`: 2,235 pass, 0 fail. Python `unittest`: 6 + 11 pass.
 
 **Blockers / open items.** Nothing pushed (`origin/main` at `e77112d`). Workstation must be restarted (`odyssey serve`) + browser hard-refreshed to load fixes. Future work: inspect Cybermes binary/tools for deeper integration, expand Docker security-worker image (`httpx`/`katana`/`subfinder`/`nuclei`/`semgrep`, multi-arch), and add persistent per-mission Docker sessions + authenticated cookie jars on `web.fetch`.
 

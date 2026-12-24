@@ -576,6 +576,39 @@ describe("M2 Web Application API & Interface", () => {
     expect(res.status).toBe(204);
     expect(res.headers["Content-Security-Policy"]).toContain("default-src 'self'");
   });
+
+  test("GET /api/system reflects latest ae35.conversation-compile context instead of staying pinned to stale snapshots", async () => {
+    const { handle, store } = buildTestHandler();
+    try {
+      const chatRes = await handle({
+        method: "POST",
+        path: "/api/chat/stream",
+        query: {},
+        headers: authedHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify({ message: "Summarize the current target scope." }),
+      });
+      expect(chatRes.status).toBe(200);
+      if (chatRes.stream) {
+        const reader = chatRes.stream.getReader();
+        while (!(await reader.read()).done) {}
+      }
+
+      const sysRes = await handle({
+        method: "GET",
+        path: "/api/system",
+        query: {},
+        headers: authedHeaders(),
+        body: null,
+      });
+      expect(sysRes.status).toBe(200);
+      const sys = JSON.parse(sysRes.body);
+      expect(sys.components.ae35.lastEstimatedUnits).toBeGreaterThan(0);
+      expect(sys.components.ae35.utilizationPct).toBeGreaterThan(0);
+      expect(sys.components.ae35.utilizationPct).toBeLessThan(100);
+    } finally {
+      store.close();
+    }
+  });
 });
 
 test("P1 missing cancellation ID cannot stop unrelated conversations",async()=>{
