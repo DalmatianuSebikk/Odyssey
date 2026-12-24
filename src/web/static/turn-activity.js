@@ -8,15 +8,65 @@ const stages={included:"In context",reading:"Reading",approval:"Awaiting approva
 export function startTurnActivity(){
   const started=performance.now();
   const status=node("span",null,"turn-status");
-  status.dataset.phase="thinking";
+  status.dataset.phase="waiting";
   const dot=node("span",null,"turn-dot");
   dot.setAttribute("aria-hidden","true");
-  const phase=node("span","Thinking");
+  const phase=node("span","Waiting for provider…");
   phase.setAttribute("role","status");
   const clock=node("span","0s","mono");
   clock.setAttribute("aria-hidden","true");
   status.append(dot,phase,clock);
-  const timer=setInterval(()=>{clock.textContent=Math.floor((performance.now()-started)/1000)+"s";},1000);
+
+  let livePhase="waiting";
+  let liveToolName="";
+  let liveLabel="";
+  let lastTokenAt=0;
+  let liveThinkingChars=0;
+  let liveToolChars=0;
+  let liveTextChars=0;
+
+  function formatChars(n){
+    if(n>=1000)return `${(n/1000).toFixed(1)}k`;
+    return `${n}`;
+  }
+
+  function renderLiveStatus(){
+    if(livePhase==="tool"||livePhase==="approval"){
+      status.dataset.phase=livePhase==="approval"?"waiting":"tool";
+      phase.textContent=liveLabel;
+      return;
+    }
+    const now=performance.now();
+    const idleSecs=lastTokenAt>0?Math.floor((now-lastTokenAt)/1000):null;
+    if(livePhase==="waiting"){
+      status.dataset.phase="waiting";
+      phase.textContent="Waiting for provider…";
+      return;
+    }
+    if(idleSecs!==null&&idleSecs>=10){
+      status.dataset.phase="stalled";
+      if(livePhase==="thinking")phase.textContent=`Thinking · waiting for next token (${idleSecs}s idle)`;
+      else if(livePhase==="tool-call")phase.textContent=`Preparing ${liveToolName||"tool"} · waiting (${idleSecs}s idle)`;
+      else phase.textContent=`Responding · waiting for next token (${idleSecs}s idle)`;
+      return;
+    }
+    if(livePhase==="thinking"){
+      status.dataset.phase="thinking";
+      phase.textContent=liveThinkingChars>0?`Thinking · live (${formatChars(liveThinkingChars)})`:"Thinking · live";
+    }else if(livePhase==="tool-call"){
+      status.dataset.phase="tool-call";
+      const target=liveToolName||"tool call";
+      phase.textContent=liveToolChars>0?`Preparing ${target} · live (${formatChars(liveToolChars)})`:`Preparing ${target} · live`;
+    }else{
+      status.dataset.phase="responding";
+      phase.textContent=liveTextChars>0?`Responding · live (${formatChars(liveTextChars)})`:"Responding · live";
+    }
+  }
+
+  const timer=setInterval(()=>{
+    clock.textContent=Math.floor((performance.now()-started)/1000)+"s";
+    renderLiveStatus();
+  },1000);
 
   const panel=node("details",null,"turn-activity");
   const summary=node("summary","Activity");
@@ -42,11 +92,6 @@ export function startTurnActivity(){
   panel.hidden=true;
   const rows=new Map();
 
-  function setPhase(kind,text){
-    status.dataset.phase=kind;
-    phase.textContent=text;
-  }
-
   function appendThinking(chunk){
     if(typeof chunk!=="string"||!chunk)return;
     if(!thinkingOpen){
@@ -68,7 +113,43 @@ export function startTurnActivity(){
     panel.hidden=false;
     const totalMs=thinkingAccumulatedMs+(thinkingPhaseStart!==null?performance.now()-thinkingPhaseStart:0);
     thinkingSummary.textContent=`Thinking… (${(totalMs/1000).toFixed(1)}s)`;
-    setPhase("thinking","Thinking");
+    livePhase="thinking";
+    liveThinkingChars=Math.max(liveThinkingChars,thinkingCharsRendered);
+    lastTokenAt=performance.now();
+    renderLiveStatus();
+  }
+
+  function recordProgress(payload){
+    if(!payload||typeof payload!=="object")return;
+    const p=payload.phase;
+    if(p!=="waiting"&&p!=="thinking"&&p!=="tool-call"&&p!=="responding")return;
+    if(typeof payload.toolName==="string"&&/^[a-zA-Z0-9._-]{1,128}$/.test(payload.toolName)){
+      liveToolName=payload.toolName;
+    }
+    if(typeof payload.thinkingChars==="number"&&Number.isFinite(payload.thinkingChars)){
+      liveThinkingChars=Math.max(0,payload.thinkingChars);
+    }
+    if(typeof payload.toolChars==="number"&&Number.isFinite(payload.toolChars)){
+      liveToolChars=Math.max(0,payload.toolChars);
+    }
+    if(typeof payload.textChars==="number"&&Number.isFinite(payload.textChars)){
+      liveTextChars=Math.max(0,payload.textChars);
+    }
+    if(p==="waiting"){
+      livePhase="waiting";
+      liveToolName="";
+      lastTokenAt=0;
+      liveThinkingChars=0;
+      liveToolChars=0;
+      liveTextChars=0;
+    }else{
+      if(p==="tool-call")closeThinking();
+      livePhase=p;
+      if(typeof payload.tokenEvents==="number"&&payload.tokenEvents>0){
+        lastTokenAt=performance.now();
+      }
+    }
+    renderLiveStatus();
   }
 
   function closeThinking(){
@@ -121,10 +202,23 @@ export function startTurnActivity(){
     entry.label.dataset.state=state;
     panel.hidden=false;
     summary.textContent="Activity · "+rows.size;
-    if(state==="approval")setPhase("waiting","Awaiting approval");
-    else if(state==="running")setPhase("tool",`Running ${name}`);
-    else if(state==="reading")setPhase("tool",`Reading ${name}`);
-    else setPhase("thinking","Thinking");
+    if(state==="approval"){
+      livePhase="approval";
+      liveLabel="Awaiting approval";
+      renderLiveStatus();
+    }else if(state==="running"){
+      livePhase="tool";
+      liveLabel=`Running ${name}`;
+      renderLiveStatus();
+    }else if(state==="reading"){
+      livePhase="tool";
+      liveLabel=`Reading ${name}`;
+      renderLiveStatus();
+    }else{
+      livePhase="waiting";
+      lastTokenAt=0;
+      renderLiveStatus();
+    }
   }
 
   function finish(metrics){
@@ -155,11 +249,20 @@ export function startTurnActivity(){
     status,
     panel,
     record,
+    progress: recordProgress,
     think: appendThinking,
+    markDelta(chars){
+      livePhase="responding";
+      if(typeof chars==="number"&&chars>0)liveTextChars+=chars;
+      lastTokenAt=performance.now();
+      renderLiveStatus();
+    },
     finish,
     respond(){
       closeThinking();
-      setPhase("responding","Responding");
+      livePhase="responding";
+      lastTokenAt=performance.now();
+      renderLiveStatus();
     },
   };
 }

@@ -254,6 +254,11 @@ export async function parseOpenAiChatStream(input: {
   readonly responseHeaders: Readonly<Record<string, string>>;
   readonly onDelta: (delta: string) => void;
   readonly onThinking?: (delta: string) => void;
+  readonly onActivity?: (event: {
+    readonly phase: "thinking" | "tool-call" | "responding";
+    readonly chars: number;
+    readonly toolName?: string;
+  }) => void;
   readonly allowToolCalls?: boolean;
   readonly includeReasoningInToolPayload?: boolean;
   readonly maxBytes?: number;
@@ -359,6 +364,7 @@ export async function parseOpenAiChatStream(input: {
             if (reasoning !== null) {
               sawReasoningContent = true;
               reasoningChunks.push(reasoning);
+              input.onActivity?.({ phase: "thinking", chars: reasoning.length });
               input.onThinking?.(reasoning);
             }
             if (input.allowToolCalls && Array.isArray(delta["tool_calls"])) {
@@ -370,19 +376,37 @@ export async function parseOpenAiChatStream(input: {
                       ? Math.max(...toolCalls.keys())
                       : toolCalls.size);
                 const entry = toolCalls.get(idx) ?? { id: "", type: "function", name: "", arguments: "" };
-                if (typeof rawCall["id"] === "string" && rawCall["id"]) entry.id = rawCall["id"];
+                let toolDeltaChars = 0;
+                if (typeof rawCall["id"] === "string" && rawCall["id"]) {
+                  entry.id = rawCall["id"];
+                  toolDeltaChars += rawCall["id"].length;
+                }
                 if (typeof rawCall["type"] === "string" && rawCall["type"]) entry.type = rawCall["type"];
                 if (isPlainObject(rawCall["function"])) {
-                  if (typeof rawCall["function"]["name"] === "string") entry.name += rawCall["function"]["name"];
-                  if (typeof rawCall["function"]["arguments"] === "string") entry.arguments += rawCall["function"]["arguments"];
+                  if (typeof rawCall["function"]["name"] === "string") {
+                    entry.name += rawCall["function"]["name"];
+                    toolDeltaChars += rawCall["function"]["name"].length;
+                  }
+                  if (typeof rawCall["function"]["arguments"] === "string") {
+                    entry.arguments += rawCall["function"]["arguments"];
+                    toolDeltaChars += rawCall["function"]["arguments"].length;
+                  }
                 }
                 toolCalls.set(idx, entry);
+                if (toolDeltaChars > 0) {
+                  input.onActivity?.({
+                    phase: "tool-call",
+                    chars: toolDeltaChars,
+                    ...(entry.name ? { toolName: entry.name } : {}),
+                  });
+                }
               }
             }
             const text = extractMessageText(delta, true, input.allowToolCalls);
             if (text === null) throw new Error("Expected an assistant text delta.");
             if (text.length > 0) {
               chunks.push(text);
+              input.onActivity?.({ phase: "responding", chars: text.length });
               // Stream visible text live whenever no tool call has started in this round so long
               // final reports/artifacts appear token-by-token instead of blacking out until done.
               if (toolCalls.size === 0) input.onDelta(text);

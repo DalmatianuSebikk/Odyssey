@@ -2418,6 +2418,16 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
                   safeEnqueue("activity", payload);
                 },
                 onThinking: (delta) => safeEnqueue("thinking", { text: delta, elapsedMs: Date.now() - startedAtMs }),
+                onProgress: (progress) => safeEnqueue("progress", {
+                  phase: progress.phase,
+                  ...(typeof progress.toolName === "string" && /^[a-zA-Z0-9._-]{1,128}$/.test(progress.toolName) ? { toolName: progress.toolName } : {}),
+                  thinkingChars: progress.thinkingChars,
+                  toolChars: progress.toolChars,
+                  textChars: progress.textChars,
+                  tokenEvents: progress.tokenEvents,
+                  round: progress.round,
+                  elapsedMs: progress.elapsedMs,
+                }),
                 onDelta: (delta) => {
                   if (ttftMs === null) ttftMs = Date.now() - startedAtMs;
                   outputChars += delta.length;

@@ -223,9 +223,23 @@ export type ToolActivity = {
   readonly durationMs?: number;
 };
 
+export type HalStreamPhase = "waiting" | "thinking" | "tool-call" | "responding";
+
+export interface HalStreamProgress {
+  readonly phase: HalStreamPhase;
+  readonly toolName?: string;
+  readonly thinkingChars: number;
+  readonly toolChars: number;
+  readonly textChars: number;
+  readonly tokenEvents: number;
+  readonly round: number;
+  readonly elapsedMs: number;
+}
+
 export interface HalStreamHandlers {
   readonly onTool?: (event: ToolActivity) => void;
   readonly onThinking?: (delta: string) => void;
+  readonly onProgress?: (progress: HalStreamProgress) => void;
   readonly onDelta: (delta: string) => void;
   readonly signal?: AbortSignal;
 }

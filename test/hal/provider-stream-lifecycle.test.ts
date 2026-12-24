@@ -537,3 +537,177 @@ test("without an idle timeout only the total cap applies", async () => {
   const decision = await idleRequest(undefined, ["{\"a\":", "1}"], [0, 400]);
   expect(decision).toEqual({ ok: true, text: "{\"a\":1}" });
 });
+
+test("actively thinking SSE stream slides past timeoutMs via semantic token activity and emits live progress", async () => {
+  const sseChunks = [
+    event({ choices: [{ index: 0, delta: { reasoning_content: "Step 1: checking headers. " }, finish_reason: null }] }),
+    event({ choices: [{ index: 0, delta: { reasoning_content: "Step 2: checking auth. " }, finish_reason: null }] }),
+    event({ choices: [{ index: 0, delta: { reasoning_content: "Step 3: finalizing. " }, finish_reason: null }] }),
+    event({ choices: [{ index: 0, delta: { content: "All checks completed." }, finish_reason: null }] }),
+    event({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140 } }),
+    "data: [DONE]\n\n",
+  ];
+  const rawTransport = createFetchHalTransport({
+    authorizeEgress: () => ({
+      allowed: true, canonicalEndpoint: "https://fake.invalid/v1/chat/completions", reason: "test", reasonCode: "test",
+    }),
+    fetchImpl: async (_url, init) => {
+      const encoder = new TextEncoder();
+      return new Response(new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const chunk of sseChunks) {
+            await new Promise<void>((r) => setTimeout(r, 35));
+            if (init?.signal?.aborted) return;
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      }), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  const transport: HalTransport = (req) => rawTransport({
+    ...req,
+    timeoutMs: 95,
+    idleTimeoutMs: 500,
+    maxStreamTimeoutMs: 500,
+  });
+  const adapter = new ProviderHalAdapter({
+    profile: { ...profile, timeoutMs: 2_000 },
+    env: {},
+    transport,
+  });
+  const phases: string[] = [];
+  const thinking: string[] = [];
+  const deltas: string[] = [];
+  const result = await adapter.stream(request, {
+    onDelta: (d) => deltas.push(d),
+    onThinking: (t) => thinking.push(t),
+    onProgress: (p) => phases.push(p.phase),
+  });
+  expect(result.ok).toBe(true);
+  expect(deltas.join("")).toBe("All checks completed.");
+  expect(thinking.join("")).toContain("Step 3: finalizing.");
+  expect(phases).toContain("waiting");
+  expect(phases).toContain("thinking");
+  expect(phases).toContain("responding");
+});
+
+test("SSE keep-alive comments without semantic tokens do not extend timeoutMs and report no tokens received", async () => {
+  const rawTransport = createFetchHalTransport({
+    authorizeEgress: () => ({
+      allowed: true, canonicalEndpoint: "https://fake.invalid/v1/chat/completions", reason: "test", reasonCode: "test",
+    }),
+    fetchImpl: async (_url, init) => {
+      const encoder = new TextEncoder();
+      return new Response(new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (let i = 0; i < 12; i += 1) {
+            await new Promise<void>((r) => setTimeout(r, 25));
+            if (init?.signal?.aborted) return;
+            controller.enqueue(encoder.encode(": keep-alive\n\n"));
+          }
+          controller.close();
+        },
+      }), { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  const transport: HalTransport = (req) => rawTransport({
+    ...req,
+    timeoutMs: 70,
+    idleTimeoutMs: 500,
+    maxStreamTimeoutMs: 500,
+  });
+  const adapter = new ProviderHalAdapter({
+    profile: { ...profile, timeoutMs: 2_000 },
+    env: {},
+    transport,
+  });
+  const result = await adapter.stream(request, { onDelta() {} });
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    expect(result.errorCode).toBe("timeout");
+    expect(result.message).toContain("no tokens received yet");
+  }
+});
+
+test("stalled thinking stream reports exact last phase and received thinking char count", async () => {
+  const thinkingEvent = event({
+    choices: [{ index: 0, delta: { reasoning_content: "Analyzing target response headers..." }, finish_reason: null }],
+  });
+  const fake = setup(thinkingEvent, { stall: true, json: false, timeoutMs: 30 });
+  const result = await fake.adapter.stream(request, { onDelta() {}, onThinking() {} });
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    expect(result.errorCode).toBe("timeout");
+    expect(result.message).toContain("last phase: thinking");
+    expect(result.message).toContain("36 chars received");
+  }
+});
+
+test("Anthropic SSE tool round streams thinking_delta and input_json_delta with live tool-call progress", async () => {
+  const anthropicSse = [
+    "event: message_start\ndata: " + JSON.stringify({ type: "message_start", message: { id: "msg_stream_tool_1", role: "assistant", content: [], usage: { input_tokens: 100, output_tokens: 1 } } }) + "\n\n",
+    "event: content_block_start\ndata: " + JSON.stringify({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } }) + "\n\n",
+    "event: content_block_delta\ndata: " + JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "Need to inspect status." } }) + "\n\n",
+    "event: content_block_stop\ndata: " + JSON.stringify({ type: "content_block_stop", index: 0 }) + "\n\n",
+    "event: content_block_start\ndata: " + JSON.stringify({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_1", name: "odyssey_harness_status", input: {} } }) + "\n\n",
+    "event: content_block_delta\ndata: " + JSON.stringify({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{\"scope\":" } }) + "\n\n",
+    "event: content_block_delta\ndata: " + JSON.stringify({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "\"current\"}" } }) + "\n\n",
+    "event: content_block_stop\ndata: " + JSON.stringify({ type: "content_block_stop", index: 1 }) + "\n\n",
+    "event: message_delta\ndata: " + JSON.stringify({ type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 28 } }) + "\n\n",
+    "event: message_stop\ndata: " + JSON.stringify({ type: "message_stop" }) + "\n\n",
+  ].join("");
+  const finalAnthropicSse = [
+    "event: message_start\ndata: " + JSON.stringify({ type: "message_start", message: { id: "msg_stream_tool_2", role: "assistant", content: [], usage: { input_tokens: 120, output_tokens: 1 } } }) + "\n\n",
+    "event: content_block_start\ndata: " + JSON.stringify({ type: "content_block_start", index: 0, content_block: { type: "text", text: "Harness verified." } }) + "\n\n",
+    "event: content_block_stop\ndata: " + JSON.stringify({ type: "content_block_stop", index: 0 }) + "\n\n",
+    "event: message_delta\ndata: " + JSON.stringify({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 6 } }) + "\n\n",
+    "event: message_stop\ndata: " + JSON.stringify({ type: "message_stop" }) + "\n\n",
+  ].join("");
+  let callIdx = 0;
+  const transport: HalTransport = async () => {
+    const bodyText = callIdx++ === 0 ? anthropicSse : finalAnthropicSse;
+    return {
+      ok: true,
+      latencyMs: 5,
+      response: {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(bodyText));
+            controller.close();
+          },
+        }),
+      },
+    };
+  };
+  let invokedTool = "";
+  const adapter = new ProviderHalAdapter({
+    profile: { ...profile, protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1" },
+    env: { ANTHROPIC_API_KEY: "test-key" },
+    transport,
+    utilities: () => ({
+      operational: true,
+      maxToolSteps: 2,
+      definitions: [{ name: "odyssey_harness_status", description: "status", inputSchema: { type: "object", properties: { scope: { type: "string" } } } }],
+      call: async (name) => {
+        invokedTool = name;
+        return { result: { status: "ok" }, current: () => true };
+      },
+    }),
+  });
+  const thinking: string[] = [];
+  const progressEvents: Array<{ phase: string; toolName?: string }> = [];
+  const deltas: string[] = [];
+  const result = await adapter.stream(request, {
+    onDelta: (d) => deltas.push(d),
+    onThinking: (t) => thinking.push(t),
+    onProgress: (p) => progressEvents.push({ phase: p.phase, ...(p.toolName ? { toolName: p.toolName } : {}) }),
+  });
+  expect(result.ok).toBe(true);
+  expect(invokedTool).toBe("odyssey_harness_status");
+  expect(thinking.join("")).toBe("Need to inspect status.");
+  expect(deltas.join("")).toBe("Harness verified.");
+  expect(progressEvents.some((e) => e.phase === "tool-call" && e.toolName === "odyssey_harness_status")).toBe(true);
+});

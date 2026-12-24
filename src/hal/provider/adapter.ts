@@ -41,6 +41,7 @@ import {
 import {
   DEFAULT_PROVIDER_MAX_RETRIES,
   DEFAULT_PROVIDER_TIMEOUT_MS,
+  MAX_PROVIDER_TIMEOUT_MS,
   PROVIDER_IDLE_TIMEOUT_MS,
   resolveProfileCredential,
   validateProviderProfile,
@@ -340,12 +341,12 @@ export class ProviderHalAdapter implements HalModelAdapter {
     if(offer?.preflight&&!follow){
       try{await offer.preflight(signal);}catch{return {ok:false,adapterIdentity:this.identity,errorCode:"egress-denied",message:"Operational tools require a verified configured model route.",retryable:false,providerUsage:null};}
     }
-    // Stream SSE live on OpenAI-compatible routes even when tools are offered (and on Anthropic once tools finish),
-    // so reasoning_content / thinking tokens stream immediately and keep long turns alive.
+    // Stream SSE live on both OpenAI-compatible and Anthropic-compatible routes even when tools
+    // are offered, so thinking / tool-call deltas stream immediately and keep active turns alive.
     const structuredConversation = request.mode === "conversation" && request.responseFormat === "json-object" && !offer;
     const toolRound = Boolean(offer && (!follow || follow.step.retryTool || follow.step.continueTools));
     const exactPythonProposal=!!offer?.preflight&&localOpenAi&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
-    const canStreamToolRound = this.profile.protocol === "openai-compatible" && !exactPythonProposal;
+    const canStreamToolRound = !exactPythonProposal;
     const isStreaming = !assessmentStep && !assessmentCritique && !structuredConversation && streamHandlers !== null && (!toolRound || canStreamToolRound);
     // Buffered replies still travel as SSE so every chunk proves the provider is alive (ADR 0083).
     const wireStream = this.profile.protocol === "openai-compatible" && !exactPythonProposal && (streamHandlers !== null || (!offer && this.profile.includeStreamUsage === true));
@@ -437,13 +438,17 @@ export class ProviderHalAdapter implements HalModelAdapter {
             providerRequestId:null,streamed:isStreaming,rawUsage:null}};
       }
     }
+    const configuredTimeoutMs = this.profile.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
     const httpRequest: HalHttpRequest = {
       url,
       method: "POST",
       headers,
       body,
-      timeoutMs: this.profile.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS,
+      timeoutMs: configuredTimeoutMs,
       idleTimeoutMs: PROVIDER_IDLE_TIMEOUT_MS,
+      ...((wireStream || isStreaming) && configuredTimeoutMs < MAX_PROVIDER_TIMEOUT_MS
+        ? { maxStreamTimeoutMs: MAX_PROVIDER_TIMEOUT_MS }
+        : {}),
       metadata: {
         missionId: request.missionId,
         runId: request.runId,
@@ -458,6 +463,35 @@ export class ProviderHalAdapter implements HalModelAdapter {
     if(follow&&!follow.step.current()){
       return {ok:false,adapterIdentity:this.identity,errorCode:"egress-denied",message:"Permission changed before the follow-up.",retryable:false,providerUsage:null};
     }
+    const roundNumber = (follow?.rounds ?? 0) + 1;
+    const roundStartedAt = Date.now();
+    const liveness = {
+      phase: "waiting" as "waiting" | "thinking" | "tool-call" | "responding",
+      toolName: "",
+      thinkingChars: 0,
+      toolChars: 0,
+      textChars: 0,
+      tokenEvents: 0,
+      lastTokenAt: 0,
+      lastEmittedAt: 0,
+    };
+    const emitProgress = (force: boolean) => {
+      if (!streamHandlers?.onProgress || signal?.aborted) return;
+      const now = Date.now();
+      if (!force && now - liveness.lastEmittedAt < 350) return;
+      liveness.lastEmittedAt = now;
+      streamHandlers.onProgress({
+        phase: liveness.phase,
+        ...(liveness.toolName ? { toolName: liveness.toolName } : {}),
+        thinkingChars: liveness.thinkingChars,
+        toolChars: liveness.toolChars,
+        textChars: liveness.textChars,
+        tokenEvents: liveness.tokenEvents,
+        round: roundNumber,
+        elapsedMs: now - roundStartedAt,
+      });
+    };
+    emitProgress(true);
     const execResult = await executeWithRetries({
       request: httpRequest,
       transport: this.transport,
@@ -526,6 +560,24 @@ export class ProviderHalAdapter implements HalModelAdapter {
     const onThinking = (text: string) => {
       if (!signal?.aborted && text.length > 0) streamHandlers?.onThinking?.(text);
     };
+    const onStreamActivity = (ev: {
+      readonly phase: "thinking" | "tool-call" | "responding";
+      readonly chars: number;
+      readonly toolName?: string;
+    }) => {
+      const phaseChanged =
+        ev.phase !== liveness.phase ||
+        (ev.toolName !== undefined && ev.toolName !== liveness.toolName);
+      liveness.phase = ev.phase;
+      if (ev.toolName) liveness.toolName = ev.toolName;
+      if (ev.phase === "thinking") liveness.thinkingChars += ev.chars;
+      else if (ev.phase === "tool-call") liveness.toolChars += ev.chars;
+      else liveness.textChars += ev.chars;
+      liveness.tokenEvents += 1;
+      liveness.lastTokenAt = Date.now();
+      response.signalActivity?.();
+      emitProgress(phaseChanged);
+    };
     const preserveReasoning = glmOperational && (JSON.parse(body).thinking?.clear_thinking === false);
     let candidate="";
     const parsedOutcome = isSseResponse
@@ -535,12 +587,15 @@ export class ProviderHalAdapter implements HalModelAdapter {
             responseHeaders: response.headers,
             onDelta,
             onThinking,
+            onActivity: onStreamActivity,
+            allowToolCalls: toolRound,
           })
         : await parseOpenAiChatStream({
             stream: response.body!,
             responseHeaders: response.headers,
             onDelta,
             onThinking,
+            onActivity: onStreamActivity,
             allowToolCalls: toolRound,
             includeReasoningInToolPayload: preserveReasoning,
           })
@@ -627,11 +682,29 @@ export class ProviderHalAdapter implements HalModelAdapter {
       const baseToolMsg = toolFailureReason
         ? `Tool request declined, expired or invalid (${toolFailureReason}). Check Integrations for activity.`
         : "Tool request declined, expired or invalid. Check Integrations for activity.";
-      const timeoutSecs = Math.round((this.profile.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS) / 1000);
+      const abortCause = timedOut ? (response.abortReason?.() ?? "timeout") : null;
+      const timeoutSecs = Math.round(configuredTimeoutMs / 1000);
+      const idleSecs = Math.round(PROVIDER_IDLE_TIMEOUT_MS / 1000);
+      const maxStreamSecs = Math.round(MAX_PROVIDER_TIMEOUT_MS / 1000);
+      const totalChars = liveness.thinkingChars + liveness.toolChars + liveness.textChars;
+      const lastTokenAgeSecs = liveness.lastTokenAt > 0
+        ? Math.max(0, Math.round((Date.now() - liveness.lastTokenAt) / 1000))
+        : null;
+      const livenessSummary = liveness.tokenEvents === 0
+        ? "no tokens received yet"
+        : `last phase: ${liveness.phase}${liveness.toolName ? ` (${liveness.toolName})` : ""}, ${totalChars} chars received${lastTokenAgeSecs !== null ? `, last token ${lastTokenAgeSecs}s ago` : ""}`;
+      const timeoutMessage =
+        abortCause === "max-duration"
+          ? `Provider stream reached maximum active duration (${maxStreamSecs}s cap; ${livenessSummary}).`
+          : abortCause === "idle"
+            ? `Provider stream stalled: no tokens received for ${idleSecs}s (${livenessSummary}).`
+            : liveness.tokenEvents === 0
+              ? `Provider did not send any tokens within ${timeoutSecs}s (${livenessSummary}).`
+              : `Provider stream timed out after ${timeoutSecs}s without new tokens (${livenessSummary}).`;
       const message = wasCancelled
         ? "Generation cancelled by operator."
         : timedOut
-          ? `Provider response timed out while streaming (${timeoutSecs}s limit).`
+          ? timeoutMessage
           : offer
             ? baseToolMsg
             : parsedOutcome.ok ? "Operational proposal invalid." : parsedOutcome.reason;

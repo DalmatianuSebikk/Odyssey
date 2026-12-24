@@ -1758,6 +1758,8 @@ async function sendChatMessage() {
         const follow=stream && following(stream);
         turn.think(payload.text);
         if(follow) stream.scrollTop=stream.scrollHeight;
+      } else if (eventType === "progress") {
+        turn.progress(payload);
       } else if (eventType === "activity") {
         const stream=streamBodyEl?.closest(".chat-stream");
         const follow=stream && following(stream);
@@ -1778,6 +1780,7 @@ async function sendChatMessage() {
         if(!visibleText) return;
         const previousLength=state.streamingDraft.length;
         if(!previousLength) turn.respond();
+        turn.markDelta(visibleText.length);
         state.streamingDraft += visibleText;
         if((previousLength>>6)!==(state.streamingDraft.length>>6)){
           const warning=document.getElementById("repetition-warning");

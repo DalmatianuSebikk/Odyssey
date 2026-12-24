@@ -22,9 +22,18 @@ export interface HalHttpRequest {
   readonly timeoutMs: number;
   // Cut the request when no data has arrived for this long; the total cap still applies.
   readonly idleTimeoutMs?: number;
+  /**
+   * Optional absolute ceiling (ms) when an SSE parser proves active token generation
+   * via `response.signalActivity()`. Each semantic token event slides the deadline
+   * forward up to this cap so actively thinking/generating models are never cut off
+   * prematurely while stalled or keepalive-only connections still time out cleanly.
+   */
+  readonly maxStreamTimeoutMs?: number;
   readonly metadata: HalHttpRequestMetadata;
   readonly signal?: AbortSignal;
 }
+
+export type HalTransportAbortReason = "cancelled" | "idle" | "timeout" | "max-duration";
 
 export interface HalHttpResponse {
   readonly status: number;
@@ -33,6 +42,10 @@ export interface HalHttpResponse {
   readonly textBody?: string;
   /** Aborted only by the caller or the fetch deadline, including during reads. */
   readonly bodySignal?: AbortSignal;
+  /** Signal semantic token activity (thinking/text/tool args) to slide active stream liveness. */
+  readonly signalActivity?: () => void;
+  /** Exact abort reason recorded by the transport when `bodySignal` aborted. */
+  readonly abortReason?: () => HalTransportAbortReason | null;
 }
 
 export type HalTransportDecision =
@@ -372,29 +385,65 @@ export function createFetchHalTransport(input: {
     const controller = new AbortController();
     let timedOut = false;
     let cancelledByCaller = false;
+    let stalled = false;
+    let abortCause: HalTransportAbortReason | null = null;
     const onCallerAbort = () => {
       cancelledByCaller = true;
+      abortCause = "cancelled";
       controller.abort();
     };
     request.signal?.addEventListener("abort", onCallerAbort, { once: true });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort(new Error(`Provider HTTP request timed out after ${request.timeoutMs} ms.`));
-    }, request.timeoutMs);
-    let stalled = false;
+
+    const maxTotalMs =
+      typeof request.maxStreamTimeoutMs === "number" &&
+      Number.isFinite(request.maxStreamTimeoutMs) &&
+      request.maxStreamTimeoutMs > request.timeoutMs
+        ? request.maxStreamTimeoutMs
+        : request.timeoutMs;
+    const absoluteDeadlineAt = startMs + maxTotalMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const armDeadline = (ms: number, cause: "timeout" | "max-duration") => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        abortCause = cause;
+        controller.abort(
+          new Error(
+            cause === "max-duration"
+              ? `Provider HTTP stream reached maximum active duration (${maxTotalMs} ms).`
+              : `Provider HTTP request timed out after ${request.timeoutMs} ms.`,
+          ),
+        );
+      }, Math.max(0, ms));
+    };
+    armDeadline(request.timeoutMs, "timeout");
+
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     const idle = request.idleTimeoutMs ?? 0;
-    // Progress resets the idle clock; the total cap above still applies.
+    // Progress resets the idle clock; semantic token activity can slide the deadline up to maxTotalMs.
     const armIdle = () => {
       clearTimeout(idleTimer);
       if (idle <= 0) return;
       idleTimer = setTimeout(() => {
         stalled = true;
+        abortCause = "idle";
         controller.abort(new Error(`Provider HTTP stream stalled: no data for ${idle} ms.`));
       }, idle);
     };
     armIdle();
     let finishedAt: number | undefined;
+    const signalActivity = () => {
+      if (finishedAt !== undefined || controller.signal.aborted) return;
+      armIdle();
+      if (maxTotalMs <= request.timeoutMs) return;
+      const remainingCap = absoluteDeadlineAt - Date.now();
+      if (remainingCap <= 0) return;
+      if (remainingCap <= request.timeoutMs) {
+        armDeadline(remainingCap, "max-duration");
+      } else {
+        armDeadline(request.timeoutMs, "timeout");
+      }
+    };
     const cleanup = () => {
       finishedAt = Date.now();
       clearTimeout(timer);
@@ -426,6 +475,8 @@ export function createFetchHalTransport(input: {
           headers,
           body,
           bodySignal: controller.signal,
+          signalActivity,
+          abortReason: () => abortCause,
         },
         get latencyMs() { return (finishedAt ?? Date.now()) - startMs; },
       };

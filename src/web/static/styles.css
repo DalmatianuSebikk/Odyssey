@@ -2877,7 +2877,8 @@ button.metric-card:hover {border-color:#ad6053;background:#222731}
 .in-chat .composer-input {display:block;min-height:40px;padding:9px 12px}
 .in-chat .composer-bar {padding-block:3px 4px}
 .turn-status {display:inline-flex;align-items:center;gap:7px;color:var(--accent-signal);font-weight:500}
-.turn-status[data-phase=tool],.turn-status[data-phase=waiting] {color:var(--status-warning)}
+.turn-status[data-phase=tool],.turn-status[data-phase=waiting],.turn-status[data-phase=stalled] {color:var(--status-warning)}
+.turn-status[data-phase=tool-call] {color:var(--accent-signal)}
 .turn-status[data-phase=responding] {color:var(--status-healthy)}
 .turn-dot {width:7px;height:7px;border-radius:50%;background:currentColor}
 @media (prefers-reduced-motion: no-preference) {.turn-dot {animation:turn-pulse 1.3s ease-in-out infinite}}

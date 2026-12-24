@@ -13,6 +13,8 @@ export type {
   HalModelRequest,
   HalProviderKind,
   HalStreamHandlers,
+  HalStreamPhase,
+  HalStreamProgress,
   HalTrustedFraming,
   HalUntrustedOutput,
 } from "./types.ts";

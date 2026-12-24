@@ -245,6 +245,12 @@ export async function parseAnthropicMessagesStream(input: {
   readonly responseHeaders: Readonly<Record<string, string>>;
   readonly onDelta: (delta: string) => void;
   readonly onThinking?: (delta: string) => void;
+  readonly onActivity?: (event: {
+    readonly phase: "thinking" | "tool-call" | "responding";
+    readonly chars: number;
+    readonly toolName?: string;
+  }) => void;
+  readonly allowToolCalls?: boolean;
   readonly maxBytes?: number;
 }): Promise<
   | { readonly ok: true; readonly parsed: ParsedProviderTextResponse }
@@ -252,6 +258,14 @@ export async function parseAnthropicMessagesStream(input: {
 > {
   const chunks: string[] = [];
   const thinkingChunks: string[] = [];
+  type StreamBlock =
+    | { readonly kind: "text"; text: string }
+    | { readonly kind: "thinking"; thinking: string; signature: string }
+    | { readonly kind: "redacted_thinking"; data: unknown }
+    | { readonly kind: "tool_use"; id: string; name: string; initialInput: unknown; partialJson: string };
+  const streamBlocks: StreamBlock[] = [];
+  let activeBlock: StreamBlock | null = null;
+  let toolUseCount = 0;
   let providerRequestId: string | null =
     input.responseHeaders["request-id"] ?? input.responseHeaders["x-request-id"] ?? null;
   let finishReason: string | null = null;
@@ -265,7 +279,8 @@ export async function parseAnthropicMessagesStream(input: {
   function append(text: string) {
     if (!text) return;
     chunks.push(text);
-    input.onDelta(text);
+    input.onActivity?.({ phase: "responding", chars: text.length });
+    if (toolUseCount === 0) input.onDelta(text);
   }
 
   const rawUsageEvents: Record<string, unknown>[] = [];
@@ -351,14 +366,47 @@ export async function parseAnthropicMessagesStream(input: {
           }
           if (block["type"] === "text" && typeof block["text"] === "string") {
             blockType = "text";
+            activeBlock = { kind: "text", text: block["text"] };
+            streamBlocks.push(activeBlock);
             append(block["text"]);
           } else if (block["type"] === "thinking" || block["type"] === "redacted_thinking") {
             blockType = block["type"];
             sawThinking = true;
-            if (block["type"] === "thinking" && typeof block["thinking"] === "string" && block["thinking"].length > 0) {
-              thinkingChunks.push(block["thinking"]);
-              input.onThinking?.(block["thinking"]);
+            if (block["type"] === "thinking") {
+              const initialThinking = typeof block["thinking"] === "string" ? block["thinking"] : "";
+              const initialSignature = typeof block["signature"] === "string" ? block["signature"] : "";
+              activeBlock = { kind: "thinking", thinking: initialThinking, signature: initialSignature };
+              streamBlocks.push(activeBlock);
+              if (initialThinking.length > 0) {
+                thinkingChunks.push(initialThinking);
+                input.onActivity?.({ phase: "thinking", chars: initialThinking.length });
+                input.onThinking?.(initialThinking);
+              }
+            } else {
+              activeBlock = { kind: "redacted_thinking", data: block["data"] };
+              streamBlocks.push(activeBlock);
             }
+          } else if (
+            input.allowToolCalls &&
+            block["type"] === "tool_use" &&
+            typeof block["id"] === "string" &&
+            typeof block["name"] === "string"
+          ) {
+            blockType = "tool_use";
+            toolUseCount += 1;
+            activeBlock = {
+              kind: "tool_use",
+              id: block["id"],
+              name: block["name"],
+              initialInput: block["input"],
+              partialJson: "",
+            };
+            streamBlocks.push(activeBlock);
+            input.onActivity?.({
+              phase: "tool-call",
+              chars: block["name"].length,
+              ...(block["name"] ? { toolName: block["name"] } : {}),
+            });
           } else {
             throw new Error("Unsupported Anthropic content block.");
           }
@@ -367,6 +415,7 @@ export async function parseAnthropicMessagesStream(input: {
         if (eventType === "content_block_stop") {
           if (blockType === null || doc["index"] !== nextIndex) throw new Error("Unexpected Anthropic block stop.");
           blockType = null;
+          activeBlock = null;
           nextIndex++;
           return;
         }
@@ -387,13 +436,33 @@ export async function parseAnthropicMessagesStream(input: {
           }
           if (delta["type"] === "text_delta" && typeof delta["text"] === "string" &&
               (blockType === null || blockType === "text")) {
+            if (activeBlock?.kind === "text") activeBlock.text += delta["text"];
             append(delta["text"]);
           } else if ((delta["type"] === "thinking_delta" || delta["type"] === "signature_delta") &&
                      (blockType === null || blockType === "thinking")) {
             sawThinking = true;
             if (delta["type"] === "thinking_delta" && typeof delta["thinking"] === "string" && delta["thinking"].length > 0) {
+              if (activeBlock?.kind === "thinking") activeBlock.thinking += delta["thinking"];
               thinkingChunks.push(delta["thinking"]);
+              input.onActivity?.({ phase: "thinking", chars: delta["thinking"].length });
               input.onThinking?.(delta["thinking"]);
+            } else if (delta["type"] === "signature_delta" && typeof delta["signature"] === "string") {
+              if (activeBlock?.kind === "thinking") activeBlock.signature += delta["signature"];
+            }
+          } else if (
+            input.allowToolCalls &&
+            delta["type"] === "input_json_delta" &&
+            typeof delta["partial_json"] === "string" &&
+            blockType === "tool_use" &&
+            activeBlock?.kind === "tool_use"
+          ) {
+            activeBlock.partialJson += delta["partial_json"];
+            if (delta["partial_json"].length > 0) {
+              input.onActivity?.({
+                phase: "tool-call",
+                chars: delta["partial_json"].length,
+                ...(activeBlock.name ? { toolName: activeBlock.name } : {}),
+              });
             }
           } else if (delta["type"] !== "citations_delta" || blockType !== "text") {
             throw new Error("Unexpected Anthropic content delta.");
@@ -409,11 +478,58 @@ export async function parseAnthropicMessagesStream(input: {
     };
   }
 
+  let toolCallPayload: string | undefined;
+  if (input.allowToolCalls && toolUseCount > 0) {
+    const reconstructedContent: Record<string, unknown>[] = [];
+    for (const block of streamBlocks) {
+      if (block.kind === "text") {
+        if (block.text.length > 0) reconstructedContent.push({ type: "text", text: block.text });
+      } else if (block.kind === "thinking") {
+        reconstructedContent.push({
+          type: "thinking",
+          thinking: block.thinking,
+          ...(block.signature ? { signature: block.signature } : {}),
+        });
+      } else if (block.kind === "redacted_thinking") {
+        reconstructedContent.push({ type: "redacted_thinking", data: block.data });
+      } else if (block.kind === "tool_use") {
+        let parsedInput: unknown = block.initialInput;
+        if (block.partialJson.trim().length > 0) {
+          try {
+            parsedInput = JSON.parse(block.partialJson);
+          } catch {
+            return {
+              ok: false,
+              reason: `Malformed streamed Anthropic tool_use input JSON for ${block.name}.`,
+              observed: observed(),
+            };
+          }
+        } else if (parsedInput === undefined) {
+          parsedInput = {};
+        }
+        reconstructedContent.push({
+          type: "tool_use",
+          id: block.id,
+          name: block.name,
+          input: parsedInput,
+        });
+      }
+    }
+    toolCallPayload = JSON.stringify({
+      id: providerRequestId ?? undefined,
+      role: "assistant",
+      stop_reason: finishReason ?? "tool_use",
+      content: reconstructedContent,
+      usage: mergeUsageEvents(rawUsageEvents),
+    });
+  }
+
   return {
     ok: true,
     parsed: {
       text: chunks.join(""),
       ...(thinkingChunks.length > 0 ? { thinking: thinkingChunks.join("") } : {}),
+      ...(toolCallPayload !== undefined ? { toolCallPayload } : {}),
       ...observed(),
       finishReason,
       notes: sawThinking ? ["Provider emitted thinking_delta blocks during SSE streaming."] : [],
