@@ -1,3 +1,4 @@
+import { detectAutoMission, type DetectedAutoMission } from "../harness/auto-mission.ts";
 import { workflowProposalRequest, type WorkflowStreamKickoff } from "./workflow-proposal.ts";
 import { fieldStartRequest } from "./field-start.ts";
 import type {WorkflowProposalDesk,SkillPin} from "../harness/workflow-proposals.ts";
@@ -2217,7 +2218,8 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
       if (request.method === "POST" && segments.join("/") === "chat/stream") {
         const scope = chatScope(body);
         if (!scope) return fail(400, "invalid-id", "Invalid mission, conversation or run reference.");
-        const { missionId, conversationId, linkedRunId } = scope;
+        let { missionId } = scope;
+        const { conversationId, linkedRunId } = scope;
         const reuse=body["reuse"];
         if(reuse!==undefined && !validReuse(reuse))return fail(400,"invalid-request","Unknown context reuse mode.");
         const independent=body["independent"];
@@ -2246,6 +2248,45 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         const message = activeKickoff ? activeKickoff.message : (typeof body["message"] === "string" ? body["message"].trim() : "");
         if (message.length === 0 || message.length > MAX_CHAT_CHARS) {
           return fail(400, "invalid-message", `Type a message between 1 and ${MAX_CHAT_CHARS} characters. The active context budget also applies.`);
+        }
+        let autoCreatedMission: DetectedAutoMission | null = null;
+        if (
+          missionId === "general" &&
+          conversationId === null &&
+          !activeKickoff &&
+          !commandOutput &&
+          !focus &&
+          !handoff &&
+          !sources &&
+          !taskUpdate &&
+          body["autoMission"] !== false
+        ) {
+          const detected = detectAutoMission(message);
+          if (detected && !deps.store.getMission(detected.missionId)) {
+            const createdAt = new Date().toISOString();
+            deps.store.createMission({
+              missionId: detected.missionId,
+              title: detected.title,
+              objective: detected.objective,
+              missionFamily: detected.missionFamily,
+              createdAt,
+              updatedAt: createdAt,
+            });
+            deps.store.recordAudit({
+              auditId: `aud-auto-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
+              missionId: detected.missionId,
+              runId: null,
+              category: "validation",
+              action: "mission.auto-create",
+              decision: "allow",
+              reasonCode: "auto-mission-detected",
+              reason: `Automatically created mission "${detected.title}" from opening operator prompt.`,
+              decidedAt: createdAt,
+              metadata: { missionFamily: detected.missionFamily, targetLabel: detected.targetLabel },
+            });
+            missionId = detected.missionId;
+            autoCreatedMission = detected;
+          }
         }
         const settings = deps.settingsStore.load();
         const runtime = deps.openMission(missionId, {
@@ -2330,6 +2371,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
               model: runtime.halModel,
               mode: runtime.halIsMock ? "mock" : "provider",
               startedAt,
+              ...(autoCreatedMission ? { autoCreatedMission } : {}),
             });
 
             try {
@@ -2433,6 +2475,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
                   ok: true,
                   requestId,
                   conversation: outcome.conversation,
+                  ...(autoCreatedMission ? { autoCreatedMission } : {}),
                   messages,incremental,
                   context:outcome.context,
                   omittedMessages: outcome.context?.profile.excluded??outcome.omissions.length,
@@ -2497,7 +2540,8 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
       if (request.method === "POST" && segments.join("/") === "chat") {
         const scope = chatScope(body);
         if (!scope) return fail(400, "invalid-id", "Invalid mission, conversation or run reference.");
-        const { missionId, conversationId, linkedRunId } = scope;
+        let { missionId } = scope;
+        const { conversationId, linkedRunId } = scope;
         const reuse=body["reuse"];
         if(reuse!==undefined && !validReuse(reuse))return fail(400,"invalid-request","Unknown context reuse mode.");
         const independent=body["independent"];
@@ -2526,6 +2570,45 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         const message = activeKickoff ? activeKickoff.message : (typeof body["message"] === "string" ? body["message"].trim() : "");
         if (message.length === 0 || message.length > MAX_CHAT_CHARS) {
           return fail(400, "invalid-message", `Type a message between 1 and ${MAX_CHAT_CHARS} characters. The active context budget also applies.`);
+        }
+        let autoCreatedMission: DetectedAutoMission | null = null;
+        if (
+          missionId === "general" &&
+          conversationId === null &&
+          !activeKickoff &&
+          !commandOutput &&
+          !focus &&
+          !handoff &&
+          !sources &&
+          !taskUpdate &&
+          body["autoMission"] !== false
+        ) {
+          const detected = detectAutoMission(message);
+          if (detected && !deps.store.getMission(detected.missionId)) {
+            const createdAt = new Date().toISOString();
+            deps.store.createMission({
+              missionId: detected.missionId,
+              title: detected.title,
+              objective: detected.objective,
+              missionFamily: detected.missionFamily,
+              createdAt,
+              updatedAt: createdAt,
+            });
+            deps.store.recordAudit({
+              auditId: `aud-auto-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
+              missionId: detected.missionId,
+              runId: null,
+              category: "validation",
+              action: "mission.auto-create",
+              decision: "allow",
+              reasonCode: "auto-mission-detected",
+              reason: `Automatically created mission "${detected.title}" from opening operator prompt.`,
+              decidedAt: createdAt,
+              metadata: { missionFamily: detected.missionFamily, targetLabel: detected.targetLabel },
+            });
+            missionId = detected.missionId;
+            autoCreatedMission = detected;
+          }
         }
         const settings = deps.settingsStore.load();
         const runtime = deps.openMission(missionId, {
@@ -2571,7 +2654,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         const incremental=body["afterSequence"]===Number(outcome.operatorMessage?.sequence)-1;
         const messages=incremental?[outcome.operatorMessage,outcome.assistantMessage]:
           outcome.conversation?deps.store.listConversationMessages(missionId,outcome.conversation.conversationId):[];
-        return json(200, { ok: true, conversation: outcome.conversation, messages, incremental, context:outcome.context, omittedMessages: outcome.context?.profile.excluded??outcome.omissions.length });
+        return json(200, { ok: true, conversation: outcome.conversation, ...(autoCreatedMission ? { autoCreatedMission } : {}), messages, incremental, context:outcome.context, omittedMessages: outcome.context?.profile.excluded??outcome.omissions.length });
       }
 
       return fail(404, "not-found", "No such API route.");

@@ -118,6 +118,7 @@ export const CHAT_DETECTION_CAPABILITY = "chat.verify-detection" as const;
 export const CHAT_ADVISORY_CAPABILITY = "chat.advisory-cache" as const;
 export const CHAT_ADVISORY_SEARCH_CAPABILITY = "chat.advisory-search" as const;
 export const CHAT_HARNESS_STATUS_CAPABILITY = "chat.harness-status" as const;
+export const CHAT_MCP_CAPABILITY = "chat.mcp-operational" as const;
 export const CHAT_WORKFLOW_PROPOSAL_CAPABILITY = "chat.workflow-proposal" as const;
 
 export const M1_DEFAULT_DISABLED_EGRESS: ProviderEgressPolicy = {

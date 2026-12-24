@@ -5,7 +5,8 @@ import {smartPipeOutput} from "../ae35/smart-pipe.ts";
 import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
 import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
-import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
+import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
+import type {OperationalMcpRegistry} from "./operational-registry.ts";
 import type {ChandraSupervisor} from "../chandra/index.ts";
 import type {MonolithStore} from "../monolith/index.ts";
 import type {PythonWorker} from "../execution/python-worker.ts";
@@ -17,7 +18,7 @@ import {WORKFLOW_PROPOSAL_TOOL,eligibleWorkflowSkillHints,type WorkflowProposalD
 import {HARNESS_STATUS_TOOL,currentScope,extensionInventory,workflowGuide,type HarnessStatusTopic} from "../harness/runtime-awareness.ts";
 import {advisoryIdPattern,lookupPublicAdvisory,advisorySearchRequest,searchPublicAdvisories,ADVISORY_ECOSYSTEMS,type AdvisorySource,type AdvisorySearchKind} from "../knowledge/public-advisories.ts";
 
-export const operationalCapabilities=[CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY] as const;
+export const operationalCapabilities=[CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY] as const;
 export const publicAdvisoryPolicy={optIn:true,allowedHosts:[...PUBLIC_ADVISORY_HOSTS],allowedDataClasses:[PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS]};
 const PYTHON_OUTPUT=8192;
 export type ToolDefinition={readonly name:string;readonly title:string;readonly description:string;readonly inputSchema:object;readonly readOnly?:true;readonly draftOnly?:true;/** Runs inside the qualified worker: granted for the session by default instead of asking per call. */readonly isolated?:true};
@@ -29,6 +30,8 @@ export const operationalDefinitions:readonly ToolDefinition[]=[
  {name:"odyssey_cve_lookup",title:"Public CVE lookup",description:"Retrieve a compact public advisory for an exact CVE ID from the selected source. Uses local cache; online refresh requires explicit public advisory mode and an operator-named ID or advisory research/exploration request. Applicability needs installed-build evidence.",inputSchema:{type:"object",properties:{id:{type:"string",pattern:advisoryIdPattern.source},source:{type:"string",enum:["nvd","osv"]}},required:["id","source"],additionalProperties:false}},
  {name:"odyssey_advisory_search",title:"Public advisory search",description:"Search public vulnerability records by keyword (NVD) or by open-source package name and ecosystem (OSV). Returns CVE or OSV ids, a short summary and, for a package, the versions that fix each record. Send a product or package name, never response content. Public data only; applicability to the target needs separate evidence.",inputSchema:{type:"object",properties:{kind:{type:"string",enum:["keyword","product"]},query:{type:"string",minLength:2,maxLength:160},ecosystem:{type:"string",enum:[...ADVISORY_ECOSYSTEMS]}},required:["kind","query"],additionalProperties:false}},
  {name:"odyssey_verify_detection",title:"Verify supplied detection cases",description:"Independently count exact supplied expected and observed boolean detection cases, report false-positive and false-negative labels and precision/recall. Include every case label.",inputSchema:{type:"object",properties:{cases:{type:"array",minItems:1,maxItems:64,items:{type:"object",properties:{id:{type:"string",maxLength:96},expected:{type:"boolean"},observed:{type:"boolean"}},required:["id","expected","observed"],additionalProperties:false}}},required:["cases"],additionalProperties:false}},
+ {name:"odyssey_mcp_list",title:"List installed MCP servers & tools",description:"List operator-installed executable MCP servers (such as Cybermes, Caveman, Filesystem, Burp, or custom MCPs) and inspect the exact tool names, descriptions, and JSON input schemas of a chosen server via tools/list.",inputSchema:{type:"object",properties:{server:{type:"string",maxLength:64,description:"Optional MCP server ID (e.g. \"cybermes\") to probe its exact tool definitions and schemas. Omit to list all detected/enabled MCP servers."}},additionalProperties:false},readOnly:true},
+ {name:"odyssey_mcp_call",title:"Invoke an MCP server tool",description:"Call a tool on an enabled local or remote MCP server (such as Cybermes: cybermes_http_probe, cybermes_fuzz_endpoints, cybermes_nuclei_scan, cybermes_recon_crawl, cybermes_nmap_scan, cybermes_subdomain_discovery, cybermes_list_skills, cybermes_get_skill, cybermes_search_knowledge, cybermes_scan_secrets, etc., or any other enabled MCP). Call odyssey_mcp_list first if you need exact parameter schemas.",inputSchema:{type:"object",properties:{server:{type:"string",minLength:1,maxLength:64,description:"Enabled MCP server ID (e.g. \"cybermes\")."},tool:{type:"string",minLength:1,maxLength:128,description:"Exact MCP tool name (e.g. \"cybermes_http_probe\")."},arguments:{type:"object",description:"JSON object of arguments matching the MCP tool's inputSchema."}},required:["server","tool"],additionalProperties:false},isolated:true},
 ];
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
 const exact=(value:Record<string,unknown>,keys:readonly string[])=>Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
@@ -72,10 +75,16 @@ function validateArguments(name:string,input:unknown):Record<string,unknown>{
     try{advisorySearchRequest(input.kind as AdvisorySearchKind,String(input.query),input.ecosystem===undefined?undefined:String(input.ecosystem));}catch(error){requireTool(false,(error as Error).message);}
   }else if(name==="odyssey_verify_detection"){
     requireTool(exact(input,["cases"]),"Invalid detection tool input.");verifyDetectionCases(input.cases);
+  }else if(name==="odyssey_mcp_list"){
+    requireTool(Object.keys(input).every(key=>key==="server")&&(input.server===undefined||(typeof input.server==="string"&&/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(input.server))),"Optional valid MCP server ID expected.");
+    return input.server===undefined?{}:{server:String(input.server).toLowerCase()};
+  }else if(name==="odyssey_mcp_call"){
+    requireTool(Object.keys(input).every(key=>["server","tool","arguments"].includes(key))&&typeof input.server==="string"&&/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(input.server)&&typeof input.tool==="string"&&/^[a-zA-Z0-9._:/-]{1,128}$/.test(input.tool)&&(input.arguments===undefined||object(input.arguments)),"Provide server ID, tool name, and optional JSON object arguments.");
+    return {server:String(input.server).toLowerCase(),tool:String(input.tool),arguments:object(input.arguments)?input.arguments:{}};
   }else throw Error("Unknown operational tool.");
   return input;
 }
-const capability=(name:string)=>name==="odyssey_advisory_search"?CHAT_ADVISORY_SEARCH_CAPABILITY:name===WORKFLOW_PROPOSAL_TOOL?CHAT_WORKFLOW_PROPOSAL_CAPABILITY:name===HARNESS_STATUS_TOOL?CHAT_HARNESS_STATUS_CAPABILITY:name==="odyssey_python"?CHAT_PYTHON_CAPABILITY:name==="odyssey_command"?CHAT_COMMAND_CAPABILITY:name==="odyssey_cve_lookup"?CHAT_ADVISORY_CAPABILITY:CHAT_DETECTION_CAPABILITY;
+const capability=(name:string)=>name==="odyssey_mcp_list"||name==="odyssey_mcp_call"?CHAT_MCP_CAPABILITY:name==="odyssey_advisory_search"?CHAT_ADVISORY_SEARCH_CAPABILITY:name===WORKFLOW_PROPOSAL_TOOL?CHAT_WORKFLOW_PROPOSAL_CAPABILITY:name===HARNESS_STATUS_TOOL?CHAT_HARNESS_STATUS_CAPABILITY:name==="odyssey_python"?CHAT_PYTHON_CAPABILITY:name==="odyssey_command"?CHAT_COMMAND_CAPABILITY:name==="odyssey_cve_lookup"?CHAT_ADVISORY_CAPABILITY:CHAT_DETECTION_CAPABILITY;
 export function localOperationalProfile(profile:ProviderProfile|null){
   if(!profile||profile.id!=="local-openai"||profile.protocol!=="openai-compatible"||/(?:^|[-:])cloud$/i.test(profile.model))return false;
   try {const u=new URL(profile.baseUrl);return u.origin==="http://127.0.0.1:11434"&&u.pathname.replace(/\/$/,"")==="/v1"&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}
@@ -113,6 +122,7 @@ export function operationalCapabilityReport(profile:ProviderProfile|null,operati
     `- Isolated Python: ${access("odyssey_python")}. Odyssey can execute bounded scripts in a qualified immutable worker when configured.`,
     ...(worker?[`- Docker worker: Python ${worker.pythonVersion}. ${workerToolSummary(worker.toolInventory?.tools ?? {})} verified in the isolated image. Offline-job isolation is ${worker.checks.noNetwork===true?"verified":"unverified"}. Direct network for chat Python and shell commands is ${worker.checks.bridgeNetwork===true?"available on the container's default Docker network: the operator's own machine is host.docker.internal, public sites by their host name":"unavailable on this worker"}; installed tools: ${worker.checks.commandShell===true?"curl, ffuf, dirb, sqlmap and Python run from a script or a shell command":"not verified"}.`]:[]),
     `- Shell command: ${access("odyssey_command")}. One shell line inside the qualified Docker worker when configured; stdout and stderr return as data, within the job's output limit.`,
+    ...(operations?.options.mcpRegistry?[`- Operational MCP servers: ${access("odyssey_mcp_call")}. Enabled: ${operations.options.mcpRegistry.listServers().filter(s=>s.enabled).map(s=>`${s.id} (${s.transport})`).join(", ")||"none (enable discovered MCPs in Settings → Integrations)"}.`]:[]),
     `- Advisory search: ${access("odyssey_advisory_search")}. ${operations?.options.online?"Keyword search on NVD and package search on OSV return public records for a product or package name the operator or the model supplies; each request is audited":"Disabled while offline; online advisories enable it"}. Applicability to the target is not verified.`,
     `- Public CVE intelligence: ${access("odyssey_cve_lookup")}. ${operations?.options.online?"Live exact-ID NVD/OSV lookup enabled":"Offline advisory cache only; live refresh requires --online-advisories"}. Retrieved facts can extend model training knowledge.`,
     `- Detection verification: ${access("odyssey_verify_detection")}. Checks supplied labeled cases deterministically; actual rule execution needs its own evidence.`,
@@ -150,13 +160,15 @@ export class OperationalTurn {
   }
 }
 
-export interface OperationalOptions {readonly worker?:PythonWorker;readonly online:boolean;readonly awarenessOnly?:boolean;readonly proposals?:WorkflowProposalDesk;readonly approvedToolNames?:readonly string[];readonly maxSteps?:number;readonly defaultAsk?:boolean;readonly fetchImpl?:typeof fetch;}
+export interface OperationalOptions {readonly worker?:PythonWorker;readonly mcpRegistry?:OperationalMcpRegistry;readonly online:boolean;readonly awarenessOnly?:boolean;readonly proposals?:WorkflowProposalDesk;readonly approvedToolNames?:readonly string[];readonly maxSteps?:number;readonly defaultAsk?:boolean;readonly fetchImpl?:typeof fetch;}
 export function summarizeToolInput(name:string,args:Record<string,unknown>):string|undefined{
   if(name==="odyssey_command"&&typeof args.command==="string")return `$ ${args.command.trim().slice(0,220)}`;
   if(name==="odyssey_python"&&typeof args.source==="string"){
     const firstLine=args.source.split("\n").map(l=>l.trim()).find(l=>l&&!l.startsWith("#"))??"python script";
     return `${args.entrypoint==="script"?"python (script)":"python (analyze)"} · ${firstLine.slice(0,180)}`;
   }
+  if(name==="odyssey_mcp_list")return typeof args.server==="string"?`server=${args.server}`:"all servers";
+  if(name==="odyssey_mcp_call"&&typeof args.server==="string"&&typeof args.tool==="string")return `${args.server} · ${args.tool}`.slice(0,220);
   if(name==="odyssey_advisory_search"){
     const parts=[typeof args.kind==="string"?args.kind:"",typeof args.query==="string"?args.query:"",typeof args.ecosystem==="string"?`(${args.ecosystem})`:""].filter(Boolean);
     return parts.join(" ").slice(0,180)||undefined;
@@ -183,13 +195,22 @@ export class OperationalTools {
   }
   definitions(){return operationalDefinitions.filter(tool=>(!this.options.awarenessOnly||tool.name===HARNESS_STATUS_TOOL)&&
     (tool.name!==WORKFLOW_PROPOSAL_TOOL||!!this.options.proposals)&&(tool.name!=="odyssey_python"||!!this.options.worker)&&(tool.name!=="odyssey_command"||!!this.options.worker)&&(tool.name!=="odyssey_advisory_search"||this.options.online)&&
+    ((tool.name!=="odyssey_mcp_list"&&tool.name!=="odyssey_mcp_call")||!!this.options.mcpRegistry)&&
     (!this.options.approvedToolNames||tool.name===HARNESS_STATUS_TOOL||this.options.approvedToolNames.includes(tool.name)));}
   /** Every turn offers every tool the mission grants; the model chooses from the descriptions.
    * Permission mode, operator grants and request capabilities are applied elsewhere, never by wording. */
   plan(request:HalModelRequest){
     if(request.mode!=="conversation")return {definitions:[],steps:1};
     const text=request.messages.findLast(message=>message.role==="operator")?.content??"";
-    const definitions=this.definitions().filter(tool=>request.allowedCapabilities?.includes(capability(tool.name))).map(tool=>tool.name===WORKFLOW_PROPOSAL_TOOL?{...tool,description:tool.description+" Eligible reviewed skills: "+JSON.stringify(eligibleWorkflowSkillHints(this.store,text))+" Configured effect tools: "+this.definitions().filter(d=>!d.readOnly&&!d.draftOnly).map(d=>d.name).join(", ")}:tool);
+    const enabledMcps=this.options.mcpRegistry?this.options.mcpRegistry.listServers().filter(s=>s.enabled):[];
+    const mcpHint=enabledMcps.length>0
+      ? " Enabled MCP servers right now: "+enabledMcps.map(s=>`${s.id}${s.cachedTools?.length?` (${s.cachedTools.length} tools: ${s.cachedTools.slice(0,8).map(t=>t.name).join(", ")})`:""}`).join("; ")+"."
+      : "";
+    const definitions=this.definitions().filter(tool=>request.allowedCapabilities?.includes(capability(tool.name))).map(tool=>{
+      if(tool.name===WORKFLOW_PROPOSAL_TOOL)return {...tool,description:tool.description+" Eligible reviewed skills: "+JSON.stringify(eligibleWorkflowSkillHints(this.store,text))+" Configured effect tools: "+this.definitions().filter(d=>!d.readOnly&&!d.draftOnly).map(d=>d.name).join(", ")};
+      if((tool.name==="odyssey_mcp_list"||tool.name==="odyssey_mcp_call")&&mcpHint)return {...tool,description:tool.description+mcpHint};
+      return tool;
+    });
     return {definitions,steps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS};
   }
   select(request:HalModelRequest){return this.plan(request).definitions;}
@@ -267,7 +288,35 @@ export class OperationalTools {
         ...(topic==="workflows"?{workflows:workflowGuide}:topic==="overview"?{workflowTopics:workflowGuide.map(item=>item.task)}:{}),
         ...(topic==="extensions"||topic==="overview"?{extensions:extensionInventory(this.store),...(topic==="extensions"&&this.options.proposals?{eligibleWorkflowSkills:eligibleWorkflowSkillHints(this.store)}:{}),noteExtensions:"Installation and activation counts; actual reference or tool access still depends on review and the current request."}:{}),};
     }else if(name==="odyssey_verify_detection")result=verifyDetectionCases(args.cases);
-    else if(name==="odyssey_cve_lookup"){
+    else if(name==="odyssey_mcp_list"){
+      const reg=this.options.mcpRegistry;requireTool(reg,"Operational MCP registry unavailable.");
+      const serverId=typeof args.server==="string"?args.server:undefined;
+      if(!serverId){
+        result={servers:reg.listServers().map(s=>({id:s.id,source:s.source,transport:s.transport,enabled:s.enabled,cachedTools:(s.cachedTools??[]).map(t=>t.name)}))};
+      }else{
+        const listed=await reg.probeTools(serverId,{missionId,runId:null,supervisor,capability:CHAT_MCP_CAPABILITY,...(signal?{signal}:{})});
+        result=listed.ok
+          ? {ok:true,server:serverId,identity:listed.server,toolCount:listed.tools.length,tools:listed.tools.map(t=>({name:t.name,description:t.description.slice(0,300),inputSchema:t.inputSchema}))}
+          : {ok:false,server:serverId,error:listed.error??"Unable to list MCP tools."};
+        if(!listed.ok){unverified=true;}
+      }
+    }else if(name==="odyssey_mcp_call"){
+      const reg=this.options.mcpRegistry;requireTool(reg,"Operational MCP registry unavailable.");
+      const serverId=String(args.server),toolName=String(args.tool),toolArgs=object(args.arguments)?args.arguments:{};
+      const called=await reg.callTool(serverId,toolName,toolArgs,{missionId,runId:null,supervisor,capability:CHAT_MCP_CAPABILITY,...(signal?{signal}:{})});
+      const rawText=called.text||(called.error??"");
+      const piped=smartPipeOutput(rawText,{command:`${serverId} ${toolName}`,minBytesToFilter:4096,maxChars:24576});
+      result={
+        status:called.ok&&!called.isError?"succeeded":"failed",
+        server:serverId,
+        tool:toolName,
+        durationMs:called.durationMs,
+        text:piped.text,
+        ...(called.error?{error:called.error}:{}),
+        ...(piped.filtered?{ae35SmartPipe:{profile:piped.profile,originalBytes:piped.originalBytes,filteredBytes:piped.filteredBytes,savedPercent:piped.savedPercent}}:{}),
+      };
+      if(!called.ok||called.isError){unverified=true;retry=current()&&!signal?.aborted;}
+    }else if(name==="odyssey_cve_lookup"){
       // Exact public IDs may be proposed during explicitly requested public advisory research or exploration.
       const message=request.mode==="conversation"?request.messages.findLast(m=>m.role==="operator")?.content??"":"";
       const id=String(args.id),explicit=[...message.matchAll(/\bCVE-\d{4}-\d{4,8}\b/gi)].some(m=>m[0].toUpperCase()===id);
@@ -294,7 +343,7 @@ export class OperationalTools {
       try{
         requireTool(authorized(),"Shell command permission expired.");
         // The line runs in the qualified guest with no inputs; direct network only when the worker qualified for it.
-        const reply=await worker.execute({jobId,scriptDigest:commandDigest,sourceDigest,source:"",command,inputs:[],timeoutMs,maxOutputBytes,...(worker.qualification.checks.bridgeNetwork===true?{network:"bridge" as const}:{})},abort.signal,authorized);
+        const reply=await worker.execute({jobId,scriptDigest:commandDigest,sourceDigest,source:"",command,inputs:[],timeoutMs,maxOutputBytes,...(worker.qualification.checks.bridgeNetwork===true?{network:"bridge" as const,sessionKey:missionId}:{})},abort.signal,authorized);
         requireTool(reply.cleanupVerified===true&&typeof reply.stdout==="string"&&typeof reply.stderr==="string"&&Buffer.byteLength(reply.stdout+reply.stderr)<=maxOutputBytes&&Number.isSafeInteger(reply.durationMs)&&reply.durationMs>=0&&["succeeded","failed","timed-out","cancelled","output-limit","worker-error"].includes(reply.status)&&(reply.exitCode===null||(Number.isSafeInteger(reply.exitCode)&&reply.exitCode>=0&&reply.exitCode<=255)),"Worker result or cleanup unverified.");
         const resultDigest=hashCanonicalValue(reply);
         this.store.finishChatPython(missionId,jobId,"completed",resultDigest);
@@ -347,7 +396,7 @@ export class OperationalTools {
       const timer=setInterval(()=>{if(!authorized())stop();},100);
       try{
         requireTool(authorized(),"Python permission expired.");
-        const reply=await worker.execute({jobId,scriptDigest,sourceDigest,source,inputs:[{evidenceId:"chat-data",contentHash,rawContent}],timeoutMs,maxOutputBytes,...(worker.qualification.checks.bridgeNetwork===true?{network:"bridge" as const}:{})},abort.signal,authorized);
+        const reply=await worker.execute({jobId,scriptDigest,sourceDigest,source,inputs:[{evidenceId:"chat-data",contentHash,rawContent}],timeoutMs,maxOutputBytes,...(worker.qualification.checks.bridgeNetwork===true?{network:"bridge" as const,sessionKey:missionId}:{})},abort.signal,authorized);
         requireTool(reply.cleanupVerified===true&&typeof reply.stdout==="string"&&typeof reply.stderr==="string"&&Buffer.byteLength(reply.stdout+reply.stderr)<=maxOutputBytes&&Number.isSafeInteger(reply.durationMs)&&reply.durationMs>=0&&["succeeded","failed","timed-out","cancelled","output-limit","worker-error"].includes(reply.status)&&(reply.exitCode===null||(Number.isSafeInteger(reply.exitCode)&&reply.exitCode>=0&&reply.exitCode<=255))&&(reply.status!=="succeeded"||reply.exitCode===0),"Worker result or cleanup unverified.");
         const resultDigest=hashCanonicalValue(reply);
         this.store.finishChatPython(missionId,jobId,"completed",resultDigest);

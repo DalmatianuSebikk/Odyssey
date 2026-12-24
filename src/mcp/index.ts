@@ -50,6 +50,13 @@ export {
   type OperationalMcpServerConfig,
 } from "./tool-client.ts";
 export {
+  OperationalMcpRegistry,
+  resolveLocalCybermesBinary,
+  scanOperationalMcpServers,
+  type DiscoveredOperationalMcp,
+  type OperationalMcpRegistryOptions,
+} from "./operational-registry.ts";
+export {
   OdysseyMcpServer,
   ODYSSEY_MCP_PROTOCOL_VERSION,
   ODYSSEY_MCP_TOOLS,

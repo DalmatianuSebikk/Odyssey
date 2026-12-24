@@ -15,6 +15,7 @@ import {lookupPublicAdvisory,advisoryIdPattern,type AdvisorySource} from "../kno
 import {strictJson} from "../extensions/defensive-import.ts";
 import {Caveman} from "../mcp/caveman.ts";
 import {McpDesk} from "../mcp/desk.ts";
+import {OperationalMcpRegistry} from "../mcp/operational-registry.ts";
 import {homedir} from "node:os";
 import {ConnectionDesk,type ProviderBinding} from "./connections.ts";
 import { writeFileSync, readFileSync } from "node:fs";
@@ -714,7 +715,7 @@ function resolveCliHalSelection(
   };
 }
 
-async function configuredOperations(parsed:ParsedArgs,store:MonolithStore,deps?:CliRuntimeDeps){
+async function configuredOperations(parsed:ParsedArgs,store:MonolithStore,deps?:CliRuntimeDeps,mcpRegistry?:OperationalMcpRegistry){
   const enabled=parsed.booleans.has("chat-tools");const image=getOne(parsed,"chat-worker-image");const online=parsed.booleans.has("online-advisories");
   const maxSteps=parsePositiveInt(getOne(parsed,"chat-tool-steps"),"chat-tool-steps");
   if(maxSteps!==undefined&&maxSteps>8)throw Error("Chat tool steps must be between 1 and 8.");
@@ -723,7 +724,8 @@ async function configuredOperations(parsed:ParsedArgs,store:MonolithStore,deps?:
   if(image&&!/^sha256:[0-9a-f]{64}$/.test(image))throw Error("Chat Python requires an immutable local worker image SHA-256 ID.");
   const discover=deps?.discoverChatWorker??(deps?async()=>undefined:DockerPythonWorker.discover);
   const worker=image?await (deps?.chatWorker??DockerPythonWorker.qualify)(image as Sha256Digest):workstation?await discover():undefined;
-  return new OperationalTools(store,{online,...(maxSteps!==undefined?{maxSteps}:{}),...(workstation?{defaultAsk:true}:{}),...(worker?{worker}:{}),...(deps?.advisoryFetchImpl?{fetchImpl:deps.advisoryFetchImpl}:deps?.fetchImpl?{fetchImpl:deps.fetchImpl}:{})});
+  const registry=mcpRegistry??(!deps?new OperationalMcpRegistry({runtimeDir:dirname(resolve(getOne(parsed,"db")??".odyssey/odyssey-v7.sqlite")),desktop:{home:homedir(),platform:process.platform,env:process.env},store}):undefined);
+  return new OperationalTools(store,{online,...(maxSteps!==undefined?{maxSteps}:{}),...(workstation?{defaultAsk:true}:{}),...(worker?{worker}:{}),...(registry?{mcpRegistry:registry}:{}),...(deps?.advisoryFetchImpl?{fetchImpl:deps.advisoryFetchImpl}:deps?.fetchImpl?{fetchImpl:deps.fetchImpl}:{})});
 }
 
 function toolProfile(binding:ProviderBinding|null){
@@ -1961,13 +1963,23 @@ export async function runCli(
     });
     const heuristicRegistry = createReasoningRegistry(registry);
     const roots=resolveExtensionSourceRoots({repositoryRoot:process.cwd(),runtimeDirectory:dirname(resolve(dbPath))});
+    const operationalMcp = !deps && getOne(parsed,"hal-profile")!=="mock"
+      ? new OperationalMcpRegistry({runtimeDir:dirname(resolve(dbPath)),desktop:{home:homedir(),platform:process.platform,env:process.env},store})
+      : undefined;
     if(getOne(parsed,"hal-profile")!=="mock")io.stderr("Checking local Docker worker qualification…\n");
-    const configured=await configuredOperations(parsed,store,deps);
+    const configured=await configuredOperations(parsed,store,deps,operationalMcp);
     if(configured)io.stderr(configured.options.worker?`Docker analysis worker ready (${configured.options.worker.qualification.imageId}).\n`:"Docker analysis worker unavailable; see /capabilities.\n");
+    if(operationalMcp){
+      const detected=operationalMcp.listServers();
+      if(detected.length>0){
+        const enabledNames=detected.filter(s=>s.enabled).map(s=>s.id);
+        io.stderr(`Operational MCP servers detected: ${detected.map(s=>`${s.id}${s.enabled?" [enabled]":""}`).join(", ")}${enabledNames.length?"":" (enable in Settings → Integrations)"}.\n`);
+      }
+    }
     const workflowDesk=configured?new WorkflowProposalDesk(store,registry,()=>connections.state().revision,
       ()=>configured.definitions().filter(tool=>!tool.readOnly&&!tool.draftOnly).map(tool=>tool.name),()=>configured.options.worker?.qualification.imageId):undefined;
     const operations=configured&&workflowDesk?new OperationalTools(store,{...configured.options,proposals:workflowDesk}):configured;
-    const mcpDesk=new McpDesk({store,roots,...(operations?{operations}:{}),profiles:()=>{
+    const mcpDesk=new McpDesk({store,roots,...(operations?{operations}:{}),...(operationalMcp?{operationalMcp}:{}),profiles:()=>{
       const pair=connections.resolve();
       return {hal:toolProfile(pair.hal),sal:toolProfile(pair.sal)};
     },home:homedir(),platform:process.platform,env:process.env,

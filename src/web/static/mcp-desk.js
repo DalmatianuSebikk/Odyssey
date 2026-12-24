@@ -108,6 +108,67 @@ export function mountMcpDesk(parent,api,extensions){
       }
     }
     if(!desk.locked){
+      if(Array.isArray(desk.operationalMcp)){
+        const opCard=card(content,"Executable MCP servers (Cybermes & local MCPs)","Auto-detected local binaries (e.g. ~/.cybermes/bin) and MCP configs from OpenCode, Claude Code, Claude Desktop, Cursor, Codex, VS Code and Antigravity. Enabled servers are available directly to HAL via odyssey_mcp_list and odyssey_mcp_call under CHANDRA audit.");
+        const opActions=group(opCard);
+        opActions.append(action("Rescan installed MCPs",()=>run(async()=>{
+          const res=await change({action:"operational-scan"});
+          await load();
+          return `Found ${(res.servers??[]).length} executable MCP server(s).`;
+        })));
+        if(!desk.operationalMcp.length){
+          opCard.append(note("No local executable MCP servers detected yet. Install Cybermes or configure an MCP server in OpenCode/Claude/Cursor, or add one manually below."));
+        }
+        for(const srv of desk.operationalMcp){
+          const row=card(opCard,srv.name);
+          group(row).append(stateTag(srv.enabled?"enabled":"disabled"),stateTag(srv.transport),stateTag(srv.source));
+          const targetText=srv.transport==="stdio"?[srv.command,...(srv.args??[])].join(" "):srv.url;
+          if(targetText)row.append(node("code",targetText));
+          if(srv.credentialsOmitted)row.append(note("Third-party env/auth headers were omitted for safety."));
+          if(srv.lastError)row.append(note("Last probe error: "+srv.lastError));
+          const btns=group(row);
+          btns.append(action(srv.enabled?"Disable":"Enable",()=>run(async()=>{
+            await change({action:"operational-toggle",id:srv.id,enabled:!srv.enabled});
+            await load();
+            return `${srv.id} ${srv.enabled?"disabled":"enabled"}.`;
+          }),!srv.enabled));
+          btns.append(action("Probe tools",()=>run(async()=>{
+            const res=await change({action:"operational-probe",id:srv.id,mission:desk.missions[0]||"general"});
+            await load();
+            return res.probe?.ok?`${srv.id}: ${res.probe.tools.length} tool(s) verified.`:(res.probe?.error||"Probe failed.");
+          })));
+          if(!srv.autoDetected){
+            confirmAction(btns,"Remove",()=>`Remove custom MCP server ${srv.id}?`,async()=>{
+              await change({action:"operational-remove",id:srv.id});
+              await load();
+              return `Removed ${srv.id}.`;
+            });
+          }
+          if(Array.isArray(srv.cachedTools)&&srv.cachedTools.length){
+            const listBox=block(row,`Tools (${srv.cachedTools.length})`);
+            for(const t of srv.cachedTools){
+              listBox.append(node("code",t.name),...(t.description?[note(t.description)]:[]));
+            }
+          }
+        }
+        const addBox=block(opCard,"Add custom executable MCP server");
+        const idInput=field(addBox,"Server ID","",48);
+        idInput.placeholder="e.g. burp-mcp or custom-scanner";
+        const transportSel=select(addBox,"Transport",[["stdio","Local stdio command"],["http","Streamable HTTP URL"]],"stdio");
+        const cmdInput=field(addBox,"Command or URL","",240);
+        cmdInput.placeholder="/path/to/mcp-binary or http://127.0.0.1:8080/mcp";
+        const argsInput=field(addBox,"Arguments (space-separated, stdio only)","",240);
+        argsInput.placeholder="optional args";
+        group(addBox).append(action("Save & enable MCP",()=>run(async()=>{
+          const transport=transportSel.value;
+          const payload=transport==="stdio"
+            ? {action:"operational-add",id:idInput.value.trim(),transport,command:cmdInput.value.trim(),args:argsInput.value.trim()?argsInput.value.trim().split(/\s+/):[]}
+            : {action:"operational-add",id:idInput.value.trim(),transport,url:cmdInput.value.trim()};
+          await change(payload);
+          await load();
+          return `Added ${idInput.value.trim()}.`;
+        }),true));
+      }
       mountPermissions(content,api,desk.missions);
       const logs=card(content,"Caveman MCP","Open Command output beside the chat composer to preview a saved log. Only the reviewed excerpt is attached for one turn. Checking the local binary does not launch it.");
       const info=note("");

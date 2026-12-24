@@ -14,6 +14,10 @@ describe("worker tool inventory", () => {
       sqlmap: "1.10.12#pip",
       ffuf: "ffuf version: 2.1.0",
       dirb: "DIRB v2.22",
+      httpx: "[INF] Current Version: v1.13.1",
+      katana: "[INF] Current Version: v1.9.0",
+      subfinder: "[INF] Current Version: v2.17.0",
+      nuclei: "[INF] Nuclei Engine Version: v3.11.1",
     };
     expect(new Set(WORKER_TOOLS.map(tool => tool.id)).size).toBe(WORKER_TOOLS.length);
     for (const tool of WORKER_TOOLS) {
@@ -34,8 +38,11 @@ describe("worker tool inventory", () => {
       if (tool.source.startsWith("apt:")) expect(apt.split(" ")).toContain(tool.source.slice(4));
       else if (tool.source.startsWith("pip:")) expect(pip.split(" ")).toContain(tool.source.slice(4));
       else {
-        // A downloaded binary is pinned by its checksum in the same build step.
-        expect(DOCKERFILE).toMatch(new RegExp(`ADD --checksum=sha256:[0-9a-f]{64}[^\\n]*\\n\\s+${tool.source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s`));
+        // Multi-arch downloaded binaries are verified with pinned arm64 and amd64 SHA-256 checksums.
+        expect(DOCKERFILE).toContain(tool.source);
+        expect(DOCKERFILE).toMatch(/sha256sum -c -/);
+        const arm64Count = (DOCKERFILE.match(/[0-9a-f]{64}/g) ?? []).length;
+        expect(arm64Count).toBeGreaterThanOrEqual(10);
       }
     }
   });

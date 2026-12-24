@@ -1595,6 +1595,19 @@ async function sendChatMessage() {
       if (!payload || typeof payload!=="object") return;
       if (eventType === "start" && typeof payload.requestId === "string") {
         state.activeRequestId = payload.requestId;
+        if (payload.autoCreatedMission?.missionId) {
+          const m = payload.autoCreatedMission;
+          state.activeConversationMissionId = m.missionId;
+          state.activeMissionId = m.missionId;
+          state.systemEvents.push({
+            component: "MONOLITH",
+            title: `Mission created automatically · ${m.title}`,
+            detail: `Mission ID: ${m.missionId}\nFamily: ${m.missionFamily}${m.targetLabel ? `\nTarget: ${m.targetLabel}` : ""}`,
+            error: false,
+          });
+          updateHeaderAndLens();
+          void loadMissions();
+        }
       } else if (eventType === "thinking" && typeof payload.text === "string" && payload.text) {
         const stream=streamBodyEl?.closest(".chat-stream");
         const follow=stream && following(stream);
@@ -1628,6 +1641,11 @@ async function sendChatMessage() {
         scheduleDraftPaint();
       } else if (eventType === "done") {
         cancelDraftPaint();
+        if (payload.autoCreatedMission?.missionId) {
+          state.activeConversationMissionId = payload.autoCreatedMission.missionId;
+          state.activeMissionId = payload.autoCreatedMission.missionId;
+          void loadMissions();
+        }
         if (payload.conversation?.conversationId) {
           state.activeConversationId = payload.conversation.conversationId;
         }

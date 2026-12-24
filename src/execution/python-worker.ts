@@ -39,6 +39,9 @@ export interface PythonWorkerJob {
   readonly network?: "bridge";
   /** A shell command line run inside the same confined container instead of Python source. */
   readonly command?: string;
+  /** Optional persistent per-mission session key (bridge network only). Reuses one confined container
+   *  for this mission so /tmp artifacts, cookies and /odyssey-tools packages persist across commands. */
+  readonly sessionKey?: string;
 }
 
 export interface PythonWorkerResult {
@@ -85,7 +88,14 @@ const BIN = "/Applications/Docker.app/Contents/Resources/bin/docker";
 const PYTHON = "/usr/local/bin/python3";
 const WORKER_LABEL = "odyssey.python-worker";
 const JOB_LABEL = "odyssey.python-worker.job";
+const SESSION_LABEL = "odyssey.python-worker.session";
 const OWNER_LABEL = "odyssey.python-worker.owner";
+const SESSION_IDLE_MS = 15 * 60 * 1000;
+const SESSION_MAX_CONTAINERS = 4;
+const SESSION_KEEPER = String.raw`import signal,sys,time
+signal.signal(signal.SIGTERM,lambda *_:sys.exit(0))
+signal.signal(signal.SIGINT,lambda *_:sys.exit(0))
+time.sleep(3600)`;
 const IMAGE_ENV_KEYS = new Set(["PATH", "LANG", "LC_ALL", "PYTHON_VERSION", "PYTHON_SHA256", "GPG_KEY", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE", "HOME"]);
 const safeClientEnvironment = Object.freeze({ HOME: "/var/empty", DOCKER_CONFIG: "/var/empty", PATH: "/usr/bin:/bin" });
 
@@ -96,6 +106,19 @@ p=json.load(sys.stdin)
 code=compile(p["source"],"<odyssey-script>","exec")
 sys.stdin=io.TextIOWrapper(io.BytesIO(json.dumps(p["inputs"],ensure_ascii=False).encode("utf-8")),encoding="utf-8")
 exec(code,{"__name__":"__main__","__file__":"<odyssey-script>"})`;
+
+const SESSION_EXEC_RUNNER = String.raw`import json,os,subprocess,sys
+p=json.load(sys.stdin)
+env=dict(PATH="/usr/local/bin:/usr/bin:/bin:/odyssey-tools/bin",HOME="/tmp",TMPDIR="/tmp",PYTHONPATH="/odyssey-tools/py")
+t=max(0.1,min(600.0,float(p["timeoutMs"])/1000.0))
+cmd=["/bin/sh","-c",p["command"]] if "command" in p else ["/usr/local/bin/python3","-I","-S","-B","-c",__CHILD__]
+stdin_data=None if "command" in p else json.dumps(p,ensure_ascii=False).encode("utf-8")
+try:
+    proc=subprocess.run(cmd,input=stdin_data,env=env,cwd="/tmp",timeout=t)
+    sys.exit(proc.returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+`.replace("__CHILD__", JSON.stringify(CHILD));
 
 // Trusted PID 1 checks its actual guest boundary before starting Python source.
 // This also bounds the guest lifetime if the host CLI is killed. Exiting PID 1
@@ -235,10 +258,11 @@ function exact(value: unknown,keys: readonly string[]): value is Record<string,u
 
 /** Host-owned stdin framing. Model-authored source and inputs must match their digests. */
 export function encodePythonWorkerJob(job: PythonWorkerJob): string {
-  check(exact(job,["jobId","scriptDigest","sourceDigest","source","inputs","timeoutMs","maxOutputBytes","egress","network","command"]),"Invalid Python worker job fields.");
+  check(exact(job,["jobId","scriptDigest","sourceDigest","source","inputs","timeoutMs","maxOutputBytes","egress","network","command","sessionKey"]),"Invalid Python worker job fields.");
   if(job.egress!==undefined)encodeWorkerEgressConfig(job.egress,EGRESS_PROXY_LIFETIME_SECONDS);
   check(job.network===undefined||job.network==="bridge","Invalid Python worker network mode.");
   check(job.egress===undefined||job.network===undefined,"A job has one network: the declared-scope proxy or the default bridge.");
+  check(job.sessionKey===undefined||(isJobId(job.sessionKey)&&job.network==="bridge"&&job.egress===undefined),"Session containers require bridge mode without egress proxy.");
   if(job.command!==undefined){
     check(validText(job.command,MAX_COMMAND_BYTES)&&job.command.length>0&&!job.command.includes("\u0000"),"Invalid Python worker command.");
     check(job.source===""&&job.inputs.length===0&&sha256Digest(job.command)===job.scriptDigest,"A command job pins its command line and carries no source or inputs.");
@@ -652,12 +676,45 @@ async function commandCanary(client:DockerClient,imageId:Sha256Digest):Promise<b
   }catch{return false;}
 }
 
+interface MissionDockerSession {
+  readonly key: string;
+  readonly id: string;
+  readonly name: string;
+  readonly labels: Readonly<Record<string, string>>;
+  lastUsedAt: number;
+  chain: Promise<void>;
+}
+
+function sessionContainerSpec(imageId: Sha256Digest, sessionKey: string): { name: string; labels: Record<string, string>; argv: string[] } {
+  const pin = sha256Digest(`session:${sessionKey}`).slice(7, 39);
+  const name = `odyssey-session-${pin}`;
+  const labels: Record<string, string> = { [WORKER_LABEL]: "session", [SESSION_LABEL]: pin, [OWNER_LABEL]: "odyssey" };
+  const argv = [
+    "container", "create",
+    `--name=${name}`, "--rm", "--init", "--user=65534:65534", "--read-only", "--network=bridge",
+    "--add-host=metadata.google.internal:0.0.0.0",
+    "--cap-drop=ALL", "--security-opt=no-new-privileges:true", "--ipc=none", "--cgroupns=private",
+    `--memory=${MEMORY}`, `--memory-swap=${MEMORY}`, "--pids-limit=512", "--cpus=4",
+    "--ulimit=core=0:0", "--ulimit=nofile=1024:1024",
+    `--tmpfs=/tmp:${TMPFS}`, `--tmpfs=/odyssey-tools:${TOOLS_TMPFS}`, "--workdir=/tmp",
+    "--env=HOME=/tmp", "--log-driver=none", "--restart=no",
+    `--label=${WORKER_LABEL}=session`, `--label=${SESSION_LABEL}=${pin}`, `--label=${OWNER_LABEL}=odyssey`,
+    imageId, PYTHON, "-I", "-S", "-B", "-c", SESSION_KEEPER,
+  ];
+  return { name, labels, argv };
+}
+
 /** Qualified local worker implementation. No host Python fallback or network pull. */
 export class DockerPythonWorker implements PythonWorker {
   readonly qualification:PythonWorkerQualification;
+  private readonly sessions = new Map<string, MissionDockerSession>();
+  private readonly sweepTimer: ReturnType<typeof setInterval>;
   private constructor(private readonly client:DockerClient,qualification:PythonWorkerQualification){
     this.qualification=Object.freeze({...qualification,checks:Object.freeze({...qualification.checks}),
       ...(qualification.toolInventory?{toolInventory:Object.freeze({...qualification.toolInventory,tools:Object.freeze({...qualification.toolInventory.tools})})}:{})});
+    this.sweepTimer = setInterval(() => { void this.sweepIdleSessions(); }, 60_000);
+    const handle = this.sweepTimer as unknown as { unref?: () => void } | null;
+    handle?.unref?.();
   }
 
   /** Resolve an installed worker to its immutable ID and run confinement checks. */
@@ -801,6 +858,99 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"tools":found,"inputDig
     }finally{rmSync(dir,{recursive:true,force:true});}
   }
 
+  private async sweepIdleSessions(): Promise<void> {
+    const now = Date.now();
+    for (const [key, session] of this.sessions.entries()) {
+      if (now - session.lastUsedAt >= SESSION_IDLE_MS) {
+        this.sessions.delete(key);
+        await this.client.cleanup({ name: session.name, labels: session.labels, imageId: this.qualification.imageId }).catch(() => undefined);
+      }
+    }
+  }
+
+  /** Stop and remove all persistent per-mission session containers owned by this worker. */
+  async closeSessions(): Promise<void> {
+    clearInterval(this.sweepTimer);
+    const entries = [...this.sessions.values()];
+    this.sessions.clear();
+    await Promise.all(entries.map((s) => this.client.cleanup({ name: s.name, labels: s.labels, imageId: this.qualification.imageId }).catch(() => undefined)));
+  }
+
+  private async ensureSession(sessionKey: string, signal?: AbortSignal): Promise<MissionDockerSession> {
+    const existing = this.sessions.get(sessionKey);
+    if (existing) {
+      try {
+        const state = (await this.client.control(["container", "inspect", "--format", "{{.State.Running}}", existing.id], signal)).trim();
+        if (state === "true") {
+          existing.lastUsedAt = Date.now();
+          return existing;
+        }
+      } catch {
+        // Container exited; recreate cleanly below.
+      }
+      this.sessions.delete(sessionKey);
+      await this.client.cleanup({ name: existing.name, labels: existing.labels, imageId: this.qualification.imageId }).catch(() => undefined);
+    }
+    if (this.sessions.size >= SESSION_MAX_CONTAINERS) {
+      const oldest = [...this.sessions.values()].sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0];
+      if (oldest) {
+        this.sessions.delete(oldest.key);
+        await this.client.cleanup({ name: oldest.name, labels: oldest.labels, imageId: this.qualification.imageId }).catch(() => undefined);
+      }
+    }
+    const spec = sessionContainerSpec(this.qualification.imageId, sessionKey);
+    await this.client.cleanup({ name: spec.name, labels: spec.labels, imageId: this.qualification.imageId }).catch(() => undefined);
+    const id = (await this.client.control(spec.argv, signal)).trim();
+    check(/^[0-9a-f]{64}$/.test(id), "Invalid created session container ID.");
+    await this.client.control(["container", "start", id], signal);
+    const created: MissionDockerSession = { key: sessionKey, id, name: spec.name, labels: spec.labels, lastUsedAt: Date.now(), chain: Promise.resolve() };
+    this.sessions.set(sessionKey, created);
+    return created;
+  }
+
+  private async executeInSession(job: PythonWorkerJob, started: number, signal?: AbortSignal, authorized?: () => boolean): Promise<PythonWorkerResult> {
+    const sessionKey = job.sessionKey!;
+    const payload = encodePythonWorkerJob(job);
+    let session: MissionDockerSession;
+    try {
+      session = await this.ensureSession(sessionKey, signal);
+    } catch {
+      return result(signal?.aborted ? "cancelled" : "worker-error", started, true);
+    }
+    let release!: () => void;
+    const prev = session.chain;
+    session.chain = new Promise<void>((r) => { release = r; });
+    await prev;
+    try {
+      if (signal?.aborted || authorized?.() === false) return result("cancelled", started, true);
+      session.lastUsedAt = Date.now();
+      const remaining = Math.max(100, job.timeoutMs - (Date.now() - started));
+      const execution = await this.client.command(
+        ["container", "exec", "-i", session.id, PYTHON, "-I", "-S", "-B", "-c", SESSION_EXEC_RUNNER],
+        payload,
+        remaining,
+        job.maxOutputBytes,
+        signal,
+        false,
+      );
+      session.lastUsedAt = Date.now();
+      const status: PythonWorkerResult["status"] =
+        execution.cause !== "completed" ? execution.cause
+          : execution.exitCode === 0 ? "succeeded"
+          : execution.exitCode === 124 ? "timed-out"
+          : execution.exitCode === 125 ? "worker-error" : "failed";
+      // If a command timed out, was cancelled, or hit output-limit, recycle the session container so no stray processes linger.
+      let cleanupVerified = true;
+      if (status === "timed-out" || status === "cancelled" || status === "output-limit" || status === "worker-error") {
+        this.sessions.delete(sessionKey);
+        cleanupVerified = await this.client.cleanup({ name: session.name, labels: session.labels, imageId: this.qualification.imageId }).catch(() => false);
+      }
+      return { ...result(cleanupVerified ? status : "worker-error", started, cleanupVerified, execution), network: "bridge" };
+    } finally {
+      release();
+    }
+  }
+
   async execute(job:PythonWorkerJob,signal?:AbortSignal,authorized?:()=>boolean):Promise<PythonWorkerResult>{
     const started=Date.now();
     // Validate before touching Docker. An invalid pin never becomes an execution attempt.
@@ -811,6 +961,9 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"tools":found,"inputDig
       check(runtime===this.qualification.runtimeDigest,"Qualified Python worker runtime changed.");
     }catch{return result(signal?.aborted?"cancelled":"worker-error",started,true);}
     if(authorized?.()===false||signal?.aborted||authorized && Date.now() >= started + job.timeoutMs) return result("cancelled",started,true);
+    if(job.sessionKey && job.network==="bridge" && !job.egress){
+      return this.executeInSession(job,started,signal,authorized);
+    }
     return runWorker(this.client,this.qualification.imageId,job,signal,job.timeoutMs,false,authorized,authorized ? started + job.timeoutMs : undefined);
   }
 

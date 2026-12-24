@@ -10,6 +10,7 @@ import {buildMcpLifecycle} from "./lifecycle.ts";
 import {clients,discover,publicEndpoint,requireDesk,type Candidate,type Desktop} from "./discovery.ts";
 import {lookup,topics} from "./registry.ts";
 import {McpVersions} from "./versions.ts";
+import type {OperationalMcpRegistry} from "./operational-registry.ts";
 import {ASSESSMENT_MCP_METHOD_MANIFEST_DIGEST, readAssessmentMcpMethodManifest} from "../knowledge/assessment-method.ts";
 
 /** Bundled assessment methodology is a different inventory from imported
@@ -31,6 +32,7 @@ function assessmentMethods(){
 interface Options extends Desktop{
   profiles?:Profiles;
   operations?:import("./operational-tools.ts").OperationalTools;
+  operationalMcp?:OperationalMcpRegistry;
   store:MonolithStore;runtime:string;roots:readonly string[];locked:boolean;fetchImpl?:typeof fetch;
 }
 type Preview={candidate:Candidate;current:string|null;expires:number;topic:string;apps:string[]};
@@ -82,7 +84,8 @@ export class McpDesk{
       compatible:e.compatibility.status==="compatible",
     }));
     return {locked,skills,domains:createDefaultDomainRegistry().listDomainIds(),toolCount:this.tools.count,assessment:assessmentMethods(),clients:clients(this.options).map(({id,label})=>({id,label})),installed,topics,
-      recommendations:recommended,missions:this.options.store.listMissions().filter(m=>!store.replayOnly(m.missionId)).map(m=>m.missionId)};
+      recommendations:recommended,missions:this.options.store.listMissions().filter(m=>!store.replayOnly(m.missionId)).map(m=>m.missionId),
+      operationalMcp:this.options.operationalMcp?this.options.operationalMcp.listServers():[]};
   }
   private offer(rows:Candidate[],apps:string[],topic:string){
     this.tickets.clear();
@@ -127,6 +130,44 @@ export class McpDesk{
       return {saved:ref.install(this.options.store,this.options.runtime)};
     }
     if(action==="permission"||action==="decision")return this.tools.change(data);
+    if(action==="operational-scan"){
+      only();
+      const reg=this.options.operationalMcp;requireDesk(reg,"Operational MCP registry unavailable.");
+      return {servers:reg.listServers()};
+    }
+    if(action==="operational-toggle"){
+      only("id","enabled");
+      const reg=this.options.operationalMcp;requireDesk(reg,"Operational MCP registry unavailable.");
+      requireDesk(typeof data.id==="string"&&typeof data.enabled==="boolean","Provide server ID and enabled boolean.");
+      try{return {server:reg.setEnabled(data.id,data.enabled),servers:reg.listServers()};}
+      catch(e){requireDesk(false,e instanceof Error?e.message:"Unable to update MCP server.");}
+    }
+    if(action==="operational-probe"){
+      only("id","mission");
+      const reg=this.options.operationalMcp;requireDesk(reg,"Operational MCP registry unavailable.");
+      requireDesk(typeof data.id==="string","Provide server ID.");
+      const missionId=typeof data.mission==="string"&&data.mission?data.mission:"general";
+      const res=await reg.probeTools(data.id,{missionId,runId:null,allowDisabled:true});
+      return {probe:res,servers:reg.listServers()};
+    }
+    if(action==="operational-add"){
+      only("id","transport","command","args","url");
+      const reg=this.options.operationalMcp;requireDesk(reg,"Operational MCP registry unavailable.");
+      requireDesk(typeof data.id==="string"&&(data.transport==="stdio"||data.transport==="http"),"Provide valid server ID and transport (stdio or http).");
+      try{
+        const cfg=data.transport==="stdio"
+          ? {id:data.id,transport:"stdio" as const,command:String(data.command??""),args:Array.isArray(data.args)?data.args.map(String):[]}
+          : {id:data.id,transport:"http" as const,url:String(data.url??"")};
+        requireDesk(cfg.transport==="stdio"?cfg.command.trim().length>0:cfg.url.trim().length>0,"Provide a non-empty command or URL.");
+        return {server:reg.registerCustom(cfg),servers:reg.listServers()};
+      }catch(e){requireDesk(false,e instanceof Error?e.message:"Unable to add operational MCP server.");}
+    }
+    if(action==="operational-remove"){
+      only("id");
+      const reg=this.options.operationalMcp;requireDesk(reg,"Operational MCP registry unavailable.");
+      requireDesk(typeof data.id==="string"&&reg.removeCustom(data.id),"Custom MCP server not found.");
+      return {removed:true,servers:reg.listServers()};
+    }
     if(action==="discover"){
       only("apps");
       const result=discover(this.options,data.apps);
