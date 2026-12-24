@@ -17,8 +17,6 @@ interface Options{
 const defaults:Route={hal:"mock",model:"",effort:"default",sal:"off",salModel:"",salEffort:"default"};
 const standard:ProviderProfile={...BUILTIN_PROVIDER_PROFILES["zai-coding"]!,id:"zai-standard",label:"Z.AI · Standard",
   baseUrl:"https://api.z.ai/api/paas/v4",notes:"Standard API"};
-const anthropic:ProviderProfile={id:"anthropic",label:"Anthropic",protocol:"anthropic",baseUrl:"https://api.anthropic.com/v1",
-  model:"claude-sonnet-4-6",apiKeyEnv:"ANTHROPIC_API_KEY",maxRetries:0};
 function binding(p:ProviderProfile){
   return createHash("sha256").update(JSON.stringify([p.id,p.baseUrl,p.protocol,p.authHeader,p.authPrefix,p.apiKeyEnv])).digest("hex");
 }
@@ -67,7 +65,7 @@ export class ConnectionDesk{
       CREATE TABLE IF NOT EXISTS presets(name TEXT PRIMARY KEY COLLATE NOCASE,route TEXT);
       CREATE TABLE IF NOT EXISTS limits(host TEXT PRIMARY KEY,requests INTEGER,cents INTEGER,perCall INTEGER,
         hal INTEGER DEFAULT 0,sal INTEGER DEFAULT 0,reserved INTEGER DEFAULT 0);`);
-    for(const p of [standard,anthropic,...(options.profiles??Object.values(BUILTIN_PROVIDER_PROFILES)),...(options.startup?[options.startup]:[])]){
+    for(const p of [standard,...(options.profiles??Object.values(BUILTIN_PROVIDER_PROFILES)),...(options.startup?[options.startup]:[])]){
       const host=extractProviderHost(p.baseUrl);
       if(options.hosts.length && !options.hosts.includes(host))continue;
       this.profiles.set(p.id,p);
@@ -90,6 +88,8 @@ export class ConnectionDesk{
   private connections():Connection[]{
     const rows:Connection[]=[];
     for(const p of this.profiles.values()){
+      // Custom vault-backed profiles are listed solely from the `connections` table (no phantom env duplicate).
+      if(p.id.startsWith("custom-")&&p.apiKeyEnv==="ODYSSEY_KEYRING")continue;
       const host=extractProviderHost(p.baseUrl);
       rows.push({id:this.id(p),profile:p.id,name:p.label,host,binding:binding(p),source:p.apiKeyEnv?"environment":"local",
         ready:!p.apiKeyEnv || !!this.options.env[p.apiKeyEnv]?.trim()});
@@ -105,7 +105,7 @@ export class ConnectionDesk{
       this.db.query<Limits>("SELECT * FROM limits WHERE host=?").get(host)??{host,requests:null,cents:null,perCall:null,hal:0,sal:0,reserved:0});
     return {health:Object.fromEntries(this.health),revision:this.revision,locked:this.options.locked,store:systemVault.name,vaultHelp:systemVault.help,nativePrompt:systemVault.available,route:this.active,initial:this.initial,
       profiles:[...this.profiles.values()].map(p=>({id:p.id,label:p.label,host:extractProviderHost(p.baseUrl),protocol:p.protocol,
-        model:p.model,models:p.suggestedModels??[],env:p.apiKeyEnv,canStore:!!p.apiKeyEnv && p.baseUrl.startsWith("https://")})),
+        model:p.model,models:p.suggestedModels??[],env:p.apiKeyEnv,canStore:!!p.apiKeyEnv && p.baseUrl.startsWith("https://") && !p.id.startsWith("custom-")})),
       connections:this.connections().map(({binding:_,...c})=>({...c,checked:c.source!=="vault"||this.verified.has(c.id)})),usage,
       presets:this.db.query<{name:string;route:string}>("SELECT * FROM presets ORDER BY name").all()
         .map(row=>({name:row.name,route:route(JSON.parse(row.route))}))};
@@ -133,7 +133,10 @@ export class ConnectionDesk{
       }else if(p.protocol==="anthropic"){
         if(toggle){
           if(effort==="disabled")delete extra.thinking;
-          else extra.thinking={type:"enabled",budget_tokens:2048};
+          else{
+            extra.thinking={type:"enabled",budget_tokens:1024};
+            delete extra.temperature;
+          }
         }else{
           check(false,"For this protocol use the profile default, enabled or disabled.");
         }
@@ -207,9 +210,15 @@ export class ConnectionDesk{
       }else if(action==="addCustom"){
         allow("name","protocol","baseUrl","model","requireKey");
         const name=label(data.name);
-        const protocol=data.protocol==="anthropic"?"anthropic":"openai-compatible";
+        check(data.protocol==="openai-compatible"||data.protocol==="anthropic","Choose openai-compatible or anthropic protocol.");
+        const protocol=data.protocol;
         check(typeof data.baseUrl==="string"&&data.baseUrl.trim().length>0,"Enter a valid endpoint URL.");
         const rawUrl=data.baseUrl.trim();
+        let parsedUrl:URL;
+        try{parsedUrl=new URL(rawUrl);}catch{throw new ConnectionError("Enter a valid http(s):// endpoint URL.");}
+        check(parsedUrl.search===""&&parsedUrl.hash==="","Endpoint URL must not contain query parameters or fragments.");
+        const isLoopback=["127.0.0.1","localhost","::1","[::1]"].includes(parsedUrl.hostname.toLowerCase());
+        check(parsedUrl.protocol==="https:"||(parsedUrl.protocol==="http:"&&isLoopback),"Only https:// endpoints or local loopback http:// (127.0.0.1, localhost, [::1]) are permitted.");
         const model=typeof data.model==="string"&&data.model.trim()?data.model.trim():"default";
         check(/^[\w][\w./:+-]{0,119}$/.test(model)&&!model.includes("://")&&!/^sk-/i.test(model),"Invalid model ID.");
         const requireKey=data.requireKey===true;
@@ -224,6 +233,7 @@ export class ConnectionDesk{
             model,
             ...(requireKey?{apiKeyEnv:"ODYSSEY_KEYRING"}:{apiKeyEnv:null}),
             ...(protocol==="openai-compatible"?{includeStreamUsage:true}:{}),
+            ...(isLoopback?{timeoutMs:900_000}:{}),
             maxRetries:0,
           });
         }catch(error){
@@ -233,7 +243,11 @@ export class ConnectionDesk{
         if(this.options.hosts.length&&!this.options.hosts.includes(host)){
           throw new ConnectionError(`Host ${host} is outside the allowed provider hosts.`);
         }
-        check(!this.db.query("SELECT id FROM connections WHERE name=?").get(name),"Connection name in use.");
+        check(
+          !this.db.query("SELECT id FROM connections WHERE name=?").get(name) &&
+          ![...this.profiles.values()].some(existing=>existing.label.toLowerCase()===name.toLowerCase()),
+          "Connection name in use.",
+        );
         if(requireKey){
           check(p.baseUrl.startsWith("https://"),"API-key endpoints must use https://.");
           const key=randomUUID(),account=key+"-"+binding(p);
@@ -278,14 +292,20 @@ export class ConnectionDesk{
       }else if(action==="delete"||action==="check"){
         allow("id");
         const c=this.connections().find(x=>x.id===id);
-        check(c && c.source==="vault");
+        const deletableCustomLocal=action==="delete"&&c?.source==="local"&&c.profile.startsWith("custom-");
+        check(c && (c.source==="vault"||deletableCustomLocal));
         if(action==="delete"){
           check(![this.active,...this.state().presets.map(p=>p.route)].some(r=>r.hal===id||r.sal===id),"Remove this connection from active models and saved presets first.");
-          await this.vault.remove(c.id+"-"+c.binding);
-          this.db.run("DELETE FROM connections WHERE id=?",[c.id]);
+          if(c.source==="vault"){
+            await this.vault.remove(c.id+"-"+c.binding);
+            this.db.run("DELETE FROM connections WHERE id=?",[c.id]);
+          }
           if(c.profile.startsWith("custom-")){
-            this.db.run("DELETE FROM custom_profiles WHERE id=?",[c.profile]);
-            this.profiles.delete(c.profile);
+            const refs=this.db.query<{n:number}>("SELECT COUNT(*) as n FROM connections WHERE profile=?").get(c.profile)?.n??0;
+            if(refs===0){
+              this.db.run("DELETE FROM custom_profiles WHERE id=?",[c.profile]);
+              this.profiles.delete(c.profile);
+            }
           }
           this.health.delete(c.id);
           this.verified.delete(c.id);

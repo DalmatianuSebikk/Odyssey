@@ -57,7 +57,7 @@ interface Rule {
 }
 
 const TAINT_SOURCE_RE =
-  /\b(?:req\.(?:body|query|params|headers|cookies)|request\.(?:args|form|json|values|headers|cookies|GET|POST)|ctx\.(?:query|params|request)|\$_(?:GET|POST|REQUEST|COOKIE|SERVER)|os\.Args|r\.URL\.Query|r\.FormValue|input\(|sys\.argv|window\.location|document\.location|location\.hash|location\.search|searchParams\.get|userInput|payload)\b/g;
+  /(?:\b(?:req\.(?:body|query|params|headers|cookies)|request\.(?:args|form|json|values|headers|cookies|GET|POST)|ctx\.(?:query|params|request)|os\.Args|r\.URL\.Query|r\.FormValue|sys\.argv|window\.location|document\.location|location\.hash|location\.search|searchParams\.get|userInput|payload)\b|\$_(?:GET|POST|REQUEST|COOKIE|SERVER)\b|\binput\s*\()/g;
 
 const RULES: readonly Rule[] = [
   {
@@ -131,12 +131,32 @@ const RULES: readonly Rule[] = [
     verificationHint: "Verify host allowlist, redirect handling, and DNS rebinding / link-local (169.254.169.254) blocking.",
   },
   {
+    id: "cmd-c-rust",
+    category: "command-injection",
+    cwe: "CWE-78",
+    severity: "critical",
+    languages: ["c", "rs"],
+    pattern: /(?:\b(?:system|popen)\s*\(|\bCommand::new\s*\(\s*["'](?:\/bin\/)?(?:sh|bash|cmd)["'])/,
+    sink: "C/Rust shell command invocation (system/popen/Command::new sh)",
+    verificationHint: "Check if attacker-controlled strings reach shell execution or command arguments.",
+  },
+  {
+    id: "mem-c-unsafe",
+    category: "code-eval-deserialization",
+    cwe: "CWE-120",
+    severity: "high",
+    languages: ["c", "rs"],
+    pattern: /(?:\b(?:strcpy|strcat|sprintf|gets)\s*\(|\bunsafe\s*\{)/,
+    sink: "Unbounded C buffer copy (strcpy/strcat/sprintf/gets) or Rust unsafe block",
+    verificationHint: "Inspect buffer bounds, length checks, and pointer invariants around attacker-controlled input.",
+  },
+  {
     id: "deser-eval",
     category: "code-eval-deserialization",
     cwe: "CWE-502",
     severity: "critical",
     languages: ["js", "ts", "py", "php", "java", "rb"],
-    pattern: /\b(?:pickle\.loads?|yaml\.load\s*\([^)]*(?!Loader\s*=\s*yaml\.SafeLoader)|unserialize\s*\(|ObjectInputStream|Marshal\.load|vm\.runInNewContext|eval\s*\(|new\s+Function\s*\()/,
+    pattern: /\b(?:pickle\.loads?|yaml\.load\s*\((?![^)]*Loader\s*=\s*yaml\.(?:SafeLoader|CSafeLoader))[^)]*\)|unserialize\s*\(|ObjectInputStream|Marshal\.load|vm\.runInNewContext|eval\s*\(|new\s+Function\s*\()/,
     sink: "Unsafe deserialization or dynamic code evaluation",
     verificationHint: "Confirm whether untrusted bytes/strings reach this sink and craft a safe non-destructive PoC.",
   },
@@ -197,7 +217,8 @@ export function scanSourcesForZeroDays(
   const candidates: ZeroDayCandidate[] = [];
   let linesScanned = 0;
 
-  for (const file of files) {
+  const hardCap = Math.min(Math.max(maxCandidates, 1) * 4, 2000);
+  scanLoop: for (const file of files) {
     const language = detectLanguageFromPath(file.path);
     const activeRules = RULES.filter((rule) => language === "generic" || rule.languages.includes(language));
     const lines = file.content.split(/\r?\n/);
@@ -234,7 +255,7 @@ export function scanSourcesForZeroDays(
           confidenceHint: taintSignals.length > 0 ? "elevated" : "baseline",
           verificationHint: rule.verificationHint,
         });
-        if (candidates.length >= maxCandidates * 2) break;
+        if (candidates.length >= hardCap) break scanLoop;
       }
     }
   }

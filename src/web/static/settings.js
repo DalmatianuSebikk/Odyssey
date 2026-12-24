@@ -85,7 +85,7 @@ function feedback(parent,change){
   return async(data,done)=>{
     if(parent.getAttribute("aria-busy")==="true")return;
     parent.setAttribute("aria-busy","true");
-    message.textContent=["add","rotate"].includes(data.action)?"Use the secure system prompt to enter the key.":"Saving…";
+    message.textContent=["add","rotate"].includes(data.action)||(data.action==="addCustom"&&data.requireKey)?"Use the secure system prompt to enter the key.":"Saving…";
     try{await change(data);message.textContent="Saved.";done?.();}
     catch(error){message.textContent=error.message;message.setAttribute("role","alert");message.scrollIntoView({block:"nearest"});}
     finally{parent.removeAttribute("aria-busy");}
@@ -125,7 +125,7 @@ function renderPair(parent,d,change,done){
         input.placeholder=shared?"Same model as HAL":p?.model??"Unavailable";
         list.replaceChildren(...[...new Set(p?[p.model,...p.models]:[])].map(m=>new Option(m,m)));
         const values=p?.protocol==="openai-compatible"?["low","medium","high","xhigh","max"]:[];
-        if(p?.host==="api.z.ai")values.push("enabled","disabled");
+        if(p?.host==="api.z.ai"||p?.protocol==="anthropic"||c?.source==="local")values.push("enabled","disabled");
         effort.replaceChildren(new Option("Profile default","default"),...values.map(v=>new Option(v.toUpperCase(),v)));
         if(!reset)effort.value=initialEffort;
         target.textContent=c?c.host+" · "+(!c.checked?"Check key before use":c.ready?"Configured":"Missing credential"):
@@ -223,7 +223,8 @@ function renderConnections(parent,d,change){
   cModel.placeholder="qwen3-32b";
   const keyWrap=node("label",null,"checkbox-row");
   const cKey=node("input");cKey.type="checkbox";
-  keyWrap.append(cKey,node("span","Prompt for API key in system vault (HTTPS endpoints)"));
+  cKey.disabled=!d.nativePrompt;
+  keyWrap.append(cKey,node("span",d.nativePrompt?"Prompt for API key in system vault (HTTPS endpoints)":"API key vault prompt unavailable on this system"));
   custom.append(keyWrap);
   const cBtn=action("Save custom endpoint",()=>void save({
     action:"addCustom",
@@ -244,6 +245,9 @@ function renderConnections(parent,d,change){
       ...(d.nativePrompt?[action("Replace key",()=>void save({action:"rotate",id:c.id}))]:[]),action("Delete",()=>{
         if(confirm("Delete "+c.name+" from "+d.store+"?"))void save({action:"delete",id:c.id});
       }));
+    else if(c.source==="local"&&c.profile.startsWith("custom-"))controls.append(action("Delete",()=>{
+      if(confirm("Delete custom endpoint "+c.name+"?"))void save({action:"delete",id:c.id});
+    }));
     if(c.ready||!c.checked)controls.append(action("Test connection",()=>{
       if(confirm("Send one authenticated model-list request to "+c.host+"? This may count toward your provider allowance."))void save({action:"test",id:c.id,confirm:true});
     }));

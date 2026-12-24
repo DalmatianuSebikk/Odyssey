@@ -6,9 +6,18 @@ function reply(status:number,body:object){return {status,body};}
 function fail(status:number,message:string){return reply(status,{ok:false,error:message});}
 const text=(value:unknown,max:number)=>typeof value==="string"&&value.trim().length>0&&value.length<=max&&!/[\x00-\x1f\x7f]/.test(value)?value.trim():null;
 
+export interface WorkflowStreamKickoff {
+  readonly proposal: WorkflowProposal;
+  readonly missionId: string;
+  readonly message: string;
+  readonly tools: readonly string[];
+  readonly guidance?: ReturnType<typeof workflowGuidance>;
+  readonly result: NonNullable<WorkflowProposal["result"]>;
+}
+
 /** Operator approval is a browser-local action, separate from the model's tool call. Field surveys do not come
  * through here: the operator names their origins in the Start panel or the CLI (ADR 0086). */
-export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,body:Record<string,unknown>,contextOptions:(settings:WebSettings)=>Pick<WebMissionOptions,"limits"|"contextConfiguration"|"providerContextWindowTokens">,resolveFixtureDirectory:(directory:string,roots:readonly string[])=>string|null,generating:boolean){
+export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,body:Record<string,unknown>,contextOptions:(settings:WebSettings)=>Pick<WebMissionOptions,"limits"|"contextConfiguration"|"providerContextWindowTokens">,resolveFixtureDirectory:(directory:string,roots:readonly string[])=>string|null,generating:boolean,registerKickoff?:(kickoff:WorkflowStreamKickoff)=>string){
   const desk=deps.workflowDesk;if(!desk)return fail(503,"Workflow proposals are unavailable in this workstation.");
   if(request.method==="GET"){
     const mission=request.query.mission;if(!mission||!deps.store.getMission(mission))return fail(404,"Select a current mission.");
@@ -53,9 +62,9 @@ export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,bo
         const now=new Date().toISOString();deps.store.createMission({missionId:target,title:plan.title,objective:plan.objective,...(plan.family&&MISSION_FAMILIES.includes(plan.family)?{missionFamily:plan.family}:{}),createdAt:now,updatedAt:now});
       }
       if(plan.workflow==="chat"){
-        if(body.streamInUi===true){
-          desk.finish(proposal,result);
-          return reply(200,{ok:true,proposal,result,streamKickoff:{missionId:target,message:plan.objective}});
+        if(body.streamInUi===true && registerKickoff){
+          const ticket=registerKickoff({proposal,missionId:target,message:plan.objective,tools:plan.tools,...(guidance?{guidance}:{}),result});
+          return reply(200,{ok:true,proposal,result,streamKickoff:{ticket,missionId:target,message:plan.objective}});
         }
         const runtime=deps.openMission(target,{...contextOptions(deps.settingsStore.load()),sal:false,workflowToolNames:plan.tools});
         const outcome=await runtime.harness.chat({missionId:target,message:plan.objective,...(guidance?{workflowGuidance:guidance}:{}),...(request.signal?{signal:request.signal}:{})});

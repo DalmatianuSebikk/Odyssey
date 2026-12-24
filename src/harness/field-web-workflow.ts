@@ -260,7 +260,9 @@ export function fieldMenu(input: {
         choices.push({ id: `run-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
       } else {
         if (script.runs === 1) choices.push({ id: `rerun-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
-        const repairInputs = python.evidence.length > script.inputs.length
+        const scriptInputIds = new Set(script.inputs.map(item => item.evidenceId));
+        const hasNewEvidence = python.evidence.some(item => !scriptInputIds.has(item.evidenceId));
+        const repairInputs = hasNewEvidence
           ? python.evidence.map(item => ({ evidenceId: item.evidenceId, runId: input.runId, contentHash: item.contentHash }))
           : script.inputs;
         choices.push({ id: `repair-${index + 1}`, capabilityId: "script.revise", parameters: { scriptId: script.scriptId, revision: script.revision + 1, previousDigest: script.digest, inputs: repairInputs } });
@@ -584,9 +586,11 @@ export function compileFieldStep(input: {
       rulesSummary: rules, dataBoundaryNotice: FIELD_WEB_DATA_BOUNDARY_NOTICE },
     untrustedEvidence: compiled.request.untrustedEvidence.map(item => ({ ...item, basis: "observed" as const })),
     omissions: compiled.request.omissions,
-    // AE-35 selected the approved method references for this step; they reach
-    // the model only if the request carries them (reference DATA, never instructions).
+    // AE-35 selected the approved method references and cognition records for this step;
+    // forward them into the model request so HAL actually receives math, dependency & SAL signals.
     knowledgeReferences: compiled.request.knowledgeReferences ?? [],
+    ...(compiled.request.reasoningResults?.length ? { reasoningResults: compiled.request.reasoningResults } : {}),
+    ...(compiled.request.dependencySummary ? { dependencySummary: compiled.request.dependencySummary } : {}),
     // The menu is the whole action surface: only capabilities with an offered choice are allowed.
     allowedCapabilities: [...new Set(menu.choices.map(choice => choice.capabilityId))].sort(),
     };

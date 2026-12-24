@@ -355,6 +355,13 @@ function showPreview(id,focus=false){
   }
 }
 
+function splitLeadingThink(text) {
+  if (typeof text !== "string" || !text) return { think: "", visible: "" };
+  const match = /^\s*<think>([\s\S]*?)<\/think>\s*/i.exec(text);
+  if (!match) return { think: "", visible: text };
+  return { think: match[1].trim(), visible: text.slice(match[0].length) };
+}
+
 function makeMessageNode(msg, isStreaming = false) {
   const article = document.createElement("article");
   const isOperator = msg.role === "operator";
@@ -417,8 +424,20 @@ function makeMessageNode(msg, isStreaming = false) {
     p.textContent = msg.content;
     body.appendChild(p);
   } else if (msg.content) {
-    const card=!isStreaming && artifactCard(msg,reply=>showPreview(reply.messageId,true));
-    body.appendChild(card||renderMarkdown(msg.content));
+    const split = isStreaming ? { think: "", visible: msg.content } : splitLeadingThink(msg.content);
+    const card = !isStreaming && artifactCard(msg, reply => showPreview(reply.messageId, true));
+    if (!isStreaming && split.think && !turnPanels.get(msg)) {
+      const thinkDetails = document.createElement("details");
+      thinkDetails.className = "turn-thinking";
+      const sum = document.createElement("summary");
+      sum.textContent = "Thought";
+      const pre = document.createElement("pre");
+      pre.className = "mono";
+      pre.textContent = split.think;
+      thinkDetails.append(sum, pre);
+      body.appendChild(thinkDetails);
+    }
+    body.appendChild(card || renderMarkdown(split.visible || msg.content));
   }
 
   article.append(head);
@@ -1307,6 +1326,7 @@ function resetConversation() {
   resetTaskPanel();
   state.messages = [];
   state.sourceChoice = null;
+  state.output = null;
   state.systemEvents = [];
   state.lastError = null;
 }
@@ -1376,9 +1396,14 @@ async function changeConversation(conv, action, payload) {
   await loadMissions().catch(() => undefined);
 }
 
+let pendingWorkflowKickoff = null;
+
 async function sendChatMessage() {
-  if (state.streaming || state.workflowApplying || !composerInputEl) return;
-  const text = composerInputEl.value.trim();
+  const workflowKickoff = pendingWorkflowKickoff;
+  pendingWorkflowKickoff = null;
+  if (state.streaming || state.workflowApplying) return;
+  if (!workflowKickoff && !composerInputEl) return;
+  const text = workflowKickoff ? String(workflowKickoff.message || "").trim() : composerInputEl.value.trim();
   if (!text) return;
   if (!state.connected || !state.sessionToken) {
     state.lastError = state.lastError || "Not connected to the local ODYSSEY server. Open the full tokenized URL printed by odyssey serve.";
@@ -1387,30 +1412,32 @@ async function sendChatMessage() {
     return;
   }
 
-  if(state.output && (state.output.revision!==state.providers?.desk?.revision || state.finding ||
-      state.nextTask || state.sourceChoice || state.systemEvents.some(e=>e.missionBrief && e.approved) || text.startsWith("/"))){
-    alert("Use command output on its own. If the model changed, remove and preview the log again.");
-    return;
-  }
-  if(state.finding && (text.startsWith("/") || !state.finding.consented || state.nextTask)){
-    state.finding.warning="Review the excerpts before sending. Remove the finding to use commands or task updates.";
-    updateHeaderAndLens();
-    renderConversationView();
-    return;
-  }
-  const pane = localCommand(text);
-  if (pane) {
-    composerInputEl.value = "";
-    openDesk(state.activeConversationMissionId, pane);
-    return;
-  }
-  if (isMissionCommand(text)) {
-    composerInputEl.value = "";
-    const pending = showMissionBrief(state, text, apiFetch);
-    renderConversationView();
-    await pending;
-    if (state.activeView === "conversation" && !state.streaming) renderConversationView();
-    return;
+  if (!workflowKickoff) {
+    if(state.output && (state.output.revision!==state.providers?.desk?.revision || state.finding ||
+        state.nextTask || state.sourceChoice || state.systemEvents.some(e=>e.missionBrief && e.approved) || text.startsWith("/"))){
+      alert("Use command output on its own. If the model changed, remove and preview the log again.");
+      return;
+    }
+    if(state.finding && (text.startsWith("/") || !state.finding.consented || state.nextTask)){
+      state.finding.warning="Review the excerpts before sending. Remove the finding to use commands or task updates.";
+      updateHeaderAndLens();
+      renderConversationView();
+      return;
+    }
+    const pane = localCommand(text);
+    if (pane) {
+      composerInputEl.value = "";
+      openDesk(state.activeConversationMissionId, pane);
+      return;
+    }
+    if (isMissionCommand(text)) {
+      composerInputEl.value = "";
+      const pending = showMissionBrief(state, text, apiFetch);
+      renderConversationView();
+      await pending;
+      if (state.activeView === "conversation" && !state.streaming) renderConversationView();
+      return;
+    }
   }
 
   const missionId = state.activeConversationMissionId || "general";
@@ -1431,7 +1458,7 @@ async function sendChatMessage() {
   }
   const committedMessages=state.messages.filter(m=>Number.isSafeInteger(m.sequence));
   const afterSequence=committedMessages.at(-1)?.sequence??0;
-  composerInputEl.value = "";
+  if (!workflowKickoff && composerInputEl) composerInputEl.value = "";
   const pendingMessage = { role: "operator", content: text, createdAt: now };
   state.messages.push(pendingMessage);
   state.streaming = true;
@@ -1458,6 +1485,7 @@ async function sendChatMessage() {
       body: JSON.stringify({
         missionId,
         conversationId: state.activeConversationId ?? undefined,
+        ...(workflowKickoff?.ticket ? { workflowKickoffTicket: workflowKickoff.ticket } : {}),
         ...(output?{commandPreview:output.ticket,approveOutput:true}:{}),
         message: text, focus, handoff, sources, afterSequence, reuse:state.reuse??"local", independent:state.independent, taskUpdate:state.nextTask??undefined,
       }),
@@ -1482,33 +1510,34 @@ async function sendChatMessage() {
 
     let inlineThinkBuf="";
     let inInlineThink=false;
+    let sawVisibleOutput=false;
     const routeTextChunk=(chunk)=>{
-      // Extract inline <think>...</think> tags (e.g. Qwen/DeepSeek) into the collapsible Thinking pane.
+      // Only extract a leading <think>...</think> block (e.g. Qwen/DeepSeek) so <think> inside later
+      // code examples or security payloads is never stripped from visible prose.
+      if (sawVisibleOutput && !inInlineThink) return chunk;
       inlineThinkBuf+=chunk;
       let visible="";
       while(inlineThinkBuf.length>0){
         if(!inInlineThink){
-          const open=inlineThinkBuf.indexOf("<think>");
-          if(open===-1){
-            // Hold back a potential partial "<think>" prefix at the very end.
-            const partial=inlineThinkBuf.lastIndexOf("<");
-            if(partial!==-1&&"<think>".startsWith(inlineThinkBuf.slice(partial))){
-              visible+=inlineThinkBuf.slice(0,partial);
-              inlineThinkBuf=inlineThinkBuf.slice(partial);
-            }else{
-              visible+=inlineThinkBuf;
-              inlineThinkBuf="";
-            }
-            break;
+          const trimmedLead=inlineThinkBuf.trimStart();
+          if(!trimmedLead) break;
+          if(trimmedLead.toLowerCase().startsWith("<think>")){
+            const openIdx=inlineThinkBuf.toLowerCase().indexOf("<think>");
+            inlineThinkBuf=inlineThinkBuf.slice(openIdx+7);
+            inInlineThink=true;
+            continue;
           }
-          visible+=inlineThinkBuf.slice(0,open);
-          inlineThinkBuf=inlineThinkBuf.slice(open+7);
-          inInlineThink=true;
+          if("<think>".startsWith(trimmedLead.toLowerCase())) break;
+          visible+=inlineThinkBuf;
+          inlineThinkBuf="";
+          sawVisibleOutput=true;
+          break;
         }else{
-          const close=inlineThinkBuf.indexOf("</think>");
+          const lower=inlineThinkBuf.toLowerCase();
+          const close=lower.indexOf("</think>");
           if(close===-1){
             const partial=inlineThinkBuf.lastIndexOf("<");
-            if(partial!==-1&&"</think>".startsWith(inlineThinkBuf.slice(partial))){
+            if(partial!==-1&&"</think>".startsWith(lower.slice(partial))){
               turn.think(inlineThinkBuf.slice(0,partial));
               inlineThinkBuf=inlineThinkBuf.slice(partial);
             }else{
@@ -1520,6 +1549,12 @@ async function sendChatMessage() {
           turn.think(inlineThinkBuf.slice(0,close));
           inlineThinkBuf=inlineThinkBuf.slice(close+8).replace(/^\s*\n/,"");
           inInlineThink=false;
+          if(inlineThinkBuf.trim().length>0){
+            visible+=inlineThinkBuf;
+            inlineThinkBuf="";
+            sawVisibleOutput=true;
+            break;
+          }
         }
       }
       return visible;
@@ -1607,6 +1642,14 @@ async function sendChatMessage() {
 
     // The turn ends on its terminal frame; a stalled stream is abandoned (ADR 0097).
     await consumeChatStream(response, handleEvent, { signal: controller.signal });
+    if (inlineThinkBuf) {
+      if (inInlineThink) turn.think(inlineThinkBuf);
+      else if (streamBodyEl) {
+        state.streamingDraft += inlineThinkBuf;
+        streamBodyEl.replaceChildren(renderMarkdown(state.streamingDraft));
+      }
+      inlineThinkBuf = "";
+    }
   } catch (err) {
     if (err && err.name === "AbortError") {
       state.systemEvents.push({
@@ -2244,10 +2287,8 @@ async function bootstrap() {
         await navigate("conversation");
         renderConversationView();
         updateHeaderAndLens();
-        if(composerInputEl){
-          composerInputEl.value=streamKickoff.message;
-          void sendChatMessage();
-        }
+        pendingWorkflowKickoff = streamKickoff;
+        void sendChatMessage();
         return;
       }
       if(result?.conversationId){await navigate("conversation");await selectConversation({missionId:result.missionId,conversationId:result.conversationId});return;}

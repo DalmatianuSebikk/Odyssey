@@ -90,7 +90,7 @@ function extractToolText(content: unknown): { items: { type: string; text?: stri
   return { items, text: texts.join("\n") };
 }
 
-function parseJsonRpcPayload(raw: string): Record<string, unknown> | null {
+function parseJsonRpcPayload(raw: string, expectedId?: number): Record<string, unknown> | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith("{")) {
@@ -101,7 +101,7 @@ function parseJsonRpcPayload(raw: string): Record<string, unknown> | null {
       return null;
     }
   }
-  // Streamable HTTP SSE framing: read last JSON-RPC data line.
+  // Streamable HTTP SSE framing: prefer exact id match so trailing progress notifications do not shadow the reply.
   let last: Record<string, unknown> | null = null;
   for (const line of trimmed.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
@@ -109,12 +109,28 @@ function parseJsonRpcPayload(raw: string): Record<string, unknown> | null {
     if (!data || data === "[DONE]") continue;
     try {
       const parsed = JSON.parse(data);
-      if (isObject(parsed)) last = parsed;
+      if (isObject(parsed)) {
+        if (expectedId !== undefined && parsed["id"] === expectedId) return parsed;
+        if (expectedId === undefined || parsed["id"] !== undefined) last = parsed;
+      }
     } catch {
       // ignore non-JSON SSE comments/fragments
     }
   }
   return last;
+}
+
+function safeStdioEnvironment(extra?: Readonly<Record<string, string>>): Record<string, string> {
+  // Never leak host HAL provider API keys (ANTHROPIC_API_KEY, OPENAI_API_KEY, etc.) to external stdio MCP servers.
+  const base: Record<string, string> = {};
+  for (const key of ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TERM", "USER"]) {
+    const val = process.env[key];
+    if (typeof val === "string") base[key] = val;
+  }
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) base[k] = v;
+  }
+  return base;
 }
 
 async function readBounded(response: Response, maxBytes: number, signal: AbortSignal): Promise<string> {
@@ -230,6 +246,14 @@ export class OperationalMcpClient {
     const maxBytes = Math.min(Math.max(server.maxResponseBytes ?? MCP_TOOL_MAX_RESPONSE_BYTES, 4096), 8 * 1024 * 1024);
 
     if (server.transport === "http") {
+      try {
+        const parsedUrl = new URL(server.url);
+        if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+          return { ok: false, error: `Unsupported MCP HTTP URL protocol: ${parsedUrl.protocol}` };
+        }
+      } catch {
+        return { ok: false, error: "Invalid MCP HTTP server URL." };
+      }
       const controller = new AbortController();
       if (signal?.aborted) return { ok: false, error: "cancelled" };
       const timer = setTimeout(() => controller.abort("timeout"), timeoutMs);
@@ -255,7 +279,10 @@ export class OperationalMcpClient {
             signal: controller.signal,
             redirect: "error",
           });
-          if (res.status >= 400) return { ok: false, error: `HTTP ${res.status}` };
+          if (res.status >= 400) {
+            await res.body?.cancel().catch(() => {});
+            return { ok: false, error: `HTTP ${res.status}` };
+          }
           const sid = res.headers.get("mcp-session-id");
           if (sid) sessionId = sid;
           if (req.id === undefined) {
@@ -263,8 +290,13 @@ export class OperationalMcpClient {
             continue;
           }
           const text = await readBounded(res, maxBytes, controller.signal);
-          const parsed = parseJsonRpcPayload(text);
+          const parsed = parseJsonRpcPayload(text, req.id);
           if (!parsed) return { ok: false, error: `Invalid JSON-RPC response for ${req.method}` };
+          if (parsed["error"] !== undefined && req.method === "initialize") {
+            const errMsg = isObject(parsed["error"]) && typeof parsed["error"]["message"] === "string"
+              ? parsed["error"]["message"] : "MCP initialize returned an error";
+            return { ok: false, error: errMsg };
+          }
           responses[req.id] = parsed;
         }
         return { ok: true, responses };
@@ -280,21 +312,17 @@ export class OperationalMcpClient {
 
     // Local stdio MCP server (e.g., cybermes-mcp, odyssey mcp-server, custom binary) via Bun.spawn.
     if (signal?.aborted) return { ok: false, error: "cancelled" };
-    const neededIds = new Set(
-      requests
-        .filter((r): r is { id: number; method: string; params?: Record<string, unknown> } => typeof r.id === "number")
-        .map((r) => r.id),
-    );
     const responses: Record<number, Record<string, unknown>> = {};
     let proc: ReturnType<typeof Bun.spawn>;
     try {
       proc = Bun.spawn({
         cmd: [server.command, ...(server.args ?? [])],
         ...(server.cwd ? { cwd: server.cwd } : {}),
-        ...(server.env ? { env: { ...process.env, ...server.env } } : {}),
+        env: safeStdioEnvironment(server.env),
         stdin: "pipe",
         stdout: "pipe",
-        stderr: "pipe",
+        // Ignore stderr so verbose MCP servers (e.g. Go binaries running scanners) never deadlock a full OS pipe.
+        stderr: "ignore",
       });
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -305,72 +333,88 @@ export class OperationalMcpClient {
     const onAbort = () => controller.abort("cancelled");
     signal?.addEventListener("abort", onAbort, { once: true });
 
-    const teardown = () => {
+    const stdoutStream = proc.stdout;
+    const reader = stdoutStream && typeof stdoutStream !== "number" ? stdoutStream.getReader() : null;
+
+    const teardown = async () => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
+      try { await reader?.cancel(); } catch { /* ignore */ }
       try { (proc.stdin as { end?: () => void } | null)?.end?.(); } catch { /* ignore */ }
       try { proc.kill(15); } catch { /* ignore */ }
+      const killTimer = setTimeout(() => { try { proc.kill(9); } catch { /* ignore */ } }, 400);
+      (killTimer as unknown as { unref?: () => void }).unref?.();
+      try { await Promise.race([proc.exited, new Promise<void>((r) => setTimeout(() => r(), 500))]); } catch { /* ignore */ }
+      clearTimeout(killTimer);
     };
 
     try {
       const stdinSink = proc.stdin as { write?: (data: string) => void; flush?: () => void } | null;
-      if (!stdinSink || typeof stdinSink.write !== "function") {
-        teardown();
-        return { ok: false, error: "stdio MCP stdin unavailable" };
+      if (!stdinSink || typeof stdinSink.write !== "function" || !reader) {
+        await teardown();
+        return { ok: false, error: "stdio MCP streams unavailable" };
       }
-      for (const req of requests) {
-        const payload = req.id !== undefined
-          ? { jsonrpc: "2.0", id: req.id, method: req.method, ...(req.params !== undefined ? { params: req.params } : {}) }
-          : { jsonrpc: "2.0", method: req.method, ...(req.params !== undefined ? { params: req.params } : {}) };
-        stdinSink.write(JSON.stringify(payload) + "\n");
-      }
-      stdinSink.flush?.();
 
-      const stdoutStream = proc.stdout;
-      if (!stdoutStream || typeof stdoutStream === "number") {
-        teardown();
-        return { ok: false, error: "stdio MCP stdout unavailable" };
-      }
-      const reader = stdoutStream.getReader();
       const decoder = new TextDecoder("utf-8", { fatal: false });
       let stdoutBytes = 0;
       let buffer = "";
 
-      const readLoop = (async (): Promise<{ ok: true; responses: Record<number, Record<string, unknown>> } | { ok: false; error: string }> => {
-        try {
-          while (neededIds.size > 0) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (!value) continue;
-            stdoutBytes += value.byteLength;
-            if (stdoutBytes > maxBytes) return { ok: false, error: "response-too-large" };
-            buffer += decoder.decode(value, { stream: true });
-            let nl = buffer.indexOf("\n");
-            while (nl !== -1) {
-              const line = buffer.slice(0, nl).trim();
-              buffer = buffer.slice(nl + 1);
-              if (line.startsWith("{")) {
-                try {
-                  const msg = JSON.parse(line);
-                  if (isObject(msg) && typeof msg["id"] === "number" && neededIds.has(msg["id"])) {
-                    responses[msg["id"]] = msg;
-                    neededIds.delete(msg["id"]);
-                    if (neededIds.size === 0) return { ok: true, responses };
-                  }
-                } catch {
-                  // Ignore non-JSON log lines printed by the subprocess.
+      const readUntilId = async (targetId: number): Promise<Record<string, unknown> | { readonly __err: string }> => {
+        while (!(targetId in responses)) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          stdoutBytes += value.byteLength;
+          if (stdoutBytes > maxBytes) return { __err: "response-too-large" };
+          buffer += decoder.decode(value, { stream: true });
+          let nl = buffer.indexOf("\n");
+          while (nl !== -1) {
+            const line = buffer.slice(0, nl).trim();
+            buffer = buffer.slice(nl + 1);
+            if (line.startsWith("{")) {
+              try {
+                const msg = JSON.parse(line);
+                if (isObject(msg) && typeof msg["id"] === "number") {
+                  responses[msg["id"]] = msg;
                 }
+              } catch {
+                // Ignore non-JSON log lines printed by the subprocess.
               }
-              nl = buffer.indexOf("\n");
+            }
+            nl = buffer.indexOf("\n");
+          }
+        }
+        if (targetId in responses) return responses[targetId]!;
+        const code = await proc.exited;
+        return { __err: `stdio MCP process exited early (code ${code})` };
+      };
+
+      // Send sequentially so `initialize` completes before `notifications/initialized` and `tools/*`.
+      const runLoop = (async (): Promise<{ ok: true; responses: Record<number, Record<string, unknown>> } | { ok: false; error: string }> => {
+        try {
+          for (const req of requests) {
+            const payload = req.id !== undefined
+              ? { jsonrpc: "2.0", id: req.id, method: req.method, ...(req.params !== undefined ? { params: req.params } : {}) }
+              : { jsonrpc: "2.0", method: req.method, ...(req.params !== undefined ? { params: req.params } : {}) };
+            stdinSink.write!(JSON.stringify(payload) + "\n");
+            stdinSink.flush?.();
+            if (req.id !== undefined) {
+              const reply = await readUntilId(req.id);
+              if ("__err" in reply && typeof reply.__err === "string") return { ok: false, error: reply.__err };
+              const msg = reply as Record<string, unknown>;
+              if (msg["error"] !== undefined && req.method === "initialize") {
+                const errMsg = isObject(msg["error"]) && typeof msg["error"]["message"] === "string"
+                  ? msg["error"]["message"] : "MCP initialize returned an error";
+                return { ok: false, error: errMsg };
+              }
             }
           }
-          if (neededIds.size === 0) return { ok: true, responses };
-          const code = await proc.exited;
-          return { ok: false, error: `stdio MCP process exited early (code ${code})` };
+          return { ok: true, responses };
         } finally {
-          reader.releaseLock();
+          try { reader.releaseLock(); } catch { /* ignore */ }
         }
       })();
+      runLoop.catch(() => {});
 
       const abortPromise = new Promise<{ ok: false; error: string }>((resolve) => {
         controller.signal.addEventListener("abort", () => {
@@ -378,11 +422,11 @@ export class OperationalMcpClient {
         }, { once: true });
       });
 
-      return await Promise.race([readLoop, abortPromise]);
+      return await Promise.race([runLoop, abortPromise]);
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     } finally {
-      teardown();
+      await teardown();
     }
   }
 

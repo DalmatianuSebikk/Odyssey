@@ -6,7 +6,7 @@ import type {ProviderProfile} from "../hal/provider/profile.ts";
 import type {HalModelRequest,ToolActivity} from "../hal/types.ts";
 import {openReportSession,reportServer,tools} from "./report-server.ts";
 import {requireDesk} from "./discovery.ts";
-import {OperationalTools,OperationalTurn,operationalProviderProfile,type ToolDefinition} from "./operational-tools.ts";
+import {OperationalTools,OperationalTurn,operationalProviderProfile,summarizeToolInput,summarizeToolOutput,type ToolDefinition} from "./operational-tools.ts";
 
 export const utilityCapability="mcp.report-calculations";
 type Agent="hal"|"sal";
@@ -109,6 +109,7 @@ export class UtilityDesk{
       const session=openReportSession(allowed.filter(r=>!r.operational).map(r=>r.name));
       const turn=operational.length?new OperationalTurn(plan!.steps):null;
       let operationalPin:string|null=null;
+      let callSeq=0;
       return {
         definitions:[...session.list({jsonrpc:"2.0",id:2,method:"tools/list"}).result.tools,...allowed.filter(r=>r.operational).map(({name,description,inputSchema})=>({name,description,inputSchema}))],
         maxArgumentBytes:allowed.some(r=>r.operational)?262144:256,
@@ -117,9 +118,26 @@ export class UtilityDesk{
           requireDesk(!signal?.aborted);
           const rule=allowed.find(r=>r.name===name);
           requireDesk(rule,"Unavailable utility.");
-          // Use only the local definition. Provider arguments and results stay off the activity stream.
-          const notify=(state:ToolActivity["state"])=>{
-            try { onTool?.({kind:"tool",name:rule.name,state}); } catch { /* Display only. */ }
+          const callId=`${rule.name}#${++callSeq}`;
+          const startedAt=Date.now();
+          let detail:string|undefined;
+          const notify=(state:ToolActivity["state"],output?:string,withDuration=false)=>{
+            try {
+              if(!rule.operational){
+                onTool?.({kind:"tool",name:rule.name,state});
+                return;
+              }
+              const durationMs=withDuration?Date.now()-startedAt:undefined;
+              onTool?.({
+                kind:"tool",
+                name:rule.name,
+                state,
+                callId,
+                ...(detail?{detail}:{}),
+                ...(output?{output}:{}),
+                ...(durationMs!==undefined?{durationMs}:{}),
+              });
+            } catch { /* Display only. */ }
           };
           const log=(outcome:string)=>this.store.recordUtility(mission,agent,name,outcome,rule.digest);
           const current=()=>!signal?.aborted&&active()&&this.rules(mission).some(r=>r.digest===rule.digest&&r.version===rule.version&&r.mode===rule.mode);
@@ -129,11 +147,15 @@ export class UtilityDesk{
               requireDesk(operationalPin&&current());
               requireDesk(turn);
               let args:Record<string,unknown>;
-              try{args=this.operations.validate(name,input);}catch{log("blocked");notify("blocked");return turn.finish(name,{result:{status:"invalid-arguments",message:"Repair the tool call using the exact schema. For Python, choose analyze(data) or a script reading JSON stdin."},current,retry:true,unverified:true});}
+              try{args=this.operations.validate(name,input);}catch{log("blocked");notify("blocked","Invalid arguments",true);return turn.finish(name,{result:{status:"invalid-arguments",message:"Repair the tool call using the exact schema. For Python, choose analyze(data) or a script reading JSON stdin."},current,retry:true,unverified:true});}
+              detail=summarizeToolInput(name,args);
               requireDesk(current());
               if(rule.mode==="ask"){log("requested");notify("approval");requireDesk(await this.approval(rule,args,signal),"One-time approval declined or expired.");}
               requireDesk(current());notify("running");
-              const result=await this.operations.call(name,args,request,profile,supervisor,current,signal,operationalPin,toolName=>this.operationalMode(mission,toolName));log("used");notify("completed");return turn.finish(name,result);
+              const result=await this.operations.call(name,args,request,profile,supervisor,current,signal,operationalPin,toolName=>this.operationalMode(mission,toolName));
+              log("used");
+              notify(result.unverified?"blocked":"completed",summarizeToolOutput(result.result),true);
+              return turn.finish(name,result);
             }
             const method="tools/call";
             const reply=await session.call({jsonrpc:"2.0",id:3,method,params:{name,arguments:input}},async(_,args)=>{
@@ -152,10 +174,10 @@ export class UtilityDesk{
             });
             const result=reply.result.structuredContent;
             log("used");
-            notify("completed");
+            notify("completed",undefined,true);
             const response={result,current};
             return turn?turn.finish(name,{...response,retry:false}):response;
-          }catch(error){log("blocked");notify("blocked");throw error;}
+          }catch(error){log("blocked");notify("blocked",error instanceof Error?error.message.slice(0,400):undefined,true);throw error;}
         }
       };
     };

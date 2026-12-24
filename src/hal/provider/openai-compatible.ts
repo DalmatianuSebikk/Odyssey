@@ -80,7 +80,7 @@ export function buildOpenAiChatBody(input: {
     // and any smaller model-specific cap.
     const openaiReasoning = payload.max_tokens === undefined &&
       /^https:\/\/api\.openai\.com(?:\/|$)/i.test(input.profile.baseUrl) &&
-      /^(?:o[134](?:-|$)|gpt-5(?:-|$))/i.test(input.profile.model);
+      /^(?:o[134](?:[-.]|$)|gpt-5(?:[-.]|$))/i.test(input.profile.model);
     const field = payload.max_completion_tokens !== undefined || openaiReasoning ? "max_completion_tokens" : "max_tokens";
     const configured = payload[field];
     payload[field] = typeof configured === "number" && Number.isSafeInteger(configured) && configured > 0
@@ -255,6 +255,7 @@ export async function parseOpenAiChatStream(input: {
   readonly onDelta: (delta: string) => void;
   readonly onThinking?: (delta: string) => void;
   readonly allowToolCalls?: boolean;
+  readonly includeReasoningInToolPayload?: boolean;
   readonly maxBytes?: number;
 }): Promise<
   | { readonly ok: true; readonly parsed: ParsedProviderTextResponse }
@@ -325,9 +326,14 @@ export async function parseOpenAiChatStream(input: {
           if (finishReason !== null) {
             // Some OpenAI-compatible gateways (OpenRouter, vLLM, DeepSeek, Gemini) emit a trailing
             // usage chunk with an empty choice delta after finish_reason. Reject any replaced finish
-            // reason or additional text.
+            // reason, late tool calls, reasoning, or additional text.
             const delta = choice["delta"];
-            const emptyDelta = delta == null || (isPlainObject(delta) && extractMessageText(delta, true, input.allowToolCalls) === "");
+            const emptyDelta =
+              delta == null ||
+              (isPlainObject(delta) &&
+                extractMessageText(delta, true, false) === "" &&
+                !(typeof delta["reasoning_content"] === "string" && delta["reasoning_content"].length > 0) &&
+                !(typeof delta["reasoning"] === "string" && delta["reasoning"].length > 0));
             if (choice["finish_reason"] != null || !emptyDelta || "message" in choice) {
               throw new Error("Expected one OpenAI-compatible choice at index 0 with a single finish reason.");
             }
@@ -339,7 +345,7 @@ export async function parseOpenAiChatStream(input: {
           if (choice["finish_reason"] != null && typeof choice["finish_reason"] !== "string") {
             throw new Error("Invalid OpenAI-compatible finish reason.");
           }
-          if (typeof choice["finish_reason"] === "string") {
+          if (typeof choice["finish_reason"] === "string" && choice["finish_reason"].length > 0) {
             finishReason = choice["finish_reason"];
           }
           const delta = choice["delta"];
@@ -359,7 +365,10 @@ export async function parseOpenAiChatStream(input: {
               for (const rawCall of delta["tool_calls"]) {
                 if (!isPlainObject(rawCall)) throw new Error("Malformed streamed tool call.");
                 const idx = typeof rawCall["index"] === "number" && Number.isSafeInteger(rawCall["index"]) && rawCall["index"] >= 0
-                  ? rawCall["index"] : toolCalls.size;
+                  ? rawCall["index"]
+                  : (!(typeof rawCall["id"] === "string" && rawCall["id"]) && toolCalls.size > 0
+                      ? Math.max(...toolCalls.keys())
+                      : toolCalls.size);
                 const entry = toolCalls.get(idx) ?? { id: "", type: "function", name: "", arguments: "" };
                 if (typeof rawCall["id"] === "string" && rawCall["id"]) entry.id = rawCall["id"];
                 if (typeof rawCall["type"] === "string" && rawCall["type"]) entry.type = rawCall["type"];
@@ -374,7 +383,9 @@ export async function parseOpenAiChatStream(input: {
             if (text === null) throw new Error("Expected an assistant text delta.");
             if (text.length > 0) {
               chunks.push(text);
-              if (toolCalls.size === 0) input.onDelta(text);
+              // When tools may arrive later in the same SSE response, buffer text until completion
+              // so provisional preamble text is never glued onto a follow-up tool reply.
+              if (!input.allowToolCalls) input.onDelta(text);
             }
           } else if (delta != null || finishReason === null) {
             throw new Error("Missing OpenAI-compatible delta.");
@@ -407,8 +418,8 @@ export async function parseOpenAiChatStream(input: {
         finish_reason: finishReason ?? "tool_calls",
         message: {
           role: "assistant",
-          content: chunks.length > 0 ? chunks.join("") : null,
-          ...(thinking !== undefined ? { reasoning_content: thinking } : {}),
+          content: null,
+          ...(input.includeReasoningInToolPayload && thinking !== undefined ? { reasoning_content: thinking } : {}),
           tool_calls: ordered,
         },
       }],

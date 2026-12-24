@@ -546,7 +546,7 @@ export function parseFieldWebAcquisition(input: unknown): FieldWebAcquisition {
         r.originalBytes !== r.bodyBytes || r.detail !== null) throw new Error("Observed field web acquisition lacks a response receipt.");
   } else if (r.status !== null || r.contentType !== null || text !== "" || r.title !== null || r.redactions !== 0 || r.sensitive || headers.length !== 0 || cookies.length !== 0 || request !== undefined ||
       // A TLS observation may precede a refused request; it is evidence of the handshake only.
-      links.length !== 0 || forms.length !== 0 || scripts.length !== 0 || technologies.length !== 0 || checks.length !== 0 || r.bodyBytes !== 0 || r.bodyTruncated ||
+      links.length !== 0 || forms.length !== 0 || scripts.length !== 0 || technologies.length !== 0 || r.surface !== undefined || checks.length !== 0 || r.bodyBytes !== 0 || r.bodyTruncated ||
       r.originalDigest !== null || r.originalBytes !== null || r.redirectTarget !== null || r.redirectInScope !== null ||
       // A refused address class is the evidence of a dns-denied outcome; nothing else records addresses.
       (outcome !== "dns-denied" && (addresses.length !== 0 || r.addressClass !== null))) {

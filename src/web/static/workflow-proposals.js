@@ -90,8 +90,9 @@ export function watchWorkflowProposals(api,{scope,active,busy,setBusy,openResult
           }
         }catch(error){
           const aborted=error&&error.name==="AbortError";
-          feedback.textContent=aborted?"Workflow approval cancelled. You can retry or decline.":(error.message||"Workflow could not complete. Review the current proposal.");
+          feedback.textContent=aborted?"Cancellation requested; refreshing workflow status…":(error.message||"Workflow could not complete. Review the current proposal.");
           previous="";
+          if(aborted)setTimeout(()=>void refresh(),200);
         }finally{
           clearInterval(tick);
           activeAbort=null;

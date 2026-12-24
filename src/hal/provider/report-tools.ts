@@ -162,6 +162,6 @@ export function joinReportUsage(first:ProviderParseFailure["observed"],requests:
     overlapSemantics:a.overlapSemantics??"unknown"}:a??b??null;
   return {...last,providerUsage,telemetry:{
     requestCount:requests+(t?.requestCount??0),latencyMs:t?.latencyMs==null?null:latency+t.latencyMs,
-    httpStatus:t?.httpStatus??null,providerRequestId:t?.providerRequestId??null,streamed:false,
+    httpStatus:t?.httpStatus??null,providerRequestId:t?.providerRequestId??null,streamed:t?.streamed??false,
     rawUsage:{reportRounds:[reportCounters(first?.rawUsage),...(t?.rawUsage&&typeof t.rawUsage==="object"&&Array.isArray((t.rawUsage as {reportRounds?:unknown}).reportRounds)?(t.rawUsage as {reportRounds:unknown[]}).reportRounds.map(reportCounters):[reportCounters(t?.rawUsage)])]},...(partial?{usagePartial:true}:{})}};
 }

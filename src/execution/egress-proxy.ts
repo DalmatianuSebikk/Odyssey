@@ -12,10 +12,12 @@ export interface WorkerEgressPolicy {
   readonly requestsPerMinutePerOrigin: number;
   /** Also let the job reach the fixed public package sources, so it can install tools inside its own container. */
   readonly packageSources?: true;
+  /** Allow private/loopback DNS targets for explicitly authorized internal or local lab origins. */
+  readonly allowPrivateAddresses?: boolean;
 }
 
 export const EGRESS_DENY_REASONS = ["origin-not-declared", "method-not-allowed", "path-excluded", "rate-limited", "target-unreachable",
-  "body-too-large", "malformed", "busy"] as const;
+  "body-too-large", "malformed", "busy", "dns-private-address"] as const;
 export type EgressDenyReason = typeof EGRESS_DENY_REASONS[number];
 
 export type EgressAuditEntry =
@@ -52,6 +54,7 @@ export function encodeWorkerEgressConfig(policy: WorkerEgressPolicy, lifetimeSec
   // The guest reads exactly one line; the newline is what releases it while the host keeps stdin open.
   return JSON.stringify({ origins: policy.origins, methods: policy.methods, excludePaths: policy.excludePaths,
     perMinute: policy.requestsPerMinutePerOrigin, hostGateway: EGRESS_HOST_GATEWAY, lifetimeSeconds,
+    ...(policy.allowPrivateAddresses === true ? { allowPrivate: true } : {}),
     packages: policy.packageSources === true ? [...EGRESS_PACKAGE_HOSTS] : [] }) + "\n";
 }
 
@@ -129,6 +132,15 @@ def split_host_port(text,default_port):
         return host,int(port)
     return text,default_port
 
+def is_always_forbidden_ip(text):
+    try:
+        addr=ipaddress.ip_address(text.strip("[]"))
+    except ValueError:
+        return False
+    if isinstance(addr,ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr=addr.ipv4_mapped
+    return addr.is_link_local or addr.is_multicast or addr.is_unspecified
+
 def is_non_public_ip(text):
     try:
         addr=ipaddress.ip_address(text.strip("[]"))
@@ -139,13 +151,14 @@ def is_non_public_ip(text):
     return not addr.is_global
 
 def connect_safe(target_host,port,allow_private):
-    if allow_private:
-        return socket.create_connection((target_host,port),CONNECT_TIMEOUT)
     infos=socket.getaddrinfo(target_host,port,type=socket.SOCK_STREAM)
     if not infos:
         raise OSError("dns-empty")
     for family,socktype,proto,_,sockaddr in infos:
-        if is_non_public_ip(sockaddr[0]):
+        ip=sockaddr[0]
+        if is_always_forbidden_ip(ip):
+            raise PermissionError("dns-private-address")
+        if not allow_private and is_non_public_ip(ip):
             raise PermissionError("dns-private-address")
     last_err=None
     for family,socktype,proto,_,sockaddr in infos:
@@ -164,12 +177,14 @@ def connect_safe(target_host,port,allow_private):
                     pass
     raise last_err or OSError("connect-failed")
 
+ALLOW_PRIVATE=bool(CFG.get("allowPrivate",False))
 # Declared origin -> (connect host, port, allow_private). Loopback origins name services on the operator's machine.
 for origin in CFG["origins"]:
     scheme,_,rest=origin.partition("://")
     host,port=split_host_port(rest,443 if scheme=="https" else 80)
     host=host.lower()
-    allow_priv=(host in LOOPBACK) or is_non_public_ip(host)
+    is_gateway_or_loopback=(host in LOOPBACK) or (host==GATEWAY)
+    allow_priv=is_gateway_or_loopback or (ALLOW_PRIVATE and not is_always_forbidden_ip(host)) or (is_non_public_ip(host) and not is_always_forbidden_ip(host))
     TABLE[(scheme,host,port)]=(GATEWAY if host in LOOPBACK else host,port,allow_priv)
 # Package sources serve tool installation inside the job; pip tunnels to them under the same per-origin budget.
 for name in CFG.get("packages",[]):
@@ -195,10 +210,12 @@ def admit(key):
         return True
 
 def excluded(path):
-    raw=path.partition("?")[0]
-    decoded=urllib.parse.unquote(raw)
-    normalized=posixpath.normpath(decoded) if decoded.startswith("/") else "/"+posixpath.normpath(decoded)
-    candidates=(raw,decoded,normalized)
+    raw=path.partition("?")[0].partition("#")[0]
+    decoded=urllib.parse.unquote(urllib.parse.unquote(raw))
+    collapsed=re.sub(r"/+","/",decoded)
+    normalized=posixpath.normpath(collapsed) if collapsed.startswith("/") else "/"+posixpath.normpath(collapsed)
+    normalized=re.sub(r"/+","/",normalized)
+    candidates=(raw,decoded,collapsed,normalized)
     for rule in EXCLUDE:
         for only in candidates:
             if rule.endswith("*"):

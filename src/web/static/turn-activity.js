@@ -29,8 +29,10 @@ export function startTurnActivity(){
   thinkingBox.open=true;
   thinkingBox.hidden=true;
   let thinkingText="";
-  let thinkingStart=null;
-  let thinkingDurationMs=null;
+  let thinkingOpen=false;
+  let thinkingPhaseStart=null;
+  let thinkingAccumulatedMs=0;
+  let thinkingCharsRendered=0;
 
   const list=node("ul");
   list.setAttribute("aria-live","polite");
@@ -47,23 +49,34 @@ export function startTurnActivity(){
 
   function appendThinking(chunk){
     if(typeof chunk!=="string"||!chunk)return;
-    if(thinkingStart===null)thinkingStart=performance.now();
+    if(!thinkingOpen){
+      thinkingOpen=true;
+      thinkingPhaseStart=performance.now();
+      thinkingBox.open=true;
+    }
     thinkingText+=chunk;
-    // Cap live DOM display at 64 KiB to keep browser responsive on huge traces.
-    thinkingPre.textContent=thinkingText.length>65536?"…\n"+thinkingText.slice(-65536):thinkingText;
+    if(thinkingText.length>65536){
+      thinkingText=thinkingText.slice(-65536);
+      thinkingPre.textContent="…\n"+thinkingText;
+      thinkingCharsRendered=thinkingText.length;
+    }else{
+      thinkingPre.append(chunk);
+      thinkingCharsRendered+=chunk.length;
+    }
     thinkingPre.scrollTop=thinkingPre.scrollHeight;
     thinkingBox.hidden=false;
     panel.hidden=false;
-    const secs=((performance.now()-thinkingStart)/1000).toFixed(1);
-    thinkingSummary.textContent=`Thinking… (${secs}s)`;
+    const totalMs=thinkingAccumulatedMs+(thinkingPhaseStart!==null?performance.now()-thinkingPhaseStart:0);
+    thinkingSummary.textContent=`Thinking… (${(totalMs/1000).toFixed(1)}s)`;
     setPhase("thinking","Thinking");
   }
 
   function closeThinking(){
-    if(thinkingStart!==null&&thinkingDurationMs===null){
-      thinkingDurationMs=performance.now()-thinkingStart;
-      const secs=(thinkingDurationMs/1000).toFixed(1);
-      thinkingSummary.textContent=`Thought for ${secs}s`;
+    if(thinkingOpen){
+      if(thinkingPhaseStart!==null)thinkingAccumulatedMs+=performance.now()-thinkingPhaseStart;
+      thinkingPhaseStart=null;
+      thinkingOpen=false;
+      thinkingSummary.textContent=`Thought for ${(thinkingAccumulatedMs/1000).toFixed(1)}s`;
       thinkingBox.open=false;
     }
   }

@@ -1,4 +1,4 @@
-import { workflowProposalRequest } from "./workflow-proposal.ts";
+import { workflowProposalRequest, type WorkflowStreamKickoff } from "./workflow-proposal.ts";
 import { fieldStartRequest } from "./field-start.ts";
 import type {WorkflowProposalDesk,SkillPin} from "../harness/workflow-proposals.ts";
 import { assessmentQualificationRequest } from "./assessment-qualification.ts";
@@ -1098,6 +1098,23 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
     (timer as unknown as {unref?:()=>void}).unref?.();
     return ticket;
   }
+  const workflowKickoffs = new Map<string, WorkflowStreamKickoff & { readonly expires: number }>();
+  function registerWorkflowKickoff(kickoff: WorkflowStreamKickoff): string {
+    const ticket = randomBytes(16).toString("hex");
+    const ttl = 120_000;
+    workflowKickoffs.set(ticket, { ...kickoff, expires: Date.now() + ttl });
+    const timer = setTimeout(() => {
+      const pending = workflowKickoffs.get(ticket);
+      if (pending) {
+        workflowKickoffs.delete(ticket);
+        if (pending.proposal.state === "approved") {
+          deps.workflowDesk?.finish(pending.proposal, pending.result, "Approved chat kickoff expired before starting.");
+        }
+      }
+    }, ttl);
+    (timer as unknown as { unref?: () => void }).unref?.();
+    return ticket;
+  }
   const diagnostics=createDiagnostics(deps,previews,addPreview,previewScope,contextOptions);
   function previewScope(scope:NonNullable<ReturnType<typeof chatScope>>){
     return JSON.stringify([scope.missionId,scope.conversationId,scope.linkedRunId,deps.connections?.state().revision]);
@@ -1247,7 +1264,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         }catch{return fail(422,"unverified-output","Caveman could not verify this output. Check the local binary or retry with a smaller log.");}
       }
       if(path==="/api/workflow-proposals"){
-        const result=await workflowProposalRequest(request,deps,body,contextOptions,resolveFixtureDirectory,activeGenerations.size>0);
+        const result=await workflowProposalRequest(request,deps,body,contextOptions,resolveFixtureDirectory,activeGenerations.size>0,registerWorkflowKickoff);
         return json(result.status,result.body);
       }
       if(path==="/api/mcp-desk"||path==="/api/mcp-desk/inbox"||path==="/api/mcp-desk/permissions"){
@@ -2216,13 +2233,27 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         if(focus!==undefined && !validPin(focus)) return fail(400,"invalid-request","Review the finding scope first.");
         const handoff = body["handoff"];
         if (handoff !== undefined && !validHandoff(handoff)) return fail(400, "invalid-handoff", "Approve the current mission preview first.");
-        const message = typeof body["message"] === "string" ? body["message"].trim() : "";
+        const kickoffTicket = typeof body["workflowKickoffTicket"] === "string" ? body["workflowKickoffTicket"].trim() : "";
+        let activeKickoff: WorkflowStreamKickoff | null = null;
+        if (kickoffTicket !== "") {
+          const entry = workflowKickoffs.get(kickoffTicket);
+          if (!entry || entry.expires < Date.now() || entry.missionId !== missionId) {
+            return fail(409, "invalid-kickoff", "Approved workflow kickoff expired or does not match this mission.");
+          }
+          workflowKickoffs.delete(kickoffTicket);
+          activeKickoff = entry;
+        }
+        const message = activeKickoff ? activeKickoff.message : (typeof body["message"] === "string" ? body["message"].trim() : "");
         if (message.length === 0 || message.length > MAX_CHAT_CHARS) {
           return fail(400, "invalid-message", `Type a message between 1 and ${MAX_CHAT_CHARS} characters. The active context budget also applies.`);
         }
         const settings = deps.settingsStore.load();
-        const runtime = deps.openMission(missionId, { ...contextOptions(settings), sal: false,
-          informationalMcp:sources?.resource?.server ?? null });
+        const runtime = deps.openMission(missionId, {
+          ...contextOptions(settings),
+          sal: false,
+          informationalMcp: sources?.resource?.server ?? null,
+          ...(activeKickoff ? { workflowToolNames: activeKickoff.tools } : {}),
+        });
 
         const requestId = `req-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
         const startedAtMs = Date.now();
@@ -2306,6 +2337,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
                 workstationDiagnostics, workstationArtifacts:workstationDiagnostics && !deps.mcpDesk?.locked,
                 missionId: missionId as MissionId,
                 linkedRunId, ...(commandOutput?{commandOutput}:{}), ...(independent===undefined?{}:{independent}), ...(reuse?{reuse}:{}), ...(taskUpdate?{taskUpdate}:{}), ...(conversationId === null ? {} : { conversationId }), ...(focus?{focus}:{}), ...(handoff ? { handoff } : {}), ...(sources ? {sources}:{}),
+                ...(activeKickoff?.guidance ? { workflowGuidance: activeKickoff.guidance } : {}),
                 message,
                 signal: controller.signal,
                 onActivity: (event) => {
@@ -2335,6 +2367,9 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
               const cancelled = outcome.errorCode === "cancelled" || controller.signal.aborted;
 
               if (!outcome.ok) {
+                if (activeKickoff && activeKickoff.proposal.state === "approved") {
+                  deps.workflowDesk?.finish(activeKickoff.proposal, activeKickoff.result, outcome.errorMessage ?? "The approved investigation could not complete its first turn.");
+                }
                 lastGeneration = {
                   model: runtime.halModel,
                   durationMs,
@@ -2376,6 +2411,10 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
                   });
                 }
 
+                if (activeKickoff && activeKickoff.proposal.state === "approved") {
+                  const finishedResult = outcome.conversation ? { ...activeKickoff.result, conversationId: outcome.conversation.conversationId } : activeKickoff.result;
+                  deps.workflowDesk?.finish(activeKickoff.proposal, finishedResult);
+                }
                 lastError = null;
                 lastGeneration = {
                   model: runtime.halModel,
@@ -2409,6 +2448,9 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
             } catch (error) {
               const durationMs = Date.now() - startedAtMs;
               const messageText = error instanceof Error ? error.message : String(error);
+              if (activeKickoff && activeKickoff.proposal.state === "approved") {
+                deps.workflowDesk?.finish(activeKickoff.proposal, activeKickoff.result, messageText);
+              }
               lastError = {
                 code: "stream-error",
                 message: messageText,
@@ -2471,13 +2513,27 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
         if(focus!==undefined && !validPin(focus)) return fail(400,"invalid-request","Review the finding scope first.");
         const handoff = body["handoff"];
         if (handoff !== undefined && !validHandoff(handoff)) return fail(400, "invalid-handoff", "Approve the current mission preview first.");
-        const message = typeof body["message"] === "string" ? body["message"].trim() : "";
+        const kickoffTicket = typeof body["workflowKickoffTicket"] === "string" ? body["workflowKickoffTicket"].trim() : "";
+        let activeKickoff: WorkflowStreamKickoff | null = null;
+        if (kickoffTicket !== "") {
+          const entry = workflowKickoffs.get(kickoffTicket);
+          if (!entry || entry.expires < Date.now() || entry.missionId !== missionId) {
+            return fail(409, "invalid-kickoff", "Approved workflow kickoff expired or does not match this mission.");
+          }
+          workflowKickoffs.delete(kickoffTicket);
+          activeKickoff = entry;
+        }
+        const message = activeKickoff ? activeKickoff.message : (typeof body["message"] === "string" ? body["message"].trim() : "");
         if (message.length === 0 || message.length > MAX_CHAT_CHARS) {
           return fail(400, "invalid-message", `Type a message between 1 and ${MAX_CHAT_CHARS} characters. The active context budget also applies.`);
         }
         const settings = deps.settingsStore.load();
-        const runtime = deps.openMission(missionId, { ...contextOptions(settings), sal: false,
-          informationalMcp:sources?.resource?.server ?? null });
+        const runtime = deps.openMission(missionId, {
+          ...contextOptions(settings),
+          sal: false,
+          informationalMcp: sources?.resource?.server ?? null,
+          ...(activeKickoff ? { workflowToolNames: activeKickoff.tools } : {}),
+        });
         const startedAtMs = Date.now();
         activeNonStreamingChats++;
         const outcome = await runtime.harness.chat({

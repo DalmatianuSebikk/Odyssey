@@ -416,4 +416,71 @@ describe("Red-team UI streaming, AE-35 smart pipe, 0-day surface, Cognition/SAL 
     expect(body.candidates.length).toBe(1);
     expect(body.candidates[0].cwe).toBe("CWE-78");
   });
+
+  test("code-review regressions: custom endpoint hygiene/delete, smartPipe maxChars, safe yaml.load, PHP/C/Rust scanner, version prerelease & OOM guard", async () => {
+    // 1. Custom endpoint rejects query secrets & non-loopback http://, and allows deleting custom local endpoints.
+    const dir = mkdtempSync(join(tmpdir(), "odyssey-review-reg-"));
+    try {
+      const desk = new ConnectionDesk({ file: join(dir, "conn.sqlite"), locked: false, env: {}, hosts: [] });
+      await expect(desk.change({
+        action: "addCustom", revision: desk.state().revision, name: "Leaky", protocol: "openai-compatible",
+        baseUrl: "https://api.example.com/v1?api_key=sk-secret", model: "m", requireKey: false,
+      })).rejects.toThrow(/query|fragment/i);
+      await expect(desk.change({
+        action: "addCustom", revision: desk.state().revision, name: "Metadata", protocol: "openai-compatible",
+        baseUrl: "http://169.254.169.254/latest/meta-data", model: "m", requireKey: false,
+      })).rejects.toThrow(/https|loopback/i);
+      const added = await desk.change({
+        action: "addCustom", revision: desk.state().revision, name: "Deletable Local", protocol: "openai-compatible",
+        baseUrl: "http://127.0.0.1:8099/v1", model: "qwen", requireKey: false,
+      });
+      const entry = added.connections.find((c) => c.name === "Deletable Local")!;
+      expect(entry).toBeDefined();
+      const afterDelete = await desk.change({ action: "delete", revision: added.revision, id: entry.id });
+      expect(afterDelete.connections.some((c) => c.id === entry.id)).toBe(false);
+      desk.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    // 2. AE-35 smartPipeOutput strictly obeys small maxChars and filters standard ffuf 404 lines.
+    const smallCap = smartPipeOutput("a".repeat(2000), { maxChars: 128, minBytesToFilter: 4096 });
+    expect(smallCap.text.length).toBeLessThanOrEqual(128);
+    const ffuf404 = smartPipeOutput(
+      ["miss1 [Status: 404, Size: 10]", "miss2 [Status: 404, Size: 10]", "admin [Status: 200, Size: 99]"].join("\n"),
+      { command: "ffuf -u http://t/FUZZ", minBytesToFilter: 0 },
+    );
+    expect(ffuf404.text).toContain("admin");
+    expect(ffuf404.text).not.toContain("miss1");
+
+    // 3. 0-day scanner: PHP $_GET taint works, safe yaml.SafeLoader is NOT flagged, C/Rust rules fire.
+    const scan = scanSourcesForZeroDays([
+      { path: "index.php", content: `<?php\n$id = $_GET["id"];\nsystem("ping " . $id);\n` },
+      { path: "safe.py", content: `import yaml\ndata = yaml.load(raw, Loader=yaml.SafeLoader)\n` },
+      { path: "native.c", content: `void f(char *s) { system(s); strcpy(buf, s); }\n` },
+      { path: "run.rs", content: `fn f() { Command::new("sh").arg("-c"); unsafe { ptr(); } }\n` },
+    ]);
+    expect(scan.candidates.some((c) => c.file === "index.php" && c.confidenceHint === "elevated")).toBe(true);
+    expect(scan.candidates.some((c) => c.file === "safe.py")).toBe(false);
+    expect(scan.candidates.some((c) => c.file === "native.c")).toBe(true);
+    expect(scan.candidates.some((c) => c.file === "run.rs")).toBe(true);
+
+    // 4. Real-world version parser handles Debian ~ backports and prerelease ordering.
+    const tilde = parseRealWorldVersion("2.4.52-1~deb11u1")!;
+    expect(tilde).not.toBeNull();
+    expect(tilde.ambiguousBackport).toBe(true);
+    expect(compareRealWorldVersions(parseRealWorldVersion("1.2.3-rc1")!, parseRealWorldVersion("1.2.3")!)).toBe(-1);
+    expect(compareRealWorldVersions(parseRealWorldVersion("1.2.3.4")!, parseRealWorldVersion("1.2.3.5")!)).toBe(-1);
+
+    // 5. OdysseyMcpServer clamps huge verifiedPocCount (no OOM) and honors notifications without error reply.
+    const server = new OdysseyMcpServer();
+    expect(server.handleMessage({ jsonrpc: "2.0", method: "notifications/progress", params: {} })).toBeNull();
+    const oomSafe = server.handleMessage({
+      jsonrpc: "2.0", id: 9, method: "tools/call",
+      params: { name: "odyssey_sal_critique", arguments: { findings: [], verifiedPocCount: 1e9, observedUrls: ["https://t/"] } },
+    });
+    const res = (oomSafe?.["result"] as { structuredContent: { verifiedExecutionsCount: number; observationsCount: number } });
+    expect(res.structuredContent.verifiedExecutionsCount).toBe(100);
+    expect(res.structuredContent.observationsCount).toBe(1);
+  });
 });

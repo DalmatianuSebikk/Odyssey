@@ -31,6 +31,7 @@ describe("worker egress proxy policy", () => {
     const packages = JSON.parse(encodeWorkerEgressConfig({ ...POLICY, packageSources: true }, 620));
     expect(packages.packages).toEqual(["pypi.org", "files.pythonhosted.org"]);
     expect(packages.lifetimeSeconds).toBe(620);
+    expect(JSON.parse(encodeWorkerEgressConfig({ ...POLICY, allowPrivateAddresses: true }, 90)).allowPrivate).toBe(true);
     expect(() => encodeWorkerEgressConfig({ ...POLICY, packageSources: false as never }, 90)).toThrow();
     expect(() => encodeWorkerEgressConfig(POLICY, -1)).toThrow();
   });

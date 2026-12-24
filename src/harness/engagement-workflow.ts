@@ -769,7 +769,8 @@ export class EngagementWorkflow {
     const scope = field ? engagement.fieldScope : undefined;
     const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
       origins: scope.origins, methods: fieldDepthMethods(fieldWebDepth(scope)), excludePaths: scope.excludePaths,
-      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, packageSources: true as const } : undefined;
+      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, packageSources: true as const,
+      ...(scope.allowPrivateAddresses ? { allowPrivateAddresses: true } : {}) } : undefined;
     let result: PythonWorkerResult;
     try {
       if (timeoutMs < 100 || !authorized()) throw new Error("Python job expired before dispatch.");
@@ -859,7 +860,8 @@ export class EngagementWorkflow {
     const scope = engagement.fieldScope;
     const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
       origins: scope.origins, methods: fieldDepthMethods(fieldWebDepth(scope)), excludePaths: scope.excludePaths,
-      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, packageSources: true as const } : undefined;
+      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, packageSources: true as const,
+      ...(scope.allowPrivateAddresses ? { allowPrivateAddresses: true } : {}) } : undefined;
     const command = action.parameters.command;
     let result: PythonWorkerResult;
     try {

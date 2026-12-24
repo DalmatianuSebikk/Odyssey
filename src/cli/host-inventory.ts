@@ -109,7 +109,7 @@ export interface HostInventory {
   readonly platform: string;
   readonly arch: string | null;
   readonly tools: readonly HostToolFinding[];
-  /** File names under ~/.cybermes/bin. Detection only: the import refusal is unchanged. */
+  /** File names under ~/.cybermes/bin (available for operator-configured operational MCP). */
   readonly cybermesBinaries: readonly string[];
   /** Present only after `odyssey doctor --probe-host`. */
   readonly probes: HostProbes | null;

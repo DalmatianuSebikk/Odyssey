@@ -171,7 +171,7 @@ export class OdysseyMcpServer {
     const method = raw["method"];
     const params = isObject(raw["params"]) ? raw["params"] : {};
 
-    if (method === "notifications/initialized" || method === "notifications/cancelled") {
+    if (raw["id"] === undefined || method.startsWith("notifications/")) {
       return null;
     }
 
@@ -236,14 +236,21 @@ export class OdysseyMcpServer {
   private dispatchTool(name: string, args: Record<string, unknown>): Record<string, unknown> {
     if (name === "odyssey_scan_zero_day_source") {
       const files = args["files"];
-      if (!Array.isArray(files) || files.length === 0) throw new Error("files must be a non-empty array of { path, content }.");
+      if (!Array.isArray(files) || files.length === 0 || files.length > 100) {
+        throw new Error("files must be a non-empty array of 1..100 { path, content } entries.");
+      }
+      let totalBytes = 0;
       const normalized = files.map((entry) => {
         if (!isObject(entry) || typeof entry["path"] !== "string" || typeof entry["content"] !== "string") {
           throw new Error("Each file entry requires string path and content.");
         }
+        totalBytes += entry["content"].length;
+        if (totalBytes > 4 * 1024 * 1024) throw new Error("Total source size exceeds 4 MiB limit.");
         return { path: entry["path"], content: entry["content"] };
       });
-      const maxCandidates = typeof args["maxCandidates"] === "number" ? Math.min(Math.max(Math.floor(args["maxCandidates"]), 1), 500) : 100;
+      const rawMax = args["maxCandidates"];
+      const maxCandidates = typeof rawMax === "number" && Number.isFinite(rawMax)
+        ? Math.min(Math.max(Math.floor(rawMax), 1), 500) : 100;
       const summary = scanSourcesForZeroDays(normalized, maxCandidates);
       return { ...summary };
     }
@@ -251,7 +258,9 @@ export class OdysseyMcpServer {
     if (name === "odyssey_smart_pipe") {
       if (typeof args["output"] !== "string") throw new Error("output string is required.");
       const command = typeof args["command"] === "string" ? args["command"] : undefined;
-      const maxChars = typeof args["maxChars"] === "number" ? Math.min(Math.max(Math.floor(args["maxChars"]), 256), 131072) : 32768;
+      const rawChars = args["maxChars"];
+      const maxChars = typeof rawChars === "number" && Number.isFinite(rawChars)
+        ? Math.min(Math.max(Math.floor(rawChars), 256), 131072) : 32768;
       const res = smartPipeOutput(args["output"], { ...(command ? { command } : {}), minBytesToFilter: 0, maxChars });
       return { ...res };
     }
@@ -285,16 +294,21 @@ export class OdysseyMcpServer {
           sev === "high" || sev === "medium" || sev === "low" || sev === "info" ? sev : "info";
         return { title: item["title"], severity, evidence: item["evidence"] };
       });
-      const verifiedPocCount = typeof args["verifiedPocCount"] === "number" && args["verifiedPocCount"] > 0 ? Math.floor(args["verifiedPocCount"]) : 0;
+      const rawPoc = args["verifiedPocCount"];
+      const verifiedPocCount = typeof rawPoc === "number" && Number.isFinite(rawPoc) && rawPoc > 0
+        ? Math.min(Math.floor(rawPoc), 100) : 0;
+      const observedUrls = Array.isArray(args["observedUrls"])
+        ? args["observedUrls"].filter((u): u is string => typeof u === "string" && u.trim().length > 0).slice(0, 100)
+        : [];
       const syntheticEvidence = Array.from({ length: verifiedPocCount }, (_, idx) => ({
         evidenceId: `poc-${idx + 1}`,
         missionId: "mcp",
         runId: "mcp",
-        artifactKind: "command-result" as const,
+        artifactKind: "field-command-result" as const,
         mediaType: "application/json",
         contentHash: ("sha256:" + "0".repeat(64)) as `sha256:${string}`,
-        rawContent: "{}",
-        byteLength: 2,
+        rawContent: JSON.stringify({ status: "succeeded", exitCode: 0 }),
+        byteLength: 36,
         basis: "observed" as const,
         trustClass: "untrusted-artifact" as const,
         synthetic: true,
@@ -316,7 +330,8 @@ export class OdysseyMcpServer {
       });
       return {
         ...critique,
-        verdict: findings.length === 0
+        observationsCount: Math.max(critique.observationsCount, observedUrls.length),
+        verdict: findings.length === 0 && observedUrls.length === 0
           ? "insufficient-evidence"
           : critique.unverifiedReportClaims.length > 0
             ? "needs-poc-verification"
@@ -396,12 +411,20 @@ export async function serveOdysseyMcpStdio(options: OdysseyMcpServerOptions = {}
   const reader = stdinStream.getReader();
   let buffer = "";
 
+  const MAX_STDIO_BUFFER_CHARS = 4 * 1024 * 1024;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!value) continue;
       buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > MAX_STDIO_BUFFER_CHARS) {
+        buffer = "";
+        process.stdout.write(
+          JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Input line exceeded 4 MiB limit." } }) + "\n",
+        );
+        continue;
+      }
       let nl = buffer.indexOf("\n");
       while (nl !== -1) {
         const line = buffer.slice(0, nl).trim();

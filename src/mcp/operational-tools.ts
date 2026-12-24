@@ -151,6 +151,32 @@ export class OperationalTurn {
 }
 
 export interface OperationalOptions {readonly worker?:PythonWorker;readonly online:boolean;readonly awarenessOnly?:boolean;readonly proposals?:WorkflowProposalDesk;readonly approvedToolNames?:readonly string[];readonly maxSteps?:number;readonly defaultAsk?:boolean;readonly fetchImpl?:typeof fetch;}
+export function summarizeToolInput(name:string,args:Record<string,unknown>):string|undefined{
+  if(name==="odyssey_command"&&typeof args.command==="string")return `$ ${args.command.trim().slice(0,220)}`;
+  if(name==="odyssey_python"&&typeof args.source==="string"){
+    const firstLine=args.source.split("\n").map(l=>l.trim()).find(l=>l&&!l.startsWith("#"))??"python script";
+    return `${args.entrypoint==="script"?"python (script)":"python (analyze)"} · ${firstLine.slice(0,180)}`;
+  }
+  if(name==="odyssey_advisory_search"){
+    const parts=[typeof args.kind==="string"?args.kind:"",typeof args.query==="string"?args.query:"",typeof args.ecosystem==="string"?`(${args.ecosystem})`:""].filter(Boolean);
+    return parts.join(" ").slice(0,180)||undefined;
+  }
+  if(name==="odyssey_cve_lookup"&&typeof args.id==="string")return args.id;
+  if(name===HARNESS_STATUS_TOOL&&typeof args.topic==="string")return `topic=${args.topic}`;
+  return undefined;
+}
+
+export function summarizeToolOutput(res:unknown):string|undefined{
+  if(!res||typeof res!=="object")return undefined;
+  const r=res as Record<string,unknown>;
+  const chunks:string[]=[];
+  if(typeof r.exitCode==="number")chunks.push(`exit ${r.exitCode}`);
+  if(typeof r.stdout==="string"&&r.stdout.trim())chunks.push(r.stdout.trim());
+  if(typeof r.stderr==="string"&&r.stderr.trim())chunks.push(`[stderr]\n${r.stderr.trim()}`);
+  if(chunks.length>0)return chunks.join("\n").slice(0,1400);
+  try{return JSON.stringify(res,null,2).slice(0,1400);}catch{return undefined;}
+}
+
 export class OperationalTools {
   constructor(private store:MonolithStore,readonly options:OperationalOptions){
     if(options.maxSteps!==undefined)requireTool(Number.isInteger(options.maxSteps)&&options.maxSteps>=1&&options.maxSteps<=MAX_EXPLORATION_STEPS,"Chat tool steps must be between 1 and 8.");
@@ -195,30 +221,6 @@ export class OperationalTools {
       const definitions=plan.definitions.map(({name,description,inputSchema})=>({name,description,inputSchema}));
       if(!definitions.length)return null;
       let callSeq=0;
-      const summarizeToolInput=(name:string,args:Record<string,unknown>):string|undefined=>{
-        if(name==="odyssey_command"&&typeof args.command==="string")return `$ ${args.command.trim().slice(0,220)}`;
-        if(name==="odyssey_python"&&typeof args.source==="string"){
-          const firstLine=args.source.split("\n").map(l=>l.trim()).find(l=>l&&!l.startsWith("#"))??"python script";
-          return `${args.entrypoint==="script"?"python (script)":"python (analyze)"} · ${firstLine.slice(0,180)}`;
-        }
-        if(name==="odyssey_advisory_search"){
-          const parts=[args.keyword?`keyword=${String(args.keyword)}`:"",args.package?`pkg=${String(args.package)}`:"",args.ecosystem?`(${String(args.ecosystem)})`:""].filter(Boolean);
-          return parts.join(" ").slice(0,180)||undefined;
-        }
-        if(name==="odyssey_cve_lookup"&&typeof args.cveId==="string")return args.cveId;
-        if(name===HARNESS_STATUS_TOOL&&typeof args.topic==="string")return `topic=${args.topic}`;
-        return undefined;
-      };
-      const summarizeToolOutput=(res:unknown):string|undefined=>{
-        if(!res||typeof res!=="object")return undefined;
-        const r=res as Record<string,unknown>;
-        const chunks:string[]=[];
-        if(typeof r.exitCode==="number")chunks.push(`exit ${r.exitCode}`);
-        if(typeof r.stdout==="string"&&r.stdout.trim())chunks.push(r.stdout.trim());
-        if(typeof r.stderr==="string"&&r.stderr.trim())chunks.push(`[stderr]\n${r.stderr.trim()}`);
-        if(chunks.length>0)return chunks.join("\n").slice(0,1400);
-        try{return JSON.stringify(res,null,2).slice(0,1400);}catch{return undefined;}
-      };
       return {definitions,operational:true,maxToolSteps:turn.steps,remainingToolSteps:()=>turn.remaining(),maxArgumentBytes:262144,preflight:async signal=>{pin=await this.pinProvider(profile,supervisor,mission,signal);},call:async(name,input,signal,onTool)=>{
         requireTool(definitions.some(tool=>tool.name===name),"Tool not offered.");turn.begin(name);
         const callId=`${name}#${++callSeq}`;
@@ -310,6 +312,9 @@ export class OperationalTools {
               ? "Inside the Docker worker container, 127.0.0.1, localhost, and 0.0.0.0 refer to the worker container itself, NOT the operator's Mac host. Retry using host.docker.internal:<port> (e.g. http://host.docker.internal:3000) to reach local apps or other Docker containers published on the host."
               : "This Docker worker qualified without bridge network access. Restart Odyssey after Docker Desktop is running so bridgeNetwork qualification succeeds.")
           : undefined;
+        const totalOrig=pipedOut.originalBytes+pipedErr.originalBytes;
+        const totalFilt=pipedOut.filteredBytes+pipedErr.filteredBytes;
+        const combinedSaved=totalOrig>0?Math.max(0,Math.round(((totalOrig-totalFilt)/totalOrig)*100)):0;
         result={
           status:reply.status,
           exitCode:reply.exitCode,
@@ -317,7 +322,7 @@ export class OperationalTools {
           stderr:pipedErr.text,
           resultDigest,
           ...(networkHint?{networkHint}:{}),
-          ...(pipedOut.filtered||pipedErr.filtered?{ae35SmartPipe:{profile:pipedOut.profile,originalBytes:pipedOut.originalBytes+pipedErr.originalBytes,filteredBytes:pipedOut.filteredBytes+pipedErr.filteredBytes,savedPercent:pipedOut.savedPercent}}:{}),
+          ...(pipedOut.filtered||pipedErr.filtered?{ae35SmartPipe:{profile:pipedOut.profile,originalBytes:totalOrig,filteredBytes:totalFilt,savedPercent:combinedSaved}}:{}),
         };
         unverified=reply.status!=="succeeded";retry=reply.status!=="succeeded"&&authorized();
       }catch(error){this.store.finishChatPython(missionId,jobId,"unknown",null);throw error;}
@@ -361,7 +366,7 @@ export class OperationalTools {
         const pyLoopbackHint=reply.status!=="succeeded"&&/\b(?:127\.0\.0\.1|localhost|0\.0\.0\.0)\b/i.test(authoredSource)
           ? "Inside the Docker worker container, 127.0.0.1, localhost, and 0.0.0.0 refer to the worker container itself, NOT the operator's Mac host. Replace with host.docker.internal:<port> (e.g. http://host.docker.internal:3000)."
           : undefined;
-        result={status:reply.status,resultDigest,...(reply.status==="succeeded"?{stdout:reply.stdout}:localOperationalProfile(profile)?{stderr:reply.stderr}:{errorType}),...(pyLoopbackHint?{networkHint:pyLoopbackHint}:{}),...(needsOutput?{verification:"missing-output",message:"Return the requested JSON result."}:reply.status==="failed"?{message:"Repair the source and ensure its input shape and entrypoint match the supplied JSON data."}:{verification:"execution-receipt"})};
+        result={status:reply.status,resultDigest,...(reply.status==="succeeded"?{stdout:reply.stdout}:(localOperationalProfile(profile)||localLoopbackProfile(profile))?{stderr:reply.stderr}:{errorType}),...(pyLoopbackHint?{networkHint:pyLoopbackHint}:{}),...(needsOutput?{verification:"missing-output",message:"Return the requested JSON result."}:reply.status==="failed"?{message:"Repair the source and ensure its input shape and entrypoint match the supplied JSON data."}:{verification:"execution-receipt"})};
         unverified=reply.status!=="succeeded"||needsOutput;
         retry=(reply.status==="failed"||needsOutput)&&authorized();
       }catch(error){this.store.finishChatPython(missionId,jobId,"unknown",null);throw error;}

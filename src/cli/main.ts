@@ -218,6 +218,7 @@ Usage:
   odyssey inspect --db <path> --mission <id> --run <runId> [--verbose] [--json]
   odyssey graph --db <path> --mission <id> [--json]
   odyssey serve --db <path> [--port <n>] [--allow-root <dir>] [provider flags] [--sal] [--chat-tools] [--chat-worker-image <sha256>] [--online-advisories] [--chat-tool-steps <1-8>]
+  odyssey mcp-server [--db <path>]
   odyssey cancel --db <path> --mission <id> --run <runId> [--reason <text>] [--json]
   odyssey missions --db <path> [--json]
   odyssey engagement preflight --scope-file <path> [--json]

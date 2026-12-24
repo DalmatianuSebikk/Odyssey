@@ -57,7 +57,11 @@ describe("field web page derivation", () => {
     expect(page.text).toContain("password=[REDACTED] for admin");
     expect(page.text).toContain("key [REDACTED access key id]");
     for (const leak of ["hunter2secret", "AKIAIOSFODNN7EXAMPLE", "inline-secret-value", "comment-secret", "var secret", "<script", "<p>"]) expect(page.text).not.toContain(leak);
-    expect(page.redactions).toBe(2);
+    // 2 redactions in visible text + 1 in the extracted HTML comment surface.
+    expect(page.redactions).toBe(3);
+    expect(page.surface?.htmlComments).toEqual(["a comment with password=[REDACTED]"]);
+    expect(JSON.stringify(page.surface)).not.toContain("comment-secret");
+    expect(page.surface?.hiddenInputs).toEqual([{ name: "csrf", hasValue: true, looksLikeCsrf: true }]);
     expect(page.links).toEqual([
       { target: "https://target.example/about", inScope: true, excluded: false },
       { target: "https://target.example/private/docs", inScope: false, excluded: true },

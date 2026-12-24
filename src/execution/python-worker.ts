@@ -820,8 +820,9 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"tools":found,"inputDig
     catch{return false;}
     const network=egressNetworkName(jobId);
     const proxy=egressProxyContainerArguments(this.qualification.imageId,network);
-    return await this.client.cleanup({name,labels:{[WORKER_LABEL]:"v1",[JOB_LABEL]:pin},imageId:this.qualification.imageId})&&
-      await this.client.cleanup({name:proxy.name,labels:proxy.labels,imageId:this.qualification.imageId})&&
-      await this.client.dropNetwork(network,network.slice(EGRESS_NETWORK_PREFIX.length));
+    const workerCleaned=await this.client.cleanup({name,labels:{[WORKER_LABEL]:"v1",[JOB_LABEL]:pin},imageId:this.qualification.imageId});
+    const proxyCleaned=await this.client.cleanup({name:proxy.name,labels:proxy.labels,imageId:this.qualification.imageId});
+    const networkCleaned=await this.client.dropNetwork(network,network.slice(EGRESS_NETWORK_PREFIX.length));
+    return workerCleaned&&proxyCleaned&&networkCleaned;
   }
 }

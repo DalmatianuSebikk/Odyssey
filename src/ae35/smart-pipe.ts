@@ -28,6 +28,7 @@ export interface SmartPipeResult {
 }
 
 const ANSI_RE = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
+const ANSI_TEST_RE = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/;
 const STATIC_ASSET_RE = /\.(?:css|js\.map|map|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|webp|avif|mp4|mp3)(?:[?#\s]|$)/i;
 const HIGH_SIGNAL_RE =
   /(?:\b(?:200|201|204|301|302|307|308|401|403|405|500|502|503)\b|CVE-\d{4}-\d{4,}|CWE-\d+|vulnerable|injectable|payload|parameter|sqlmap|set-cookie|authorization|bearer|eyJ[A-Za-z0-9_-]{8,}\.|stack trace|traceback|syntaxerror|sqlstate|exception|critical|high|medium|\[(?:critical|high|medium|low|info)\]|https?:\/\/)/i;
@@ -65,7 +66,7 @@ function isProgressOrNoise(line: string, profile: SmartPipeProfile): boolean {
 
   if (profile === "ffuf") {
     if (/^::\s*Progress:/i.test(trimmed)) return true;
-    if (/^\[Status:\s*404\b/i.test(trimmed)) return true;
+    if (/^(?:\S+\s+)?\[Status:\s*404\b/i.test(trimmed)) return true;
     if (STATIC_ASSET_RE.test(trimmed) && !HIGH_SIGNAL_RE.test(trimmed)) return true;
   }
 
@@ -85,7 +86,7 @@ function isProgressOrNoise(line: string, profile: SmartPipeProfile): boolean {
     // curl progress meter lines: "  % Total    % Received ..." or numeric transfer lines
     if (/^\s*%\s*Total\s+%\s*Received/i.test(trimmed)) return true;
     if (/^Dload\s+Upload\s+Total/i.test(trimmed)) return true;
-    if (/^\d+\s+\d+[kMG]?\s+\d+\s+\d+[kMG]?\s+\d+\s+\d+\s+\d+/i.test(trimmed)) return true;
+    if (/^\d+\s+\d+[kMG]?\s+\d+\s+\d+[kMG]?\s+\d+\s+\d+[kMG]?\s+\d+[kMG]?/i.test(trimmed)) return true;
   }
 
   return false;
@@ -100,7 +101,7 @@ export function smartPipeOutput(raw: string, options: SmartPipeOptions = {}): Sm
   const minBytes = options.minBytesToFilter ?? 2048;
   const maxChars = options.maxChars ?? 32_768;
 
-  if (originalBytes < minBytes && !ANSI_RE.test(raw)) {
+  if (originalBytes < minBytes && !ANSI_TEST_RE.test(raw) && raw.length <= maxChars) {
     return {
       text: raw,
       filtered: false,
@@ -150,9 +151,15 @@ export function smartPipeOutput(raw: string, options: SmartPipeOptions = {}): Sm
   }
 
   if (text.length > maxChars) {
-    const headLen = Math.floor(maxChars * 0.65);
-    const tailLen = maxChars - headLen - 64;
-    text = `${text.slice(0, headLen)}\n... [AE-35 smart_pipe truncated ${text.length - headLen - tailLen} chars] ...\n${text.slice(-Math.max(tailLen, 256))}`;
+    const marker = "\n... [AE-35 smart_pipe truncated] ...\n";
+    if (maxChars <= marker.length + 16) {
+      text = text.slice(0, maxChars);
+    } else {
+      const budget = maxChars - marker.length;
+      const headLen = Math.floor(budget * 0.65);
+      const tailLen = budget - headLen;
+      text = `${text.slice(0, headLen)}${marker}${text.slice(-tailLen)}`;
+    }
   }
 
   const filteredBytes = new TextEncoder().encode(text).byteLength;

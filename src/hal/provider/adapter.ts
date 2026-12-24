@@ -484,11 +484,12 @@ export class ProviderHalAdapter implements HalModelAdapter {
       (contentType.includes("text/event-stream") || !contentType.includes("application/json"));
 
     const onDelta = (text: string) => {
-      if (!signal?.aborted) streamHandlers?.onDelta(text);
+      if (isStreaming && !signal?.aborted) streamHandlers?.onDelta(text);
     };
     const onThinking = (text: string) => {
       if (!signal?.aborted && text.length > 0) streamHandlers?.onThinking?.(text);
     };
+    const preserveReasoning = glmOperational && (JSON.parse(body).thinking?.clear_thinking === false);
     let candidate="";
     const parsedOutcome = isSseResponse
       ? this.profile.protocol === "anthropic"
@@ -504,6 +505,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
             onDelta,
             onThinking,
             allowToolCalls: toolRound,
+            includeReasoningInToolPayload: preserveReasoning,
           })
       : await (async () => {
           let rawText: string;
@@ -617,7 +619,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
     }
 
     if (request.mode === "conversation") {
-      if (!isSseResponse) {
+      if (!isSseResponse || (toolRound && this.profile.protocol === "openai-compatible")) {
         streamHandlers?.onDelta(parsed.text);
         if (signal?.aborted) return cancelledReply(this.identity, parsed.providerUsage, telemetry);
       }

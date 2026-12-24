@@ -57,6 +57,20 @@ export interface SalRedTeamCritique {
   readonly verdict: "corroborated" | "needs-poc-verification" | "insufficient-evidence";
 }
 
+function isVerifiedToolExecution(item: EvidenceRecord): boolean {
+  if (
+    item.artifactKind !== "python-result" &&
+    item.artifactKind !== "field-command-result" &&
+    item.artifactKind !== "command-result"
+  ) return false;
+  try {
+    const parsed = JSON.parse(item.rawContent) as Record<string, unknown>;
+    return parsed["status"] === "succeeded" || parsed["exitCode"] === 0;
+  } catch {
+    return false;
+  }
+}
+
 function parseObservedAcquisitions(evidence: readonly EvidenceRecord[]): { item: EvidenceRecord; acquisition: FieldWebAcquisition }[] {
   const out: { item: EvidenceRecord; acquisition: FieldWebAcquisition }[] = [];
   for (const item of evidence) {
@@ -153,7 +167,7 @@ export function syncFieldWebCognition(input: {
   const family = engagementMissionFamily(engagement);
   const allEvidence = store.listEvidence(missionId, run.runId);
   const observed = parseObservedAcquisitions(allEvidence);
-  const verifiedToolEvidence = allEvidence.filter((e) => e.artifactKind === "python-result" || e.artifactKind === "command-result");
+  const verifiedToolEvidence = allEvidence.filter(isVerifiedToolExecution);
   const existing = store.listReasoningRecords(missionId, run.runId);
 
   if (observed.length === 0) {
@@ -165,7 +179,10 @@ export function syncFieldWebCognition(input: {
     return { hypothesisCount: 0, calculationPersisted: false, dependencySummary: dep };
   }
 
-  const primaryDigest = hashCanonicalValue(observed.map(({ item }) => ({ evidenceId: item.evidenceId, contentHash: item.contentHash })));
+  const primaryDigest = hashCanonicalValue({
+    observed: observed.map(({ item }) => ({ evidenceId: item.evidenceId, contentHash: item.contentHash })),
+    verifiedTools: verifiedToolEvidence.map((item) => ({ evidenceId: item.evidenceId, contentHash: item.contentHash })),
+  });
   const observations = existing.filter((r) => r.kind === "observation");
   const obsByEvidence = new Map<string, string[]>();
   for (const obs of observations) {
@@ -188,8 +205,11 @@ export function syncFieldWebCognition(input: {
     const evidenceIds = spec.evidence.map((e) => e.evidenceId);
     const matchingObsIds = [...new Set(evidenceIds.flatMap((id) => obsByEvidence.get(id) ?? []))];
     const evidenceRefs = spec.evidence.slice(0, 8).map((e) => evidenceReferenceFromRecord(e, "/outcome", "response"));
-    const evidenceState = createEvidenceState({ hasSupport: spec.supported, hasContradiction: spec.contradicted });
-    const certainty = spec.supported ? "evidence-backed" : spec.contradicted ? "refuted" : "unknown";
+    // CHANDRA requires hasSupport === (supportingObservationIds.length > 0) and hasContradiction === (contradictingObservationIds.length > 0).
+    const hasSupport = spec.supported && matchingObsIds.length > 0;
+    const hasContradiction = spec.contradicted && matchingObsIds.length > 0;
+    const evidenceState = createEvidenceState({ hasSupport, hasContradiction });
+    const certainty = hasSupport ? "evidence-backed" : hasContradiction ? "refuted" : "unknown";
 
     if (!existingHypotheses.has(hypothesisId)) {
       const hyp: HypothesisRecord = {
@@ -202,10 +222,10 @@ export function syncFieldWebCognition(input: {
         missionFamily: family,
         statement: spec.statement,
         domainLabel: spec.label,
-        status: spec.supported ? "supported" : spec.contradicted ? "refuted" : "under-evaluation",
+        status: hasSupport ? "supported" : hasContradiction ? "refuted" : "under-evaluation",
         evidenceState,
-        supportingObservationIds: spec.supported ? matchingObsIds : [],
-        contradictingObservationIds: spec.contradicted ? matchingObsIds : [],
+        supportingObservationIds: hasSupport ? matchingObsIds : [],
+        contradictingObservationIds: hasContradiction ? matchingObsIds : [],
         evidenceRefs,
         gaps: [],
         uncertainty: createQualitativeUncertainty({
@@ -255,12 +275,12 @@ export function syncFieldWebCognition(input: {
           rationale: spec.rationale,
           unavailableReason: "Field-web hypotheses require deterministic PoC execution before probability calibration.",
         }),
-        supportingObservationIds: spec.supported ? matchingObsIds : [],
-        contradictingObservationIds: spec.contradicted ? matchingObsIds : [],
+        supportingObservationIds: hasSupport ? matchingObsIds : [],
+        contradictingObservationIds: hasContradiction ? matchingObsIds : [],
         heuristicEvaluationIds: [],
         evidenceRefs,
-        supportingEvidenceRefs: spec.supported ? evidenceRefs : [],
-        contradictingEvidenceRefs: spec.contradicted ? evidenceRefs : [],
+        supportingEvidenceRefs: hasSupport ? evidenceRefs : [],
+        contradictingEvidenceRefs: hasContradiction ? evidenceRefs : [],
         missingPrerequisites: verifiedToolEvidence.length === 0
           ? [{ code: "missing-poc", description: "No Docker verification script or command receipt committed yet.", affectedQuestionId: run.pinned.questionId }]
           : [],
@@ -373,7 +393,7 @@ export function critiqueFieldWebFindings(input: {
   readonly now: IsoTimestamp;
 }): SalRedTeamCritique {
   const observed = parseObservedAcquisitions(input.evidence);
-  const verifiedExecutions = input.evidence.filter((e) => e.artifactKind === "python-result" || e.artifactKind === "command-result");
+  const verifiedExecutions = input.evidence.filter(isVerifiedToolExecution);
   const corroboratedHypotheses: string[] = [];
   const unverifiedReportClaims: string[] = [];
   const untestedAttackSurface: string[] = [];

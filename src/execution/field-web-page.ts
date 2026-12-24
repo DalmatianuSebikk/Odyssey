@@ -213,18 +213,24 @@ export function parseFieldWebPage(body: Uint8Array, context: FieldWebPageContext
     [/\bwindow\.name\b/, "window.name"],
   ];
 
+  let surfaceRedactions = 0;
   for (const match of raw.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
     const bodyText = match[1] ?? "";
     if (!bodyText.trim()) continue;
     for (const [re, sinkName] of JS_SINK_PATTERNS) {
       if (re.test(bodyText) && !jsSinks.includes(sinkName) && jsSinks.length < 16) jsSinks.push(sinkName);
     }
-    for (const epMatch of bodyText.matchAll(/["'`](\/(?:api|v\d+|graphql|auth|admin|internal|oauth|rpc|webhook|upload|debug)[A-Za-z0-9_./:?=&%-]{0,160}|wss?:\/\/[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9_./:?=&%-]{0,160})?)["'`]/g)) {
-      const candidate = epMatch[1]?.trim();
+    for (const epMatch of bodyText.matchAll(/["'`](\/(?:api|v\d+|graphql|auth|admin|internal|oauth|rpc|webhook|upload|debug)[A-Za-z0-9_./:?=&%-]{0,160}|wss?:\/\/[A-Za-z0-9._:-]{1,120}(?:\/[A-Za-z0-9_./:?=&%-]{0,120})?)["'`]/g)) {
+      const rawCandidate = epMatch[1]?.trim();
+      if (!rawCandidate) continue;
+      // Redact any secret-shaped query params and enforce strict 256-char trust boundary.
+      const redactedEp = redactFieldWebText(rawCandidate);
+      surfaceRedactions += redactedEp.redactions;
+      const candidate = printable(redactedEp.text, 256);
       if (!candidate) continue;
       if (!inlineEndpoints.includes(candidate) && inlineEndpoints.length < 32) {
         inlineEndpoints.push(candidate);
-        const resolved = candidate.startsWith("/") ? resolveFieldWebUrl(candidate, base) : null;
+        const resolved = rawCandidate.startsWith("/") ? resolveFieldWebUrl(rawCandidate.split("?")[0]!, base) : null;
         if (resolved && !seenLinks.has(resolved) && links.length < 64) {
           seenLinks.add(resolved);
           links.push({ target: resolved, ...inScope(resolved) });
@@ -235,9 +241,12 @@ export function parseFieldWebPage(body: Uint8Array, context: FieldWebPageContext
 
   for (const commentMatch of raw.matchAll(/<!--([\s\S]{1,400}?)-->/g)) {
     if (htmlComments.length >= 16) break;
-    const cleanedComment = printable(collapse(commentMatch[1] ?? ""), 240);
+    const cleanedComment = printable(collapse(commentMatch[1] ?? ""), 360);
     if (cleanedComment && !cleanedComment.startsWith("[if ")) {
-      htmlComments.push(redactFieldWebText(cleanedComment).text);
+      const redactedComment = redactFieldWebText(cleanedComment);
+      surfaceRedactions += redactedComment.redactions;
+      const boundedComment = printable(redactedComment.text, 256);
+      if (boundedComment) htmlComments.push(boundedComment);
     }
   }
 
@@ -273,7 +282,7 @@ export function parseFieldWebPage(body: Uint8Array, context: FieldWebPageContext
   return {
     title: title ? title.text : null,
     text: redacted.text,
-    redactions: redacted.redactions + (title ? title.redactions : 0),
+    redactions: redacted.redactions + (title ? title.redactions : 0) + surfaceRedactions,
     links,
     forms,
     scripts,

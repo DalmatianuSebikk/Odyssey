@@ -33,6 +33,10 @@ export function buildFieldWebMenuMessages(
     fetched: state.fetched, python: state.python, attemptedSources: state.attemptedSources,
     // The mission report the model wrote in an earlier step, when it did (ADR 0091).
     ...(state.report !== undefined && state.report !== null ? { report: state.report } : {}),
+    // Independent SAL critic & deterministic cognition results when present in step context.
+    ...(state.salCritique !== undefined && state.salCritique !== null ? { salCritique: state.salCritique } : {}),
+    ...(request.reasoningResults?.length ? { deterministicResults: request.reasoningResults.map(({ resultId, algorithmId, status, measurement, limitations }) => ({ resultId, algorithmId, status, measurement, limitations })) } : {}),
+    ...(request.dependencySummary ? { dependencySummary: request.dependencySummary } : {}),
     previousSteps: state.previousSteps, raisedReviews: state.raisedReviews, verified: menu!.completionVerified, requiredAnalysis: state.requiredAnalysis === true, analysisSatisfied: state.analysisSatisfied === true,
     observations: request.untrustedEvidence.map(item => ({ evidenceId: item.evidenceId, observation: decode(item.rawContent) })),
     // The model names a reference in reason; hashes and licences would only add tokens.
