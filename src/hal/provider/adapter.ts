@@ -175,6 +175,16 @@ function outputConfigurationError(profile: ProviderProfile, reservation?: number
   return null;
 }
 
+function isLocalOpenAiProfile(profile: ProviderProfile): boolean {
+  if (profile.protocol !== "openai-compatible") return false;
+  if (profile.id === "local-openai") return true;
+  if (profile.apiKeyEnv !== null) return false;
+  try {
+    const { hostname } = new URL(profile.baseUrl);
+    return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]" || hostname === "::1";
+  } catch { return false; }
+}
+
 function cancelledReply(identity: HalAdapterIdentity, providerUsage: HalAdapterResult["providerUsage"],
   telemetry: HalAdapterResult["telemetry"]): HalAdapterResult {
   return {
@@ -290,8 +300,9 @@ export class ProviderHalAdapter implements HalModelAdapter {
     }
 
     // A field survey always uses its reviewed menu prompt, whichever profile the operator configured; the
-    // strict json_schema body stays limited to the local server that proved it (below).
-    const compactAssessment = assessmentStep && request.assessmentStep?.menu !== undefined && (this.profile.id === "local-openai" || fieldSurveyMenu(request));
+    // strict json_schema body stays limited to local OpenAI-compatible servers that prove it (below).
+    const localOpenAi = isLocalOpenAiProfile(this.profile);
+    const compactAssessment = assessmentStep && request.assessmentStep?.menu !== undefined && (localOpenAi || fieldSurveyMenu(request));
     const offer=assessmentStep || assessmentCritique ? undefined : follow?.offer??this.utilities?.(request);
     if(offer?.preflight&&!follow){
       try{await offer.preflight(signal);}catch{return {ok:false,adapterIdentity:this.identity,errorCode:"egress-denied",message:"Operational tools require a verified configured model route.",retryable:false,providerUsage:null};}
@@ -321,18 +332,18 @@ export class ProviderHalAdapter implements HalModelAdapter {
           })
         : buildOpenAiChatBody({
             ...reservation,
-            profile: (assessmentStep || assessmentCritique) && request.mode === "domain-reasoning" && this.profile.id === "local-openai"
+            profile: (assessmentStep || assessmentCritique) && request.mode === "domain-reasoning" && localOpenAi
               ? { ...this.profile, extraBody: { ...this.profile.extraBody, response_format: {
                 type: "json_schema", json_schema: { name: assessmentCritique ? "odyssey_assessment_critique" : "odyssey_assessment_step",
                   schema: assessmentCritique ? assessmentCritiqueSchema(request) : compactAssessment ? assessmentMenuSchema(request) : assessmentResponseSchema(request) },
-              } } } : structuredConversation && this.profile.id === "local-openai" ? { ...this.profile, extraBody: { ...this.profile.extraBody, response_format: { type: "json_object" } } } : this.profile,
+              } } } : structuredConversation && localOpenAi ? { ...this.profile, extraBody: { ...this.profile.extraBody, response_format: { type: "json_object" } } } : this.profile,
             messages,
             stream: wireStream,
             jsonMode: request.mode === "domain-reasoning",
           });
 
     // Granted tools are always offered; this path replaces them with a schema-bound proposal.
-    const exactPythonProposal=!!offer?.preflight&&this.profile.id==="local-openai"&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
+    const exactPythonProposal=!!offer?.preflight&&localOpenAi&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
     if(offer)body=prepareReportBody(body,this.profile.protocol==="anthropic",offer,follow?.step);
     if(exactPythonProposal){
       const payload=JSON.parse(body);delete payload.tools;delete payload.tool_choice;
@@ -340,7 +351,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
       payload.messages.push({role:"user",content:"Return a JSON object containing source and data. By default define analyze(data), parse JSON text and return a dictionary. For entrypoint script, read JSON from stdin and print the result. The isolated worker runs the selected entrypoint."});
       body=JSON.stringify(payload);
     }
-    if(offer?.preflight&&follow&&!follow.step.retryTool&&!follow.step.continueTools&&request.mode==="conversation"&&request.responseFormat==="json-object"&&this.profile.id==="local-openai"){
+    if(offer?.preflight&&follow&&!follow.step.retryTool&&!follow.step.continueTools&&request.mode==="conversation"&&request.responseFormat==="json-object"&&localOpenAi){
       const payload=JSON.parse(body);payload.response_format={type:"json_object"};body=JSON.stringify(payload);
     }
     const glmOperational=!!offer?.operational&&this.profile.protocol==="openai-compatible"&&new URL(url).hostname==="api.z.ai"&&/^glm-(?:4\.[67]|5(?:\.|$))/i.test(this.profile.model);
@@ -520,7 +531,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"The operational tool did not produce a verified result within the approved attempts. No conclusion was generated from the failed action.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
           const accumulated=[...(follow?.step.messages??[]),...next.messages];
-          if(offer.operational&&new TextEncoder().encode(JSON.stringify(accumulated)).byteLength>64*1024){
+          if(offer.operational&&new TextEncoder().encode(JSON.stringify(accumulated)).byteLength>256*1024){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"Operational tool transcript limit reached. Receipts were retained; narrow the next request.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
           const step={messages:accumulated,current:()=>next.current()&&(!follow||follow.step.current()),...(rounds<maxRounds&&next.retryTool?{retryTool:next.retryTool}:{}),...(rounds<maxRounds&&next.continueTools?{continueTools:true}:{})};

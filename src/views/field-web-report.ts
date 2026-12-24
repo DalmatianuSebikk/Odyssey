@@ -226,6 +226,16 @@ export function projectFieldWebReport(input: {
   findings.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.origin ?? "").localeCompare(b.origin ?? "") || (a.path ?? "").localeCompare(b.path ?? "") ||
     a.title.localeCompare(b.title));
 
+  const depth = engagement.fieldScope?.depth ?? "read-only";
+  const baseLimitations = depth === "read-only"
+    ? FIELD_WEB_REPORT_LIMITATIONS
+    : [
+        FIELD_WEB_REPORT_LIMITATIONS[0]!,
+        depth === "full"
+          ? "Requests followed the approved full depth (every HTTP method) inside the approved origins."
+          : "Requests followed the approved active depth (GET, HEAD, OPTIONS, POST, PUT, PATCH) inside the approved origins.",
+        ...FIELD_WEB_REPORT_LIMITATIONS.slice(2),
+      ];
   const body = {
     schemaVersion: "field-web-report-v1" as const, engagementDigest: engagement.digest, revision: engagement.revision, operator: engagement.operatorIdentity,
     planDigest: plan.digest, runId: run.runId, runState: run.state,
@@ -238,7 +248,7 @@ export function projectFieldWebReport(input: {
       responseBytes: acquired.reduce((sum, item) => sum + item.acquisition.bodyBytes, 0),
       sensitiveExposures: acquired.filter(item => item.acquisition.sensitive).length,
     },
-    observations, findings, reviewRequests, ...(input.publicAdvisories?.length?{publicAdvisories:input.publicAdvisories.map(ref=>({referenceId:ref.referenceId,source:ref.sourceId,sourceDigest:ref.sourceRevision,content:ref.content,applicability:"unknown" as const}))}:{}), analyses, limitations: analyses.length ? [...FIELD_WEB_REPORT_LIMITATIONS, FIELD_WEB_PYTHON_LIMITATION] : FIELD_WEB_REPORT_LIMITATIONS,
+    observations, findings, reviewRequests, ...(input.publicAdvisories?.length?{publicAdvisories:input.publicAdvisories.map(ref=>({referenceId:ref.referenceId,source:ref.sourceId,sourceDigest:ref.sourceRevision,content:ref.content,applicability:"unknown" as const}))}:{}), analyses, limitations: analyses.length ? [...baseLimitations, FIELD_WEB_PYTHON_LIMITATION] : baseLimitations,
   };
   return { ...body, ...(commands.length ? { commands } : {}), digest: hashCanonicalValue(body) };
 }

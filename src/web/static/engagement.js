@@ -279,6 +279,9 @@ export function createEngagementPanel(api, onMissionCreated) {
       if ((!selectedEngagement && ![ENGAGEMENT_ID, FIELD_ENGAGEMENT_ID].includes(resolved)) || !statusScope(response?.result, selected, resolved)) throw new Error("No engagement status confirmed for this mission.");
       currentEngagementId = resolved;
       data = response.result;
+      if (data?.engagement?.profile === "field-web" && typeof data?.engagement?.operatorIdentity === "string" && data.engagement.operatorIdentity.trim()) {
+        operatorField.placeholder = data.engagement.operatorIdentity;
+      }
     } catch (error) {
       if (request !== ticket || selected !== missionId) return;
       data = null;
@@ -394,6 +397,13 @@ export function createEngagementPanel(api, onMissionCreated) {
   }
 
   function renderStatus() {
+    const openDetails = new Set();
+    if (typeof current.querySelectorAll === "function") {
+      for (const item of current.querySelectorAll("details[open] > summary")) {
+        const key = (item.textContent ?? "").replace(/\s*\(\d+\)\s*$/, "").trim();
+        if (key) openDetails.add(key);
+      }
+    }
     current.replaceChildren();
     concernsRegion = null;
     syncControls();
@@ -441,12 +451,17 @@ export function createEngagementPanel(api, onMissionCreated) {
     current.append(summary);
     if (engagement.profile === "field-web" && engagement.fieldScope) {
       const scope = engagement.fieldScope;
+      const depth = typeof scope.depth === "string" ? scope.depth : "read-only";
+      const depthLabel = depth === "full" ? "full (every HTTP method)" : depth === "active" ? "active (GET, HEAD, OPTIONS, POST, PUT, PATCH)" : "read-only (GET, HEAD, OPTIONS)";
       const boundary = node("section", undefined, "engagement-collection");
       const decisions = rows(data.fieldScopeDecisions);
+      const phaseNote = depth === "read-only"
+        ? "Phase approval covers routine read-only actions within the recorded scope. Review requests remain visible below."
+        : `Phase approval covers authorized ${depth} actions within the recorded scope. Review requests remain visible below.`;
       boundary.append(node("h3", "CHANDRA · Approved scope"),
-        note(engagement.automation === "phase" ? "Phase approval covers routine read-only actions within the recorded scope. Review requests remain visible below." : "Each action requires operator approval."),
+        note(engagement.automation === "phase" ? phaseNote : "Each action requires operator approval."),
         note("Approved origins"), ...((rows(scope.origins) ?? []).map(origin => node("p", text(origin), "engagement-record-text mono"))),
-        note("Methods: GET and HEAD"),
+        note("Depth & methods: " + depthLabel),
         note("Authorization valid until: " + text(engagement.authorization?.validUntil)),
         note(scope.respectRobots ? "Robots policy: advisory (marked on offers)" : "Robots policy: advisory (the operator asked not to be shown the markers)"),
         note(scope.allowPrivateAddresses ? "Address scope: explicitly authorized private or loopback origins" : "Address scope: public origins"),
@@ -682,8 +697,9 @@ export function createEngagementPanel(api, onMissionCreated) {
     if (data.fieldProgress) {
       // The model's running account of the survey, rewritten after each step; interpretation, not verification (ADR 0091).
       const liveReport = node("section", undefined, "engagement-collection");
+      const stepLabel = typeof data.fieldProgress.step === "number" ? String(data.fieldProgress.step) : text(data.fieldProgress.step);
       liveReport.append(node("h3", "Mission report (model-written, live)"),
-        note(`Rewritten after step ${text(data.fieldProgress.step)} · ${text(data.fieldProgress.at)}`),
+        note(`Rewritten after step ${stepLabel} · ${text(data.fieldProgress.at)}`),
         node("p", text(data.fieldProgress.summary)),
         collection("Findings so far", data.fieldProgress.findings, item => `${text(item?.severity)} · ${text(item?.title)} · ${text(item?.evidence)}`),
         collection("Next steps", data.fieldProgress.next, item => text(item)));
@@ -711,6 +727,12 @@ export function createEngagementPanel(api, onMissionCreated) {
       report.append(verify);
       current.append(report);
     }
+    if (openDetails.size > 0 && typeof current.querySelectorAll === "function") {
+      for (const item of current.querySelectorAll("details > summary")) {
+        const key = (item.textContent ?? "").replace(/\s*\(\d+\)\s*$/, "").trim();
+        if (openDetails.has(key) && item.parentElement) item.parentElement.open = true;
+      }
+    }
   }
 
   // A survey advances in slices (ADR 0091): each advance returns after a while so the page can show the mission
@@ -718,8 +740,8 @@ export function createEngagementPanel(api, onMissionCreated) {
   // was started or advanced from this panel; one left waiting is continued by Refresh status or Advance.
   const continuing = new Set();
   function continueSurvey() {
-    const target = [...continuing][0];
-    if (target === undefined || reading || data === null || target !== missionId || currentEngagementId !== FIELD_ENGAGEMENT_ID) return;
+    if (reading || data === null || missionId === null || !continuing.has(missionId) || currentEngagementId !== FIELD_ENGAGEMENT_ID) return;
+    const target = missionId;
     const latest = data.runs?.at(-1);
     if (latest?.state !== "running" || latest.cancellationRequestedAt) { continuing.delete(target); return; }
     if (!active.has(target) && !activeControls.has(target)) void mutate("advance");

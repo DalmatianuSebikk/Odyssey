@@ -82,7 +82,7 @@ describe("worker egress containers", () => {
       NetworkSettings: { Networks: Object.fromEntries(networks.map(name => [name, {}])) },
       Config: { User: "65534:65534", OpenStdin: true, Tty: false, Labels: spec.labels, Volumes: null, Env: [] },
       HostConfig: { ReadonlyRootfs: true, Privileged: false, CapAdd: null, CapDrop: ["ALL"],
-        SecurityOpt: ["no-new-privileges=true"], Binds: null, Mounts: null, PortBindings: {}, PublishAllPorts: false, PidsLimit: 64,
+        SecurityOpt: ["no-new-privileges=true"], Binds: null, Mounts: null, PortBindings: {}, PublishAllPorts: false, PidsLimit: 256,
         Memory: 134217728, MemorySwap: 134217728, LogConfig: { Type: "none" }, RestartPolicy: { Name: "no" }, AutoRemove: true,
         // Docker keeps the launch network as primary; attaching the bridge only adds membership.
         NetworkMode: spec.argv.find(arg => arg.startsWith("--network="))!.slice(10) } };

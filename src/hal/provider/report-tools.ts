@@ -44,7 +44,8 @@ export function prepareReportBody(body:string,anthropic:boolean,offer:UtilityOff
 // Only the closed local report functions are accepted here. Never forward provider
 // objects verbatim, including unknown fields, to local code or the return trip.
 export async function resolveReportCall(raw:string,anthropic:boolean,offer:UtilityOffer,signal?:AbortSignal,onTool?:HalStreamHandlers["onTool"],preserveOpenAiReasoning=false):Promise<Continuation>{
-  if(raw.length>65536)throw Error("Response too large");
+  const rawLimit=Math.max(65536,(offer.maxArgumentBytes??256)*2);
+  if(raw.length>rawLimit)throw Error("Response too large");
   const doc=object(JSON.parse(raw));
   if(doc.error!=null)throw Error("Provider error");
   const proposals:{id:string;name:string;args:unknown}[]=[];
@@ -57,7 +58,7 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
     try{return strictJson(text,argumentBytes);}catch(error){if(!offer.operational)throw error;return null;}
   }
   function propose(id:unknown,name:unknown,args:unknown){
-    if(typeof id!=="string"||!/^[a-z0-9_-]{1,128}$/i.test(id)||typeof name!=="string"||
+    if(typeof id!=="string"||!/^[a-z0-9_.:\/-]{1,128}$/i.test(id)||typeof name!=="string"||
       !offer.definitions.some(definition=>definition.name===name)||proposals.some(p=>p.id===id)||proposals.length>=limits)throw Error("Invalid or over-budget tool proposal");
     proposals.push({id,name,args});
   }
@@ -76,9 +77,10 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
     }
   }else{
     const choice=only(doc.choices),message=object(choice.message);
-    if((choice.index!==undefined&&choice.index!==0)||choice.finish_reason!=="tool_calls"||
+    if((choice.index!==undefined&&choice.index!==0)||
       message.role!=="assistant"||message.refusal!=null||message.function_call!=null||
-      (message.content!=null&&typeof message.content!=="string")||!Array.isArray(message.tool_calls))throw Error();
+      (message.content!=null&&typeof message.content!=="string")||!Array.isArray(message.tool_calls)||message.tool_calls.length===0||
+      (choice.finish_reason!=="tool_calls"&&choice.finish_reason!=="stop"))throw Error();
     for(const entry of message.tool_calls){
       const call=object(entry),fn=object(call.function);
       if(call.type!=="function"||typeof fn.arguments!=="string")throw Error();

@@ -389,8 +389,17 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   { readonly ok: true; readonly output: HalUntrustedOutput } | { readonly ok: false; readonly reason: string } {
   const reject = (reason: string) => ({ ok: false as const, reason });
   if (new TextEncoder().encode(rawText).byteLength > ASSESSMENT_REPLY_BYTES) return reject("Assessment menu reply exceeded the byte limit.");
-  // A hosted model may fence its JSON object; the survey menu accepts exactly one fenced object.
-  const text = fieldSurveyMenu(request) ? rawText.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/, "$1") : rawText;
+  // A hosted or thinking model (e.g. Qwen3/4, DeepSeek, Claude, GLM) may emit a <think> block or
+  // fence its JSON object; the survey menu strips leading thinking blocks and accepts one fenced object.
+  const extractSurveyJson = (raw: string): string => {
+    const cleaned = raw.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i, "").trim();
+    const fenced = cleaned.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/);
+    if (fenced) return fenced[1]!;
+    const embeddedFences = [...cleaned.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)];
+    if (embeddedFences.length === 1) return embeddedFences[0]![1]!;
+    return cleaned;
+  };
+  const text = fieldSurveyMenu(request) ? extractSurveyJson(rawText) : rawText;
   let parsed: unknown;
   try { parsed = strictJson(text); } catch { return reject("Assessment menu reply must be strict JSON without duplicate fields."); }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return reject("Invalid assessment menu reply.");

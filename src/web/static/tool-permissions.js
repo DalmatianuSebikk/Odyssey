@@ -91,11 +91,11 @@ export function watchToolInbox(api,active){
   region.setAttribute("aria-label","Tool approval inbox");
   region.setAttribute("aria-live","polite");
   region.hidden=true;
-  let previous="",busy=false;
+  let previous="",polling=false,deciding=false;
   async function refresh(){
-    if(busy||document.hidden)return;
+    if(polling||deciding||document.hidden)return;
     if(!active()&&region.hidden)return;
-    busy=true;
+    polling=true;
     try{
       const {inbox}=await api(endpoint+"/inbox");
       const next=inbox[0];
@@ -105,8 +105,8 @@ export function watchToolInbox(api,active){
       if(previous===next.id)return;
       previous=next.id;
       const decide=async allow=>{
-        if(busy)return;
-        busy=true;
+        if(deciding)return;
+        deciding=true;
         region.inert=true;
         try{
           await api(endpoint,{method:"POST",body:JSON.stringify({action:"decision",confirm:true,id:next.id,allow})});
@@ -116,7 +116,7 @@ export function watchToolInbox(api,active){
         }catch{
           region.replaceChildren(note("Request expired or unavailable. Refreshing…"));
           previous="";
-        }finally{busy=false;region.inert=false;}
+        }finally{deciding=false;region.inert=false;}
       };
       const buttons=node("div",null,"settings-actions");
       buttons.append(action("Decline",()=>decide(false)),action("Allow once",()=>decide(true),true));
@@ -124,7 +124,7 @@ export function watchToolInbox(api,active){
         note(next.name+" · "+JSON.stringify(next.args)),note("Return result to "+next.destination+" · Expires "+new Date(next.expires).toLocaleTimeString()),buttons);
       region.hidden=false;
     }catch{region.hidden=true;previous="";}
-    finally{busy=false;}
+    finally{polling=false;}
   }
   setInterval(refresh,1250);
 }

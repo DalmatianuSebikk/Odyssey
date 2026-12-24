@@ -341,7 +341,7 @@ export function egressProxyContainerArguments(imageId: Sha256Digest,network: str
   const argv=["container","create","-i","--rm",`--name=${name}`,
     ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network}`,
     `--network-alias=${EGRESS_PROXY_ALIAS}`,"--read-only","--cap-drop=ALL","--security-opt=no-new-privileges=true",
-    "--pids-limit=64","--memory=128m","--memory-swap=128m","--cpus=1","--user=65534:65534","--log-driver=none","--no-healthcheck",
+    "--pids-limit=256","--memory=128m","--memory-swap=128m","--cpus=1","--user=65534:65534","--log-driver=none","--no-healthcheck",
     `--entrypoint=${PYTHON}`,imageId,"-I","-S","-B","-u","-c",EGRESS_PROXY_SOURCE];
   return {name,labels,argv};
 }
@@ -358,7 +358,7 @@ export function validateEgressProxyInspection(value: unknown, expected: EgressPr
   // The launch arguments name the primary network; later attachments only add membership.
   check(host.NetworkMode===expected.argv.find(arg=>arg.startsWith("--network="))?.slice(10)&&host.ReadonlyRootfs===true&&host.Privileged===false&&empty(host.CapAdd)&&same(host.CapDrop,["ALL"])&&
     same(host.SecurityOpt,["no-new-privileges=true"])&&empty(host.Binds)&&empty(host.Mounts)&&empty(host.PortBindings)&&
-    host.PublishAllPorts===false&&host.PidsLimit===64&&host.Memory===PROXY_MEMORY&&host.MemorySwap===PROXY_MEMORY&&
+    host.PublishAllPorts===false&&host.PidsLimit===256&&host.Memory===PROXY_MEMORY&&host.MemorySwap===PROXY_MEMORY&&
     asRecord(host.LogConfig).Type==="none"&&asRecord(host.RestartPolicy).Name==="no"&&host.AutoRemove===true,
     "Docker egress proxy isolation configuration mismatch.");
   check(same(Object.keys(asRecord(asRecord(inspect.NetworkSettings).Networks)).sort(),[...networks].sort()),
@@ -410,7 +410,9 @@ class DockerClient {
       finally{reader.releaseLock();}
       const out=new Uint8Array(total);let at=0;
       for(const chunk of chunks){out.set(chunk,at);at+=chunk.length;}
-      try{return new TextDecoder("utf-8",{fatal:true}).decode(out);}
+      // Byte-bounded truncation can split a multibyte UTF-8 sequence; decode lossily in that case
+      // instead of discarding all captured stdout/stderr.
+      try{return new TextDecoder("utf-8",{fatal:cause!=="output-limit"}).decode(out);}
       catch{stop("worker-error");return "";}
     }
     const streams=[read(child.stdout),read(child.stderr)] as const;
@@ -519,11 +521,12 @@ async function startEgressProxy(client:DockerClient,imageId:Sha256Digest,network
     return {async stop(){
       release();
       const audit=await running;
-      return {cleaned:await client.cleanup({name:spec.name,labels:spec.labels,imageId})&&await client.dropNetwork(network,pin,signal),stdout:audit.stdout};
+      // Never pass a cancelled caller signal into cleanup: cancelled jobs must still remove their proxy and network.
+      return {cleaned:await client.cleanup({name:spec.name,labels:spec.labels,imageId})&&await client.dropNetwork(network,pin),stdout:audit.stdout};
     }};
   }catch(error){
     if(created)await client.cleanup({...spec,imageId});
-    await client.dropNetwork(network,pin,signal);
+    await client.dropNetwork(network,pin);
     throw error;
   }
 }
@@ -810,7 +813,9 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"tools":found,"inputDig
     try{if(await this.client.runtime(this.qualification.imageId)!==this.qualification.runtimeDigest)return false;}
     catch{return false;}
     const network=egressNetworkName(jobId);
+    const proxy=egressProxyContainerArguments(this.qualification.imageId,network);
     return await this.client.cleanup({name,labels:{[WORKER_LABEL]:"v1",[JOB_LABEL]:pin},imageId:this.qualification.imageId})&&
+      await this.client.cleanup({name:proxy.name,labels:proxy.labels,imageId:this.qualification.imageId})&&
       await this.client.dropNetwork(network,network.slice(EGRESS_NETWORK_PREFIX.length));
   }
 }

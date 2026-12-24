@@ -1573,6 +1573,7 @@ async function sendChatMessage() {
         detail,
         error: true,
       });
+    } else {
       const msg = err instanceof Error ? err.message : String(err);
       state.lastError = msg;
       state.systemEvents.push({

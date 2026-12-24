@@ -2260,16 +2260,6 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
               }
             };
 
-            const safeEnqueue = (event: string, data: unknown) => {
-              if (closed) return;
-              try {
-                streamController.enqueue(formatSseEvent(event, data));
-              } catch {
-                closed = true;
-                stopKeepalive();
-              }
-            };
-
             const safeClose = () => {
               stopKeepalive();
               if (closed) return;
@@ -2281,6 +2271,15 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
               }
             };
 
+            const safeEnqueue = (event: string, data: unknown) => {
+              if (closed) return;
+              try {
+                streamController.enqueue(formatSseEvent(event, data));
+              } catch {
+                safeClose();
+              }
+            };
+
             keepaliveTimer = setInterval(() => {
               if (closed) {
                 stopKeepalive();
@@ -2289,8 +2288,7 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
               try {
                 streamController.enqueue(keepaliveBytes);
               } catch {
-                closed = true;
-                stopKeepalive();
+                safeClose();
               }
             }, 8_000);
 

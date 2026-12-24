@@ -168,6 +168,14 @@ export function fieldWebOffers(input: {
     for (const entry of input.entries) add(entry, "web.fetch", path, "Standard sensitive location.");
   }
   for (const acquisition of input.acquisitions) {
+    if (acquisition.redirectTarget && acquisition.redirectInScope === true) {
+      try {
+        const url = new URL(acquisition.redirectTarget);
+        add(entryFor(url.origin), "web.fetch", url.pathname + url.search, `In-scope redirect target from ${acquisition.path}.`);
+      } catch {
+        // Invalid redirect URL cannot be offered.
+      }
+    }
     for (const link of acquisition.links) {
       if (!link.inScope) continue;
       let path: string;
@@ -185,7 +193,7 @@ export function fieldWebOffers(input: {
   for (const path of FIELD_WEB_WORDLIST) {
     for (const entry of input.entries) add(entry, "web.fetch", path, "Common path from the discovery list.");
   }
-  if (permitted.includes("POST")) {
+  if (permitted.includes("*") || permitted.includes("POST")) {
     for (const path of FIELD_WEB_JSON_PROBES) {
       for (const entry of input.entries) add(entry, "web.fetch", path, "JSON endpoint from the discovery list: an empty object shows whether it answers.", { method: "POST", contentType: "application/json", body: "{}" });
     }
@@ -250,7 +258,10 @@ export function fieldMenu(input: {
         choices.push({ id: `run-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
       } else {
         if (script.runs === 1) choices.push({ id: `rerun-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
-        choices.push({ id: `repair-${index + 1}`, capabilityId: "script.revise", parameters: { scriptId: script.scriptId, revision: script.revision + 1, previousDigest: script.digest, inputs: script.inputs } });
+        const repairInputs = python.evidence.length > script.inputs.length
+          ? python.evidence.map(item => ({ evidenceId: item.evidenceId, runId: input.runId, contentHash: item.contentHash }))
+          : script.inputs;
+        choices.push({ id: `repair-${index + 1}`, capabilityId: "script.revise", parameters: { scriptId: script.scriptId, revision: script.revision + 1, previousDigest: script.digest, inputs: repairInputs } });
       }
     });
   }

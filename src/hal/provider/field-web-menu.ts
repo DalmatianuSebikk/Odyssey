@@ -68,7 +68,9 @@ export function buildFieldWebMenuMessages(
     ...(state.report !== undefined ? ["The previous report is in data.report: continue from it rather than starting over."] : []),
     "When the data block carries knowledgeReferences, they are reviewed method material for this assessment: use them to decide what evidence would support or rule out a weakness, and name the reference in reason when it informs a review. An empty list means none was selected; continue from the observations.",
     ...(authoring ? [
-      "source is a complete standalone Python 3 program: no markdown, no placeholders, standard library only. It reads the pinned observations from stdin and prints exactly one JSON object.",
+      tools.length > 0
+        ? "source is a complete standalone Python 3 program: no markdown, no placeholders. Use the standard library or the WORKER TOOLS listed above. It reads the pinned observations from stdin and prints exactly one JSON object."
+        : "source is a complete standalone Python 3 program: no markdown, no placeholders, standard library only. It reads the pinned observations from stdin and prints exactly one JSON object.",
       "source travels inside a JSON string: use single quotes in Python and no backslashes, because a double quote would end the source.",
       "```python\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    rows.append({'path': response['path'], 'status': response['status']})\nprint(json.dumps({'rows': rows}))\n```",
       "Each entry has evidenceId, contentHash and rawContent. rawContent is the redacted observation: path, method, status, contentType, headers (name, value), text, links, checks (id, status, detail). Replace the rows computation with the survey objective.",

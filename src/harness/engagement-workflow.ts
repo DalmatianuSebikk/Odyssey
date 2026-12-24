@@ -475,8 +475,11 @@ export class EngagementWorkflow {
     };
     check();
     const poll = setInterval(check, 100);
+    const heartbeat = setInterval(() => {
+      try { if (!abort.signal.aborted && !signal?.aborted) this.store.engagements.renewLease(run.missionId, run.runId, token, this.now(), 180000); } catch { /* checked by poll */ }
+    }, 60000);
     try { return await this.hal.execute(request, { onDelta: () => {}, signal: abort.signal }); }
-    finally { clearInterval(poll); signal?.removeEventListener("abort", stop); }
+    finally { clearInterval(heartbeat); clearInterval(poll); signal?.removeEventListener("abort", stop); }
   }
 
   private observeCommitted(run: RunRecord, engagementId: string): void {
@@ -489,6 +492,7 @@ export class EngagementWorkflow {
     for (const artifact of evidence) {
       let records;
       if (artifact.artifactKind === "response") {
+        if (isFieldWeb(engagement.profile) && recorded.has(deriveStableId("obs", [artifact.missionId, artifact.runId, artifact.evidenceId, "outcome"]))) continue;
         records = isFieldWeb(engagement.profile) ? observeFieldWebRecords(artifact, artifact.provenance.ingestedAt)
           : domain.observeResponse(artifact, artifact.provenance.ingestedAt);
       } else if (terminal && artifact.artifactKind === "command-result") {
@@ -749,6 +753,9 @@ export class EngagementWorkflow {
     const stop = () => abort.abort();
     signal?.addEventListener("abort", stop, { once: true });
     const poll = setInterval(() => { if (!authorized()) stop(); }, 100);
+    const heartbeat = setInterval(() => {
+      try { if (!abort.signal.aborted && !signal?.aborted) this.store.engagements.renewLease(action.missionId, action.runId, leaseToken, this.now(), 180000); } catch { /* checked by poll */ }
+    }, 60000);
     // A field script reaches the network only when the worker qualified for it, and then only the declared origins.
     const scope = field ? engagement.fieldScope : undefined;
     const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
@@ -763,7 +770,7 @@ export class EngagementWorkflow {
       this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(),
         "Worker outcome unavailable; reservation retained.", leaseToken);
       throw error;
-    } finally { clearInterval(poll); signal?.removeEventListener("abort", stop); }
+    } finally { clearInterval(heartbeat); clearInterval(poll); signal?.removeEventListener("abort", stop); }
     if (result.cleanupVerified !== true || !["succeeded", "failed", "timed-out", "cancelled", "output-limit", "worker-error"].includes(result.status) ||
         !Number.isSafeInteger(result.durationMs) || result.durationMs < 0 ||
         (result.exitCode !== null && (!Number.isSafeInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255)) ||
@@ -836,6 +843,9 @@ export class EngagementWorkflow {
     const stop = () => abort.abort();
     signal?.addEventListener("abort", stop, { once: true });
     const poll = setInterval(() => { if (!authorized()) stop(); }, 100);
+    const heartbeat = setInterval(() => {
+      try { if (!abort.signal.aborted && !signal?.aborted) this.store.engagements.renewLease(action.missionId, action.runId, leaseToken, this.now(), 180000); } catch { /* checked by poll */ }
+    }, 60000);
     // The command reaches the network only when the worker qualified for the survey proxy, and then only the declared origins and package sources.
     const scope = engagement.fieldScope;
     const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
@@ -850,7 +860,7 @@ export class EngagementWorkflow {
     } catch (error) {
       this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(), "Worker outcome unavailable; reservation retained.", leaseToken);
       throw error;
-    } finally { clearInterval(poll); signal?.removeEventListener("abort", stop); }
+    } finally { clearInterval(heartbeat); clearInterval(poll); signal?.removeEventListener("abort", stop); }
     if (result.cleanupVerified !== true || !["succeeded", "failed", "timed-out", "cancelled", "output-limit", "worker-error"].includes(result.status) ||
         !Number.isSafeInteger(result.durationMs) || result.durationMs < 0 ||
         (result.exitCode !== null && (!Number.isSafeInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255)) ||

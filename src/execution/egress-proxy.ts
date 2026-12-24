@@ -65,7 +65,7 @@ export function parseEgressAudit(stdout: string): EgressAuditEntry[] {
     if (typeof row !== "object" || row === null) continue;
     const r = row as Record<string, unknown>;
     const kind = r.kind;
-    const at = typeof r.at === "number" && r.at >= 0 && r.at <= 600 ? r.at : 0;
+    const at = typeof r.at === "number" && r.at >= 0 && r.at <= 700 ? r.at : 0;
     if (kind === "http" && typeof r.method === "string" && typeof r.origin === "string" && typeof r.path === "string" &&
       (r.status === null || (typeof r.status === "number" && Number.isInteger(r.status))) &&
       typeof r.requestBytes === "number" && typeof r.responseBytes === "number") {
@@ -94,7 +94,7 @@ export const EGRESS_CHILD_ENVIRONMENT: Readonly<Record<string, string>> = Object
 });
 
 /** Guest source of the egress proxy (Python standard library only). */
-export const EGRESS_PROXY_SOURCE = String.raw`import json,os,re,socket,sys,threading,time,traceback
+export const EGRESS_PROXY_SOURCE = String.raw`import json,os,posixpath,re,socket,sys,threading,time,traceback,urllib.parse
 
 START=time.monotonic()
 CFG=json.loads(sys.stdin.buffer.readline(65537))
@@ -111,7 +111,7 @@ MAX_BODY=1048576
 IDLE=10.0
 CONNECT_TIMEOUT=10.0
 TUNNEL_IDLE=30.0
-TUNNEL_MAX=60.0
+TUNNEL_MAX=min(float(CFG["lifetimeSeconds"]),600.0)
 MAX_FIELD=512
 OUT=sys.stdout
 WINDOW={}
@@ -159,13 +159,17 @@ def admit(key):
         return True
 
 def excluded(path):
-    only=path.partition("?")[0]
+    raw=path.partition("?")[0]
+    decoded=urllib.parse.unquote(raw)
+    normalized=posixpath.normpath(decoded) if decoded.startswith("/") else "/"+posixpath.normpath(decoded)
+    candidates=(raw,decoded,normalized)
     for rule in EXCLUDE:
-        if rule.endswith("*"):
-            if only.startswith(rule[:-1]):
+        for only in candidates:
+            if rule.endswith("*"):
+                if only.startswith(rule[:-1]):
+                    return True
+            elif only==rule or only.startswith(rule.rstrip("/")+"/"):
                 return True
-        elif only==rule or only.startswith(rule.rstrip("/")+"/"):
-            return True
     return False
 
 def refuse(conn,status,reason,**fields):
@@ -183,6 +187,8 @@ def read_head(conn):
         if not chunk:
             break
         data+=chunk
+    if data and b"\r\n\r\n" not in data:
+        raise ValueError("headers too large or incomplete")
     head,_,rest=data.partition(b"\r\n\r\n")
     lines=head.split(b"\r\n")
     headers=[]
@@ -192,26 +198,52 @@ def read_head(conn):
             headers.append((name.strip(),value.strip()))
     return lines[0].decode("latin-1"),headers,rest
 
+def dechunk(conn,buf):
+    out=bytearray()
+    while True:
+        while b"\r\n" not in buf:
+            chunk=conn.recv(65536)
+            if not chunk:
+                raise ValueError("incomplete chunk")
+            buf+=chunk
+            if len(buf)>MAX_BODY*2:
+                raise OverflowError
+        size_line,_,buf=buf.partition(b"\r\n")
+        size=int(size_line.split(b";",1)[0].strip(),16)
+        if size<0:
+            raise ValueError("negative chunk")
+        if size==0:
+            return bytes(out)
+        if len(out)+size>MAX_BODY:
+            raise OverflowError
+        while len(buf)<size+2:
+            chunk=conn.recv(65536)
+            if not chunk:
+                raise ValueError("truncated chunk")
+            buf+=chunk
+        out.extend(buf[:size])
+        if buf[size:size+2]!=b"\r\n":
+            raise ValueError("malformed chunk terminator")
+        buf=buf[size+2:]
+
 def read_body(conn,rest,headers):
     length=None
     chunked=False
     for name,value in headers:
         low=name.lower()
         if low=="content-length":
-            length=int(value)
+            parsed=int(value)
+            if parsed<0 or (length is not None and length!=parsed):
+                raise ValueError("invalid content-length")
+            length=parsed
         elif low=="transfer-encoding" and "chunked" in value.lower():
             chunked=True
+    if chunked and length is not None:
+        raise ValueError("ambiguous framing")
     if chunked:
-        while not rest.endswith(b"0\r\n\r\n"):
-            if len(rest)>MAX_BODY:
-                raise OverflowError
-            chunk=conn.recv(65536)
-            if not chunk:
-                break
-            rest+=chunk
-        return rest
+        return dechunk(conn,rest),True
     if length is None:
-        return rest
+        return rest,False
     if length>MAX_BODY:
         raise OverflowError
     while len(rest)<length:
@@ -219,7 +251,7 @@ def read_body(conn,rest,headers):
         if not chunk:
             break
         rest+=chunk
-    return rest[:length]
+    return rest[:length],False
 
 def forward(conn,method,target,headers,rest):
     authority,sep,path=target[7:].partition("/")
@@ -237,7 +269,7 @@ def forward(conn,method,target,headers,rest):
     if not admit(("http",name,port)):
         return refuse(conn,429,"rate-limited",method=method,origin=origin,path=path[:MAX_FIELD])
     try:
-        body=read_body(conn,rest,headers)
+        body,was_chunked=read_body(conn,rest,headers)
     except (OSError,ValueError):
         return refuse(conn,403,"malformed",method=method,origin=origin,path=path[:MAX_FIELD])
     except OverflowError:
@@ -253,12 +285,13 @@ def forward(conn,method,target,headers,rest):
         lines=[method+" "+path+" HTTP/1.1"]
         for header,value in headers:
             low=header.lower()
-            if low in HOP or low.startswith("proxy-"):
+            if low in HOP or low.startswith("proxy-") or (was_chunked and low=="content-length"):
                 continue
             lines.append(header+": "+value)
+        if was_chunked:
+            lines.append("Content-Length: "+str(len(body)))
         lines.append("Connection: close")
         upstream.sendall(("\r\n".join(lines)+"\r\n\r\n").encode("latin-1")+body)
-        upstream.shutdown(socket.SHUT_WR)
         upstream.settimeout(IDLE)
         while True:
             try:

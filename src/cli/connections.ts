@@ -117,10 +117,22 @@ export class ConnectionDesk{
     const extra={...p.extraBody};
     if(effort!=="default"){
       const toggle=effort==="enabled"||effort==="disabled";
-      if(toggle || c.host==="api.z.ai")extra.thinking={type:toggle?effort:"enabled"};
-      if(toggle)delete extra.reasoning_effort;
-      else{
-        check(p.protocol==="openai-compatible","For this protocol use the profile default.");
+      if(c.host==="api.z.ai"){
+        extra.thinking={type:toggle?effort:"enabled"};
+        if(toggle)delete extra.reasoning_effort;
+        else extra.reasoning_effort=effort;
+      }else if(p.protocol==="anthropic"){
+        if(toggle){
+          if(effort==="disabled")delete extra.thinking;
+          else extra.thinking={type:"enabled",budget_tokens:2048};
+        }else{
+          check(false,"For this protocol use the profile default, enabled or disabled.");
+        }
+      }else if(toggle){
+        // Local OpenAI-compatible servers (Ollama/Qwen) use boolean `think`, not Z.AI's `thinking` object.
+        if(c.source==="local")extra.think=effort==="enabled";
+        delete extra.reasoning_effort;
+      }else{
         extra.reasoning_effort=effort;
       }
     }

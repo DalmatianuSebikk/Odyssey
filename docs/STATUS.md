@@ -1,24 +1,21 @@
 # Status
 
-_2026-12-24 · Odyssey v0.3.0 — worker network, shell commands and whole pages_
+_2026-12-24 · Post-v0.3.0 stabilization (uncommitted local fixes above `79ec226`)_
 
-**Milestone.** v0.3.0 released on local `main` (release commit above `6510a28`); tag `v0.3.0` created locally. Not pushed: `origin/main` is at `e77112d`.
+**Milestone.** v0.3.0 (`79ec226`, local tag, not pushed; `origin/main` at `e77112d`) plus post-review stabilization fixes for multi-model/Qwen support, field surveys, Docker worker/proxy reliability, and Web UI/SSE bugs.
 
-**Completed this release**, each as its own commit with a green suite ([ADR 0092](adr/0092-worker-network-shell-and-plan-limits.md) to [ADR 0097](adr/0097-chat-turn-completes-on-its-terminal-frame.md)):
+**Completed work (post-v0.3.0, uncommitted)**
+- Multi-model & Qwen: raised tool-call raw cap & transcript cap (256 KiB), relaxed tool-call ID/finish_reason handling, added OpenAI `max_completion_tokens` and trailing SSE usage tolerance, `<think>`/fence extraction in field menus, built-in presets (`anthropic`, `openrouter`, `google-gemini`, `deepseek`, `local-lmstudio`, `local-mlx`), non-Ollama loopback support (`localLoopbackProfile`), optional `data` on `odyssey_python`, fixed `connections.ts` thinking/effort mapping.
+- Field survey & MONOLITH: fixed `FIELD_WEB_JSON_PROBES` at `full` depth, in-scope redirect offers, refreshed `repair-1` inputs, removed `"standard library only"` prompt contradiction, lifted `revision > 3` cap for `field-web`, added `renewLease` with 60 s heartbeats, fixed `observeCommitted` $O(N^2)$ re-hashing.
+- Docker worker & egress proxy: raised proxy `pids-limit` to 256, fixed cancelled-job `dropNetwork` leak and `recover()` proxy cleanup, non-fatal UTF-8 on output truncation, aligned `TUNNEL_MAX` and `parseEgressAudit` to 600–700 s, hardened `excluded()` and chunked/CL+TE HTTP parsing.
+- Web UI & reports: fixed `app.js` missing `} else {` swallowing non-stall chat errors, server SSE `safeClose()`, `"step Unknown"`, multi-survey `continuing`, `<details>` persistence during polling, `tool-permissions.js` click drop, and depth-accurate report/UI text.
 
-- `098e413` A worker job with no declared scope runs on Docker's default network; a job may be one shell line; limits follow the plan.
-- `67a9701` `shell.run`: one shell line inside the qualified worker, from a survey's `command` choice and from chat.
-- `c2356fb` Stored pages keep up to 256 KiB of text; a step shows a view sized to the reasoner's declared context window.
-- `8ab95ef` A `request-<n>` choice per declared origin for free-form requests; 64 offers.
-- `cdf2d34` `odyssey_advisory_search` searches NVD by keyword and OSV by package.
-- `6510a28` A chat turn ends on its `done` frame; a stream that delivers nothing for 30 s is abandoned with diagnostics.
+**Active task.** None (ready to commit fixes or discuss 0-day/novel vulnerability hunting & Cognition Engine integration).
 
-**Active task.** None.
+**Relevant files.** `src/hal/provider/{report-tools,adapter,openai-compatible,assessment-menu,field-web-menu,profile}.ts`, `src/cli/connections.ts`, `src/mcp/operational-tools.ts`, `src/harness/{field-web-workflow,engagement-workflow}.ts`, `src/monolith/engagement.ts`, `src/execution/{python-worker,egress-proxy}.ts`, `src/views/field-web-report.ts`, `src/web/{api.ts,static/{app,engagement,tool-permissions}.js}`, `test/integration/code-review-fixes.test.ts`.
 
-**Relevant files.** `src/execution/{python-worker,egress-proxy}.ts`, `src/contracts/{field-web,assessment-action}.ts`, `src/harness/{engagement-workflow,field-web-workflow}.ts`, `src/chandra/{policy,assessment-policy}.ts`, `src/mcp/operational-tools.ts`, `src/knowledge/public-advisories.ts`, `src/web/static/{chat-stream,app}.js`, [CHANGELOG.md](../CHANGELOG.md), [OPERATIONS.md](OPERATIONS.md).
+**Validation.** `bun check`: 0 errors in 609 files. `bun test`: 2,224 pass, 0 fail across 224 files (plus `bun test test/web/`: 211 pass after final `app.js` edit). Python `unittest`: 6 + 11 pass. Offline only.
 
-**Validation.** `bun check`: no type errors in 608 files. `bun test`: 2,217 pass, 0 fail, 223 files. `python3 -B scripts/verify-release.py`: exit 0 on version 0.3.0; fingerprints are in the CHANGELOG. Real Docker measurements: [BENCHMARKS.md](BENCHMARKS.md#v030-worker-network-shell-and-commands).
+**Blockers / open items.** Changes uncommitted. Remaining architecture items: streaming when chat tools are offered, chat Docker bridge host-port scoping, Docker Linux/x86_64 portability, connecting Cognition Engine / SAL to `field-web`, scanner output compression & incremental mission report for small Qwen models, and novel/0-day vulnerability discovery design.
 
-**Open items.** Verification is offline with scripted models and loopback targets; no survey ran against a remote provider or target. The field trigger of the chat freeze is unobserved; the page now completes on `done` or reports a stall. A command's stdout and stderr both return to the model. HTTPS tunnels are opaque to method and path rules. `network.scan` and `credential.collect` stay forbidden; no advisory search runs from inside a survey's steps. A built-in provider profile declares no context window. A laboratory exact-action suspension cannot be resumed.
-
-**Next action.** Restart the workstation to load the release. Push `main` and the tags only on the operator's word.
+**Next action.** Review/commit these fixes, restart the workstation, and design the 0-day / novel vulnerability hunting + Cognition Engine integration.

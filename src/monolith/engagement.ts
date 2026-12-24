@@ -1228,7 +1228,7 @@ export class EngagementLedger {
       if (revision.revision !== (prior?.revision ?? 0) + 1 || revision.previousDigest !== (prior?.digest ?? null)) {
         throw new Error("Stale script revision.");
       }
-      if (revision.revision > 3) throw new Error("Script repair limit exhausted.");
+      if (engagement.profile !== "field-web" && revision.revision > 3) throw new Error("Script repair limit exhausted.");
       if (prior && prior.sourceDigest === revision.sourceDigest &&
           hashCanonicalValue(prior.inputs) === hashCanonicalValue(revision.inputs)) throw new Error("Unchanged script and inputs.");
 
@@ -1355,6 +1355,22 @@ export class EngagementLedger {
         DO UPDATE SET generation=excluded.generation,lease_token=excluded.lease_token,lease_until=excluded.lease_until`,
         missionId, engagementId, runId, planDigest, generation, token, expiresAt);
       return { generation, token, expiresAt };
+    }).immediate();
+  }
+
+  /** Extend an active scheduler lease owned by the caller so long worker jobs or slow models stay alive. */
+  renewLease(missionId: string, runId: string, token: string, now: IsoTimestamp, ttlMs: number): boolean {
+    if (!token || !Number.isSafeInteger(ttlMs) || ttlMs < 1000 || ttlMs > 180000) return false;
+    return this.db.transaction(() => {
+      const prior = this.loop(missionId, runId);
+      if (!prior || prior.lease_token !== token || !prior.lease_until || prior.lease_until <= now) return false;
+      const run = this.db.query<{ state: string; cancellation_requested_at: string | null }>(
+        "SELECT state,cancellation_requested_at FROM runs WHERE mission_id=? AND run_id=?").get(missionId, runId);
+      if (!run || run.state !== "running" || run.cancellation_requested_at) return false;
+      const expiresAt = new Date(Date.parse(now) + ttlMs).toISOString();
+      this.db.run("UPDATE assessment_loop_state SET lease_until=? WHERE mission_id=? AND run_id=? AND lease_token=?",
+        expiresAt, missionId, runId, token);
+      return true;
     }).immediate();
   }
 

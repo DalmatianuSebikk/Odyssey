@@ -74,8 +74,12 @@ export function buildOpenAiChatBody(input: {
     stream: input.stream,
   };
   if (input.outputReservation !== undefined) {
-    // Respect the operator's chosen alias and any smaller model-specific cap.
-    const field = payload.max_completion_tokens === undefined ? "max_tokens" : "max_completion_tokens";
+    // Respect the operator's chosen alias, OpenAI reasoning models requiring max_completion_tokens,
+    // and any smaller model-specific cap.
+    const openaiReasoning = payload.max_tokens === undefined &&
+      /^https:\/\/api\.openai\.com(?:\/|$)/i.test(input.profile.baseUrl) &&
+      /^(?:o[134](?:-|$)|gpt-5(?:-|$))/i.test(input.profile.model);
+    const field = payload.max_completion_tokens !== undefined || openaiReasoning ? "max_completion_tokens" : "max_tokens";
     const configured = payload[field];
     payload[field] = typeof configured === "number" && Number.isSafeInteger(configured) && configured > 0
       ? Math.min(configured, input.outputReservation)
@@ -302,8 +306,19 @@ export async function parseOpenAiChatStream(input: {
         if (Array.isArray(choices) && choices.length > 0) {
           const choice = choices[0];
           if (choices.length !== 1 || !isPlainObject(choice) ||
-            (choice["index"] !== undefined && choice["index"] !== 0) || finishReason !== null) {
+            (choice["index"] !== undefined && choice["index"] !== 0)) {
             throw new Error("Expected one OpenAI-compatible choice at index 0 with a single finish reason.");
+          }
+          if (finishReason !== null) {
+            // Some OpenAI-compatible gateways (OpenRouter, vLLM, DeepSeek, Gemini) emit a trailing
+            // usage chunk with an empty choice delta after finish_reason. Reject any replaced finish
+            // reason or additional text.
+            const delta = choice["delta"];
+            const emptyDelta = delta == null || (isPlainObject(delta) && extractMessageText(delta, true) === "");
+            if (choice["finish_reason"] != null || !emptyDelta || "message" in choice) {
+              throw new Error("Expected one OpenAI-compatible choice at index 0 with a single finish reason.");
+            }
+            return;
           }
           if ("message" in choice) {
             throw new Error("OpenAI-compatible SSE choices cannot contain a complete message.");
