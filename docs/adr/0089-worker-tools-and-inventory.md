@@ -2,6 +2,8 @@
 
 Extends [ADR 0088](0088-worker-egress-through-an-allowlist-proxy.md). Accepted 24 December 2026 on the operator's decision recorded in the [softening plan](../plans/2026-12-24-v0.1.1-guardrail-softening.md), Stage 4.
 
+Amended by [ADR 0092](0092-worker-network-shell-and-plan-limits.md) (24 December 2026): the limits follow the softening plan (2 GiB, 512 processes, 4 CPUs, 64 KiB of output, ten minutes) and a job may install packages into `/odyssey-tools`.
+
 ## Context
 
 The worker image was `python:3-slim` and curl. A model asked to assess a target had nothing to assess with, and the product had no single place that said which tools exist, what each is for and when it misleads.

@@ -4,6 +4,8 @@ The operational chat implementation in v0.1.0 reuses the first-party report-tool
 
 The public-advisory capability has a distinct CHANDRA egress slot and accepts only exact public CVE identifiers at the fixed NVD/OSV HTTPS record endpoints. The caller must opt in. Source responses are bounded, exact-identity checked, hashed and cached with retrieval time and immutable prior snapshots. An offline cache miss is explicit. At this milestone standalone chat could refresh only public identifiers named in the current operator request. [ADR 0074](0074-operational-exploration.md) extends this to explicit public advisory research and exploration. Field context and reports select matching local cached references; no advisory network effect is created by a field observation. Applicability remains an evidence-based decision against exact installed build and patch data.
 
+Amended by [ADR 0096](0096-advisory-keyword-and-package-search.md) (24 December 2026): chat may also search NVD by keyword and OSV by package name at the same fixed endpoints, gated by the search tool's grant.
+
 Verification of supplied binary detection labels computes independent confusion counts and mismatch labels. Operator-supplied ground truth and observed results are necessary; the calculation does not execute the detection rule. The standalone CLI supports the same check without a model. Operational schema selection keeps unrelated chat free from additional tool descriptions. Model usage includes actual proposal, repair and continuation requests.
 
 Existing assessment scope, permissions, field peer pinning and reviewed capability constraints retain their own boundaries. The [operator guide](../OPERATIONS.md) documents the explicit activation and versioned cache.

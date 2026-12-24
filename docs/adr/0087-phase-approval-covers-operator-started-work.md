@@ -2,6 +2,8 @@
 
 Amends the approval rules of [ADR 0066](0066-field-web-engagement.md) and [ADR 0081](0081-field-web-isolated-python.md) for operator-started missions: no command, MCP tool or Python run in such a mission waits for a per-command approval. Accepted 24 December 2026 on the operator's decision recorded in the [softening plan](../plans/2026-12-24-v0.1.1-guardrail-softening.md), Stage 4.
 
+Amended by [ADR 0092](0092-worker-network-shell-and-plan-limits.md) and [ADR 0093](0093-shell-commands-in-surveys-and-chat.md) (24 December 2026): the worker chat uses is no longer networkless, and the phase approved at start also covers shell commands (`shell.run`).
+
 ## Context
 
 An engagement has one of two automation modes. In `phase` mode a reservation needs the active plan approval and a phase approval that covers every action of that phase; in `action` mode it needs an exact per-action approval that is consumed on use. Both plans have one phase, and the desk approves the plan and that phase when the mission is created. In the default mode, therefore, an operator-started mission already ran without further approvals. What remained were an automation flag on `engagement start` that could park a survey in a state nothing could resume, a per-call question for chat Python, and a cap on script revisions.

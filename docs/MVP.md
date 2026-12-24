@@ -1,6 +1,6 @@
 # Odyssey v0.1 MVP
 
-**Version 0.2.0 · 24 December 2026.** Odyssey supports controlled assessment and security investigation with reviewed methods, auditable authorization, local evidence custody and bounded reasoning, and surveys operator-named web origins at the depth the operator selects. The first numbered product baseline was 0.1.0 (23 December 2026). The [milestone status index](milestones/README.md) records the delivered and partially completed tracks. The [roadmap](ROADMAP.md#after-v01) defines future capability work. External field performance, independent pilot, supported-host qualification and signed/customer distribution remain open.
+**Version 0.3.0 · 24 December 2026.** Odyssey supports controlled assessment and security investigation with reviewed methods, auditable authorization, local evidence custody and bounded reasoning, and surveys operator-named web origins at the depth the operator selects. The first numbered product baseline was 0.1.0 (23 December 2026). The [milestone status index](milestones/README.md) records the delivered and partially completed tracks. The [roadmap](ROADMAP.md#after-v01) defines future capability work. External field performance, independent pilot, supported-host qualification and signed/customer distribution remain open.
 
 ## What you can do
 

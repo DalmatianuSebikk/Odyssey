@@ -2,7 +2,7 @@
 
 # Odyssey
 
-**Odyssey v0.2.0 is an open-source, local-first cybersecurity intelligence and assessment harness.** Investigate security evidence in a local workspace and hand another reviewer the sources, decisions and open questions behind each finding.
+**Odyssey v0.3.0 is an open-source, local-first cybersecurity intelligence and assessment harness.** Investigate security evidence in a local workspace and hand another reviewer the sources, decisions and open questions behind each finding.
 
 [MVP capabilities](docs/MVP.md) · [Milestone status](docs/milestones/README.md) · [Future roadmap](docs/ROADMAP.md#after-v01) · [Operational chat and intelligence](docs/OPERATIONS.md) · [Install](#how-to-install) · [Run](#how-to-run) · [Math and benchmarks](#math-and-benchmarks) · [Skills and MCP](#skills-and-mcp) · [Components](#how-odyssey-works) · [Case review](#how-a-case-moves-through-odyssey) · [Chat](#what-reaches-a-model) · [Team review](docs/TEAM.md) · [Readiness review](docs/reviews/publication-readiness.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
 
@@ -13,7 +13,7 @@
 **Requirements**
 
 - Git, [Bun](https://bun.sh/docs/installation) (tested with 1.4.4), and [Python 3.10+](https://www.python.org/downloads/) with SQLite.
-- A POSIX shell. Odyssey v0.2.0 was verified on macOS (Apple silicon). Other platforms require separate qualification.
+- A POSIX shell. Odyssey v0.3.0 was verified on macOS (Apple silicon). Other platforms require separate qualification.
 - Optional for real AI reasoning: an installed [Ollama](https://ollama.com/download) model or an account/API key for a supported online model provider.
 
 Check that the prerequisites are available, clone the repository, and install to a new or empty directory:
@@ -68,9 +68,9 @@ docker pull python:3-slim
 docker build -t odyssey/security-worker:local scripts/security-worker
 ```
 
-A normal workstation launch discovers the local worker image (or `python:3-slim`), pins its immutable ID and qualifies it automatically. Odyssey starts a restricted, temporary worker for each execution and verifies cleanup. The worker has no host filesystem access. Chat Python has no network; a field survey's Python job reaches only the origins the operator declared, through an allowlist proxy ([0088](docs/adr/0088-worker-egress-through-an-allowlist-proxy.md)). An explicit `--chat-worker-image sha256:<image-id>` can select another qualified image. To enable public CVE lookups, also pass `--online-advisories`. In chat, `/capabilities` reports the actual configuration, grants, worker Python version and the versions of the tools in its image. Installed binaries do not confer network permission. See the [operational tool setup](docs/OPERATIONS.md#local-python-and-reviewed-tools).
+A normal workstation launch discovers the local worker image (or `python:3-slim`), pins its immutable ID and qualifies it automatically. Odyssey starts a restricted, temporary worker for each execution and verifies cleanup. The worker has no host filesystem access. Chat Python and chat shell commands run on the worker's default Docker network when the worker is qualified for it; a field survey's scripts and commands reach only the origins the operator declared, through an allowlist proxy ([0088](docs/adr/0088-worker-egress-through-an-allowlist-proxy.md)), plus PyPI for packages ([0092](docs/adr/0092-worker-network-shell-and-plan-limits.md)). An explicit `--chat-worker-image sha256:<image-id>` can select another qualified image. To enable public CVE lookups and keyword or package searches of NVD and OSV, also pass `--online-advisories` ([0096](docs/adr/0096-advisory-keyword-and-package-search.md)). In chat, `/capabilities` reports the actual configuration, grants, worker Python version and the versions of the tools in its image. Installed binaries do not confer network permission. See the [operational tool setup](docs/OPERATIONS.md#local-python-and-reviewed-tools).
 
-For an owned web application, name its exact origin to start a survey: paste `http://127.0.0.1:3000` into the Start panel in Missions, or run `odyssey engagement start http://127.0.0.1:3000`. Naming the origin is the authorization. Choose the depth: `read-only` never changes the target, `active` also submits forms, and `full` (the default) sends every method. The mission shows the scope, budget, gate decisions and the model's live mission report beside the verified survey report. With a reviewed Docker worker the survey's model can write Python that uses curl, ffuf, sqlmap and the other tools in the image and reaches the declared origins through an audited allowlist proxy. See the [operating guide](docs/OPERATIONS.md#field-survey).
+For an owned web application, name its exact origin to start a survey: paste `http://127.0.0.1:3000` into the Start panel in Missions, or run `odyssey engagement start http://127.0.0.1:3000`. Naming the origin is the authorization. Choose the depth: `read-only` never changes the target, `active` also submits forms, and `full` (the default) sends every method. The mission shows the scope, budget, gate decisions and the model's live mission report beside the verified survey report. With a reviewed Docker worker the survey's model can write Python that uses curl, ffuf, sqlmap and the other tools in the image and reaches the declared origins through an audited allowlist proxy. The model can also run a shell line through the survey's `command` choice ([0093](docs/adr/0093-shell-commands-in-surveys-and-chat.md)), name any request for a declared origin ([0095](docs/adr/0095-free-form-requests-and-64-offers.md)), and reads whole stored pages when the provider profile declares its context window ([0094](docs/adr/0094-whole-page-bodies-and-declared-context.md)). See the [operating guide](docs/OPERATIONS.md#field-survey).
 
 ### Try an offline investigation
 
@@ -98,14 +98,14 @@ Look for **completed** in the output. Start or reopen the workstation, select `i
 > **Local benchmark** · With Odyssey, Qwen4 gave **185/200 exact answers** versus **169/200** on its own and used **39% fewer tokens**. The [completed round](docs/BENCHMARKS.md#correction-transition-challenge) covered 100 synthetic questions at two effort levels. A second round stopped early. Independent external field performance remains unmeasured.
 
 > [!IMPORTANT]
-> **v0.2.0 · early release.** Start with synthetic and owned-laboratory records. The field profile surveys operator-named origins at the depth the operator selects: `read-only` never changes the target and `full`, the default, sends every method. See the [capability guide](docs/MVP.md) and [publication checklist](docs/reviews/publication-readiness.md#publication-checklist) for its scope and remaining external qualification.
+> **v0.3.0 · early release.** Start with synthetic and owned-laboratory records. The field profile surveys operator-named origins at the depth the operator selects: `read-only` never changes the target and `full`, the default, sends every method. See the [capability guide](docs/MVP.md) and [publication checklist](docs/reviews/publication-readiness.md#publication-checklist) for its scope and remaining external qualification.
 
 ## What v0.1 can do
 
 | Use case | Current support |
 |---|---|
 | Red teaming | Owned-laboratory exercises, control-evidence assessment and authorized reconnaissance. General live adversary emulation is future work. |
-| Web penetration testing and bug bounty | Scoped live web surveys of operator-named origins at a chosen depth, with forms and headers, Python with the image's tools through an audited proxy, a live mission report and deterministic findings. Authenticated external testing and orchestrated third-party scanners remain out of scope. |
+| Web penetration testing and bug bounty | Scoped live web surveys of operator-named origins at a chosen depth, with forms, headers and free-form requests, Python and shell commands with the image's tools through an audited proxy, a live mission report and deterministic findings. Authenticated external testing and orchestrated third-party scanners remain out of scope. |
 | Source-code review and bug bounty | Supplied code, Python trust-boundary fixtures, CVE applicability and reviewed source-audit methods. Whole-repository semantic SAST remains future work. |
 | Suspicious websites and messages | Offline phishing capture analysis and local review of supplied message, URL and artifact evidence. Automated mailbox ingestion, reputation checks and attachment processing remain open. |
 

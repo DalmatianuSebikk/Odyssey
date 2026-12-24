@@ -1,23 +1,24 @@
-_2026-12-24 · Odyssey v0.2.0 — operator-started surveys_
+# Status
 
-**Milestone:** v0.2.0: an operator starts a field survey by naming the origin; the survey sends the methods its depth permits, runs Python that reaches only the declared origins with the image's tools, runs without per-command approval and shows a live mission report. Stages 1 and 3–5 of `docs/plans/2026-12-24-v0.1.1-guardrail-softening.md`; ADR 0086–0091. Tagged `v0.2.0` locally; not pushed.
+_2026-12-24 · Odyssey v0.3.0 — worker network, shell commands and whole pages_
 
-**Completed work**
-- Chat offers every granted tool on every turn (`6d88eef`).
-- `odyssey engagement start <origin>` and the workstation Start panel replace the approval card (`b156352`).
-- A private Docker network and allowlist proxy for a survey's scripts (`ca620d5`).
-- Tool inventory (curl, requests, beautifulsoup4, sqlmap, ffuf, dirb) and raised worker limits (`8145936`).
-- The phase approved at start covers every action; chat Python is granted per session (`bee9a1b`).
-- Methods, forms and headers by depth; robots advisory; rates 120 and 240 (`a891ebb`).
-- 1,000 actions and steps, twelve hours, ten-failure limit, mission report each step, chat follows the pinned data flow (`2ee06f9`).
-- Release docs: CHANGELOG, ADRs 0086–0091, OPERATIONS, CODEMAP, README, MVP, BENCHMARKS.
+**Milestone.** v0.3.0 released on local `main` (release commit above `6510a28`); tag `v0.3.0` created locally. Not pushed: `origin/main` is at `e77112d`.
 
-**Active task:** none.
+**Completed this release**, each as its own commit with a green suite ([ADR 0092](adr/0092-worker-network-shell-and-plan-limits.md) to [ADR 0097](adr/0097-chat-turn-completes-on-its-terminal-frame.md)):
 
-**Relevant files:** `src/harness/{engagement-desk,engagement-workflow,field-web-workflow,runner}.ts`, `src/contracts/{field-web,worker-tools,mission-report,engagement}.ts`, `src/execution/{egress-proxy,python-worker,field-web-executor}.ts`, `src/chandra/{policy,supervisor}.ts`, `src/hal/provider/{assessment-menu,field-web-menu}.ts`, `src/web/field-start.ts`, `scripts/security-worker/Dockerfile`, `docs/OPERATIONS.md`.
+- `098e413` A worker job with no declared scope runs on Docker's default network; a job may be one shell line; limits follow the plan.
+- `67a9701` `shell.run`: one shell line inside the qualified worker, from a survey's `command` choice and from chat.
+- `c2356fb` Stored pages keep up to 256 KiB of text; a step shows a view sized to the reasoner's declared context window.
+- `8ab95ef` A `request-<n>` choice per declared origin for free-form requests; 64 offers.
+- `cdf2d34` `odyssey_advisory_search` searches NVD by keyword and OSV by package.
+- `6510a28` A chat turn ends on its `done` frame; a stream that delivers nothing for 30 s is abandoned with diagnostics.
 
-**Validation:** `bun check`: no type errors in 603 files. `bun test`: 2,181 passed across 218 files. `python3 -B scripts/verify-release.py`: exit 0 on version 0.2.0 (fingerprints in the CHANGELOG). Real Docker on this machine: qualification with the egress canary, one proxy job and one tools job against loopback servers (`docs/BENCHMARKS.md`).
+**Active task.** None.
 
-**Blockers / open items:** no live survey against a remote provider or a non-loopback target was run. HTTPS tunnels are opaque to the proxy's method and path rules. A laboratory engagement suspended for an exact-action approval cannot be resumed. The mission report is the model's interpretation. Plan items not implemented: 256 KiB bodies to the model, 64 offers and free-form path proposals, the inventory's larger worker limits, tools installed inside a running worker, the `command.run`, `network.scan` and `exploit.exec` capabilities, keyword advisory searches, a 16 MiB provider response cap. No code review was run.
+**Relevant files.** `src/execution/{python-worker,egress-proxy}.ts`, `src/contracts/{field-web,assessment-action}.ts`, `src/harness/{engagement-workflow,field-web-workflow}.ts`, `src/chandra/{policy,assessment-policy}.ts`, `src/mcp/operational-tools.ts`, `src/knowledge/public-advisories.ts`, `src/web/static/{chat-stream,app}.js`, [CHANGELOG.md](../CHANGELOG.md), [OPERATIONS.md](OPERATIONS.md).
 
-**Next action:** rebuild `odyssey/security-worker:local` and restart the workstation. On the operator's word, push `main` and `v0.2.0`; until then nothing is pushed.
+**Validation.** `bun check`: no type errors in 608 files. `bun test`: 2,217 pass, 0 fail, 223 files. `python3 -B scripts/verify-release.py`: exit 0 on version 0.3.0; fingerprints are in the CHANGELOG. Real Docker measurements: [BENCHMARKS.md](BENCHMARKS.md#v030-worker-network-shell-and-commands).
+
+**Open items.** Verification is offline with scripted models and loopback targets; no survey ran against a remote provider or target. The field trigger of the chat freeze is unobserved; the page now completes on `done` or reports a stall. A command's stdout and stderr both return to the model. HTTPS tunnels are opaque to method and path rules. `network.scan` and `credential.collect` stay forbidden; no advisory search runs from inside a survey's steps. A built-in provider profile declares no context window. A laboratory exact-action suspension cannot be resumed.
+
+**Next action.** Restart the workstation to load the release. Push `main` and the tags only on the operator's word.

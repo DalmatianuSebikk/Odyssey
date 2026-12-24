@@ -2,6 +2,8 @@
 
 Amends [ADR 0082](0082-field-step-menu.md), [ADR 0084](0084-required-field-analysis.md) and the chat rule noted in [ADR 0085](0085-field-surveys-on-the-configured-provider.md). Accepted 24 December 2026 on the operator's decision recorded in the [softening plan](../plans/2026-12-24-v0.1.1-guardrail-softening.md), Stage 5.
 
+Amended by [ADR 0093](0093-shell-commands-in-surveys-and-chat.md) (24 December 2026): each job reserves `FIELD_WEB_JOB_RESERVATION_BYTES`, and the survey byte budget is 1,000 actions times that unit.
+
 ## Context
 
 A survey stopped after three failed steps in a row, waited for an operator review that the operator had asked not to be asked for, allowed 100 actions, 60 steps and one hour, and gave the operator nothing to read while it ran. Mission chat in a mission that has an engagement was withheld from the provider, whatever reasoner the engagement used.

@@ -2,6 +2,8 @@
 
 Extends [ADR 0081](0081-field-web-isolated-python.md): a Python job in a field survey may use the network, and only to the origins the operator declared. Accepted 24 December 2026 on the operator's decision recorded in the [softening plan](../plans/2026-12-24-v0.1.1-guardrail-softening.md), Stage 3.
 
+Amended by [ADR 0092](0092-worker-network-shell-and-plan-limits.md) (24 December 2026): the proxy also admits PyPI for a survey that allows package sources, and a job without a declared scope uses the worker's default Docker network instead.
+
 ## Context
 
 The qualified worker ran with `--network=none`. No script could touch the target, so no scanner or client written in Python was useful in a survey. The operator wants scripts to reach the target; the product needs that reach to be narrower than the container's host network.

@@ -2,6 +2,8 @@
 
 Amends [ADR 0066](0066-field-web-engagement.md): a field survey is no longer limited to GET and HEAD, and an observed `robots.txt` is advisory. Accepted 24 December 2026 on the operator's decision recorded in the [softening plan](../plans/2026-12-24-v0.1.1-guardrail-softening.md), Stage 3. Builds on the depth recorded by [ADR 0086](0086-operator-start-authorizes-the-survey.md).
 
+Amended by [ADR 0093](0093-shell-commands-in-surveys-and-chat.md) (the field policy and the survey's non-goals), [ADR 0094](0094-whole-page-bodies-and-declared-context.md) (whole stored pages and step views) and [ADR 0095](0095-free-form-requests-and-64-offers.md) (free-form requests; scope refusals move to the workflow and CHANDRA gate) (24 December 2026).
+
 ## Context
 
 Odyssey's own fetch path sent only GET and HEAD, ten times a minute per origin, and refused any path an observed `robots.txt` disallowed. The operator chose three depths when starting a survey; nothing enforced the difference.

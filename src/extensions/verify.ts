@@ -20,7 +20,7 @@ import type {
 import { ODYSSEY_EXTENSION_INTERFACE_VERSION } from "../contracts/index.ts";
 import { hashExtensionFile, walkExtensionDirectory } from "./manifest.ts";
 
-export const ODYSSEY_VERSION = "0.2.0";
+export const ODYSSEY_VERSION = "0.3.0";
 
 export interface HostEnvironment {
   readonly odysseyVersion: string;

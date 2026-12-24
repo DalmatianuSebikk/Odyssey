@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-21 · **Status:** implemented for the synthetic laboratory on the qualified local macOS configuration.
 
+Amended by [ADR 0092](0092-worker-network-shell-and-plan-limits.md) (24 December 2026): a job without a declared scope runs on Docker's default bridge network, the image's tools can be imported and extended into `/odyssey-tools`, and the limits follow the softening plan.
+
 ## Decision
 
 Use Docker Desktop's Linux VM and a fresh restricted container for each Python attempt. The original plan identified QEMU as a candidate and permitted another proven VM-backed implementation. The installed Docker Desktop VM and immutable local Python image were available for direct qualification. The container is the per-job Linux isolation boundary inside the shared Desktop VM. The host owns MONOLITH, model transport, audit and policy. There is no host interpreter fallback.

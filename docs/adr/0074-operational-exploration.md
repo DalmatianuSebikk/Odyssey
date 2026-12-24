@@ -9,3 +9,5 @@ Python defaults to the existing `analyze(data)` function contract, with an expli
 Tool definitions and permission fingerprints are versioned for these expanded effects. Existing altered permissions pause until reviewed. See [operating guide](../OPERATIONS.md) and [benchmark](../BENCHMARKS.md#adaptive-operational-exploration).
 
 Amended (24 December 2026): every granted operational tool is offered on every turn. Wording never selects a subset, so `/explore` no longer changes which tools the model sees; exploratory requests keep their default budget of four actions, and the rule that permits an online CVE lookup is unchanged. [ADR 0091](0091-longer-surveys-and-live-mission-report.md) marks chat Python as isolated and grants it for the session by default on the workstation.
+
+Amended again by [ADR 0093](0093-shell-commands-in-surveys-and-chat.md) and [ADR 0096](0096-advisory-keyword-and-package-search.md) (24 December 2026): the granted tools include `odyssey_command`, a shell line in the worker that uses the worker's default Docker network when qualified, and `odyssey_advisory_search`.

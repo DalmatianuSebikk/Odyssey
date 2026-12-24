@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current release baseline: Odyssey v0.2.0 · 24 December 2026.** The tables below were written against the v0.1.0 MVP and have not been re-baselined.
+**Current release baseline: Odyssey v0.3.0 · 24 December 2026.** The tables below were written against the v0.1.0 MVP and have not been re-baselined.
 
 [Implemented and partially completed milestones](milestones/README.md) · [MVP scope](MVP.md) · [Development status](STATUS.md) · [Changelog](../CHANGELOG.md) · [Release verification](BENCHMARKS.md#public-v010-release-verification)
 

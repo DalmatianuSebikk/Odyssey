@@ -12,6 +12,22 @@
 
 See [rights and inventory review](reviews/publication-readiness.md#public-v010-source-review--23-december-2026). Earlier private build versions in historical measurements describe those exact snapshots; their capabilities are included in the unified v0.1.0 source baseline. Independent external qualification remains open.
 
+## v0.3.0 worker network, shell and commands
+
+Measured on the operator's workstation (Docker Desktop 29.10.2, linux/arm64) with the image `odyssey/security-worker:local` (312 MB, Python 3.15), one run per row. No container or network with an Odyssey label was left behind in any run.
+
+| Measurement | Result |
+| --- | --- |
+| Worker qualification | 11.3 s; every check true, including the new `bridgeNetwork` and `commandShell` canaries |
+| Python job on the worker's default network | 288 ms; reached an HTTP server on the operator's machine as `host.docker.internal`, and could not reach the job's own loopback copy of it |
+| Command job `curl` on the default network | 276 ms; status 200 |
+| Command job through a survey proxy | 623 ms; GET 200, POST 403 under a GET-only policy, undeclared port 403 |
+| Command job through a survey proxy, release check | 566 ms; stdout `200`, a POST line made curl print `403`, audit entry `denied method-not-allowed` |
+| `pip install --target /odyssey-tools/py six` | 774 ms on the default network, 1.2 s through the proxy with package sources allowed; both import `six 1.17.0` |
+| Python job through a survey proxy | 673 ms |
+
+Findings kept from the runs: a command job needs a network to resolve names, so a survey always gives its commands the proxy; the proxy admits PyPI only when the survey's policy asks for package sources.
+
 ## v0.2.0 survey egress and worker tools
 
 24 December 2026. macOS ARM64, Bun 1.4.4, Docker Desktop 29.10.2 (linux/arm64). The worker image `odyssey/security-worker:local` was rebuilt from `python:3-slim` (Debian 13) with the [tool inventory](../src/contracts/worker-tools.ts): 312 MB, from 227 MB. Each run used the real `DockerPythonWorker` against a loopback HTTP server owned by the script. Choices were scripted; no live model drove these runs, so they measure the worker and the proxy, not reasoning quality. No live survey against a remote provider or a non-loopback target was run.
