@@ -939,9 +939,11 @@ print(json.dumps({"pythonVersion":sys.version.split()[0],"tools":found,"inputDig
           : execution.exitCode === 0 ? "succeeded"
           : execution.exitCode === 124 ? "timed-out"
           : execution.exitCode === 125 ? "worker-error" : "failed";
-      // If a command timed out, was cancelled, or hit output-limit, recycle the session container so no stray processes linger.
+      // Only recycle the persistent session container when a process may still be stuck
+      // (timeout, cancellation, or worker-error). On `output-limit`, docker exec closes stdout
+      // cleanly so the child exits with SIGPIPE while preserving /odyssey-tools/py and /tmp state.
       let cleanupVerified = true;
-      if (status === "timed-out" || status === "cancelled" || status === "output-limit" || status === "worker-error") {
+      if (status === "timed-out" || status === "cancelled" || status === "worker-error") {
         this.sessions.delete(sessionKey);
         cleanupVerified = await this.client.cleanup({ name: session.name, labels: session.labels, imageId: this.qualification.imageId }).catch(() => false);
       }

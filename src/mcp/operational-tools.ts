@@ -21,7 +21,8 @@ import {advisoryIdPattern,lookupPublicAdvisory,advisorySearchRequest,searchPubli
 
 export const operationalCapabilities=[CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY] as const;
 export const publicAdvisoryPolicy={optIn:true,allowedHosts:[...PUBLIC_ADVISORY_HOSTS],allowedDataClasses:[PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS]};
-const PYTHON_OUTPUT=16384;
+const COMMAND_OUTPUT=16384;
+const PYTHON_OUTPUT=32768;
 const DEFAULT_PYTHON_TIMEOUT_MS=60000;
 export type ToolDefinition={readonly name:string;readonly title:string;readonly description:string;readonly inputSchema:object;readonly readOnly?:true;readonly draftOnly?:true;/** Runs inside the qualified worker: granted for the session by default instead of asking per call. */readonly isolated?:true};
 export const operationalDefinitions:readonly ToolDefinition[]=[
@@ -67,7 +68,7 @@ function validateArguments(name:string,input:unknown):Record<string,unknown>{
     return {source:input.source,data,entrypoint,timeoutMs,maxOutputBytes};
   }else if(name==="odyssey_command"){
     requireTool(Object.keys(input).every(key=>["command","timeoutMs","maxOutputBytes"].includes(key))&&typeof input.command==="string"&&input.command.trim().length>0&&input.command.length<=16384&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(input.command),"A shell command is one to sixteen thousand characters of text without control characters.");
-    const timeoutMs=input.timeoutMs??60000,maxOutputBytes=input.maxOutputBytes??PYTHON_OUTPUT;
+    const timeoutMs=input.timeoutMs??60000,maxOutputBytes=input.maxOutputBytes??COMMAND_OUTPUT;
     requireTool(typeof timeoutMs==="number"&&Number.isInteger(timeoutMs)&&timeoutMs>=100&&timeoutMs<=600000&&typeof maxOutputBytes==="number"&&Number.isInteger(maxOutputBytes)&&maxOutputBytes>=128&&maxOutputBytes<=65536,"Invalid command execution limits.");
     return {command:input.command,timeoutMs,maxOutputBytes};
   }else if(name==="odyssey_cve_lookup"){
@@ -161,7 +162,7 @@ export class OperationalTurn {
     requireTool(Number.isInteger(steps)&&steps>=1&&steps<=MAX_EXPLORATION_STEPS,"Invalid tool step budget.");
     requireTool(Number.isInteger(maxRepairs)&&maxRepairs>=1&&maxRepairs<=MAX_REPAIRS_LIMIT,"Invalid tool repair budget.");
   }
-  remaining(){return this.terminal?0:this.repairTools?1:this.steps-this.completed;}
+  remaining(){return this.terminal?0:this.repairTools?(this.repairTools.length>1?Math.min(2,Math.max(1,this.steps-this.completed)):1):this.steps-this.completed;}
   begin(name:string){
     requireTool(!this.inFlight&&this.remaining()>0&&(!this.repairTools||this.repairTools.includes(name)),"Operational tool budget exhausted or only the failed tool may repair.");
     this.inFlight=true;
@@ -436,8 +437,8 @@ export class OperationalTools {
       const authoredSource=String(args.source),rawContent=String(args.data),authoredSourceDigest=sha256Digest(authoredSource),contentHash=sha256Digest(rawContent),jobId=randomUUID();
       // The fixed harness calls the one declared entry point inside the qualified
       // guest. It never interprets generated source or inputs on the host.
-      const source=args.entrypoint==="script"?`import json as _od_json, sys as _od_sys, io as _od_io\n_od_data=_od_json.load(_od_sys.stdin)[0]['rawContent']\n_od_sys.stdin=_od_io.StringIO(_od_data)\nexec(compile(${JSON.stringify(authoredSource)}, '<odyssey-analysis>', 'exec'), {'__name__':'__main__','__file__':'<odyssey-analysis>'})`:
-        `import json as _od_json, sys as _od_sys\n_od_data=_od_json.load(_od_sys.stdin)[0]['rawContent']\n_od_scope={'__name__':'__odyssey_analysis__'}\nexec(compile(${JSON.stringify(authoredSource)}, '<odyssey-analysis>', 'exec'), _od_scope)\n_od_entry=_od_scope.get('analyze')\nif not callable(_od_entry): raise RuntimeError('Define analyze(data) and return the JSON-serializable result.')\n_od_result=_od_entry(_od_data)\nprint(_od_result if isinstance(_od_result,str) else _od_json.dumps(_od_result, allow_nan=False))`;
+      const source=args.entrypoint==="script"?`import json as _od_json, sys as _od_sys, io as _od_io\nif '/odyssey-tools/py' not in _od_sys.path: _od_sys.path.insert(0, '/odyssey-tools/py')\n_od_data=_od_json.load(_od_sys.stdin)[0]['rawContent']\n_od_sys.stdin=_od_io.StringIO(_od_data)\nexec(compile(${JSON.stringify(authoredSource)}, '<odyssey-analysis>', 'exec'), {'__name__':'__main__','__file__':'<odyssey-analysis>'})`:
+        `import json as _od_json, sys as _od_sys\nif '/odyssey-tools/py' not in _od_sys.path: _od_sys.path.insert(0, '/odyssey-tools/py')\n_od_data=_od_json.load(_od_sys.stdin)[0]['rawContent']\n_od_scope={'__name__':'__odyssey_analysis__'}\nexec(compile(${JSON.stringify(authoredSource)}, '<odyssey-analysis>', 'exec'), _od_scope)\n_od_entry=_od_scope.get('analyze')\nif not callable(_od_entry): raise RuntimeError('Define analyze(data) and return the JSON-serializable result.')\n_od_result=_od_entry(_od_data)\nprint(_od_result if isinstance(_od_result,str) else _od_json.dumps(_od_result, allow_nan=False))`;
       const sourceDigest=sha256Digest(source);
       const scriptDigest=hashCanonicalValue({sourceDigest,authoredSourceDigest,contentHash,environment:worker.qualification.environmentDigest,timeoutMs,maxOutputBytes});
       requireTool(current()&&this.store.reserveChatPython(missionId,jobId,worker.qualification.environmentDigest,new Date().toISOString(),scriptDigest),"Unable to reserve isolated analysis.");

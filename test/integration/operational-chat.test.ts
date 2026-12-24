@@ -157,8 +157,10 @@ test("Python ModuleNotFoundError and timeout allow multi-step repair via odyssey
     s.replies.push(
       s.call("odyssey_python",{source:"import jwt\nprint(1)",data:"{}"}),
       s.call("odyssey_python",{source:"import time\ntime.sleep(99)",data:"{}"}),
-      s.call("odyssey_command",{command:"pip install --target /odyssey-tools/py pyjwt"}),
-      s.call("odyssey_python",{source:"import sys; sys.path.insert(0,'/odyssey-tools/py')\ndef analyze(d): return {'ok':True}",data:"{}",timeoutMs:120000}),
+      nativeBatch(s,[
+        {name:"odyssey_command",args:{command:"pip install --target /odyssey-tools/py pyjwt"}},
+        {name:"odyssey_python",args:{source:"def analyze(d): return {'ok':True}",data:"{}",timeoutMs:120000}},
+      ]),
       s.reply("Fixed missing module and completed cleanly."),
     );
     const result=await s.chat(ops,"Run a Python JWT check on this data.");
@@ -331,7 +333,8 @@ const qualification:PythonWorker["qualification"]={schemaVersion:"python-worker-
 test("GLM native tool calls run local Python, minimize failure output and permit a single repair",async()=>{
   const s=fixture(glm);let calls=0;
   const worker:PythonWorker={qualification,async execute(job,_,current){
-    expect(current?.()).toBe(true);expect(job.inputs[0]?.rawContent).toBe("[1,2,3]");expect(job.timeoutMs).toBe(60000);expect(job.maxOutputBytes).toBe(16384);
+    expect(current?.()).toBe(true);expect(job.inputs[0]?.rawContent).toBe("[1,2,3]");expect(job.timeoutMs).toBe(60000);expect(job.maxOutputBytes).toBe(32768);
+    expect(job.source).toContain("'/odyssey-tools/py' not in _od_sys.path");
     expect(sha256Digest(job.source)).toBe(job.sourceDigest);calls++;
     return {status:calls===1?"failed":"succeeded",stdout:calls===1?"PRIVATE-GUEST-FAILURE":"6\n",stderr:calls===1?"NameError: GUEST-DIAGNOSTIC":"",exitCode:calls===1?1:0,durationMs:3,cleanupVerified:true};
   }};

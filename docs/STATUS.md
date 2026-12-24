@@ -1,15 +1,18 @@
 # Status
 
-_2026-12-25 · Post-`v0.1.1`: 16k Anthropic Unknown-Window Fallback & Explicit Tool-Call Failure Reasons + Anthropic Unsigned `thinking` Fix + Sanitized Error Details + Failed Chat Preservation + Harness Call-Reduction (#1/#2/#4) + HTTP 429 Backoff + Chat Evidence Persistence/Backfill + SAL Status + Mission Methodologies + Live MCP Health UI (local commits above `fb77374`, not pushed)_
+_2026-12-25 · Post-`v0.1.1`: Persistent Docker Session `output-limit` Fix, Auto `/odyssey-tools/py`, 32 KiB Python Output & 2-Call Repair Batch + 16k Anthropic Fallback + Explicit Tool Diagnostics + Failed Chat Preservation + Harness Call-Reduction (#1/#2/#4) + HTTP 429 Backoff + Chat Evidence + SAL Status + Mission Methodologies + Live MCP Health UI (local commits above `fb77374`, not pushed)_
 
-**Milestone.** Above published `v0.1.1` (`fb77374`), fixed Round-2 Anthropic `max_tokens` truncation on reasoning models (`4096 -> 16384`) and surfaced exact secret-safe failure reasons instead of swallowing them into a generic tool-declined error.
+**Milestone.** Above published `v0.1.1` (`fb77374`), fixed `output-limit` wiping installed pip packages in the persistent mission Docker container, auto-injected `/odyssey-tools/py` into `sys.path`, doubled default Python output headroom to 32 KiB, and allowed 2-call companion repair batches (`odyssey_command` + `odyssey_python`).
 
 **Completed work**
-- **16k Anthropic Fallback & Explicit Tool-Call Diagnostics (`src/hal/provider/anthropic.ts`, `src/hal/provider/report-tools.ts`, `src/hal/provider/adapter.ts`)**: Raised unknown-window `max_tokens` fallback from `4096` to `16384` (or `thinkingBudget + 4096`) after live SQLite telemetry proved `glm-5.4` truncated at `output_tokens: 4096` on Round 2; surfaced exact `stop_reason`/`max_tokens`/block-type diagnostics on tool-call rejections.
-- **Prior post-`v0.1.1` local commits**: `230aa97` (Anthropic unsigned `thinking` tool calls), `5391754` (Anthropic unknown-window fallback), `afabcd4` (sanitized provider error code/message), `c9143c8` (failed chat preservation), `b4e7688` (harness call-reduction #1/#2/#4), `0e993cb` (HTTP 429 backoff), `a43a01a` (`/save-evidence` backfill), `41a3b8f` (auto chat evidence + interactive scope + SAL status), `4b2ba68` (mission-family methodologies), `308ca89` (60s Python timeout + 3 repairs), `11e328d` (live MCP health UI), `35d6bc8` (Cybermes & Docker worker).
+- **Docker Session & Python Repair Hardening (`src/execution/python-worker.ts`, `src/mcp/operational-tools.ts`)**:
+  - Kept the persistent mission container alive on `output-limit` (only recycling on `timed-out`, `cancelled`, `worker-error`) so `/odyssey-tools/py` packages (e.g. `httpx`) and `/tmp` artifacts survive output-limit retries.
+  - Auto-prepended `/odyssey-tools/py` to `sys.path` in both `odyssey_python` entrypoints (`script` and `analyze`).
+  - Raised default `odyssey_python` `maxOutputBytes` to `32768` (32 KiB) and allowed 2-call paired companion repair batches during worker repair.
+- **Prior post-`v0.1.1` local commits**: `287d2a1` (16k Anthropic fallback + explicit tool failure diagnostics), `230aa97` (Anthropic unsigned `thinking`), `5391754`, `afabcd4` (sanitized provider error code/message), `c9143c8` (failed chat preservation), `b4e7688` (harness call-reduction #1/#2/#4), `0e993cb` (HTTP 429 backoff), `a43a01a` (`/save-evidence` backfill), `41a3b8f` (auto chat evidence + interactive scope + SAL status), `4b2ba68` (mission-family methodologies), `308ca89`, `11e328d`, `35d6bc8`.
 
 **Active task.** None (committed locally above `v0.1.1`, not pushed per operator request).
 
-**Validation.** `bun check`: 0 errors in 620 files. `bun test test/hal/ test/integration/operational-chat.test.ts test/integration/output-reservation.test.ts`: **217 pass, 0 fail** (1,348 assertions, 11 files).
+**Validation.** `bun check`: 0 errors in 620 files. `bun test test/integration/operational-chat.test.ts test/execution/python-worker.test.ts test/hal/`: **208 pass, 0 fail** (1,347 assertions, 11 files).
 
-**Next action.** Restart `odyssey serve` and click **Retry prompt**. Push only when operator requests.
+**Next action.** Restart `odyssey serve` to apply all fixes. Push only when operator requests.
