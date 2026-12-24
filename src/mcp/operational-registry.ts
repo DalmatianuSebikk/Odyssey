@@ -27,6 +27,13 @@ import type { Desktop } from "./discovery.ts";
 
 export type OperationalMcpHealth = "online" | "offline" | "error" | "unprobed" | "disabled";
 
+export interface CachedMcpToolSummary {
+  readonly name: string;
+  readonly description: string;
+  /** Compact parameter hints extracted from inputSchema (`*` marks required params). */
+  readonly params?: readonly string[];
+}
+
 export interface DiscoveredOperationalMcp {
   readonly id: string;
   readonly name: string;
@@ -40,7 +47,7 @@ export interface DiscoveredOperationalMcp {
   readonly credentialsOmitted: boolean;
   readonly health: OperationalMcpHealth;
   readonly toolCount: number;
-  readonly cachedTools?: readonly { readonly name: string; readonly description: string }[];
+  readonly cachedTools?: readonly CachedMcpToolSummary[];
   readonly lastProbedAt?: string | null;
   readonly lastOkAt?: string | null;
   readonly lastErrorAt?: string | null;
@@ -50,12 +57,31 @@ export interface DiscoveredOperationalMcp {
 
 interface ToolCacheEntry {
   readonly probedAt: string;
-  readonly tools: readonly { readonly name: string; readonly description: string }[];
+  readonly tools: readonly CachedMcpToolSummary[];
   readonly error?: string | null;
   readonly health?: "online" | "offline" | "error";
   readonly lastOkAt?: string | null;
   readonly lastErrorAt?: string | null;
   readonly lastDurationMs?: number | null;
+}
+
+function summarizeToolParams(inputSchema: Record<string, unknown> | undefined): readonly string[] | undefined {
+  if (!inputSchema || !isPlainObject(inputSchema)) return undefined;
+  const props = inputSchema["properties"];
+  if (!isPlainObject(props)) return undefined;
+  const required = new Set(
+    Array.isArray(inputSchema["required"])
+      ? inputSchema["required"].filter((x): x is string => typeof x === "string")
+      : [],
+  );
+  const keys = Object.keys(props);
+  if (keys.length === 0) return [];
+  // Put required params first, then optional params (cap at 6 keys to stay compact).
+  const ordered = [
+    ...keys.filter((k) => required.has(k)).map((k) => `${k}*`),
+    ...keys.filter((k) => !required.has(k)),
+  ];
+  return ordered.slice(0, 6);
 }
 
 interface PersistedRegistryState {
@@ -561,7 +587,14 @@ export class OperationalMcpRegistry {
         [serverId]: {
           probedAt: now,
           tools: res.ok
-            ? res.tools.map((t: McpToolDefinition) => ({ name: t.name, description: t.description.slice(0, 220) }))
+            ? res.tools.map((t: McpToolDefinition) => {
+                const params = summarizeToolParams(t.inputSchema);
+                return {
+                  name: t.name,
+                  description: t.description.slice(0, 220),
+                  ...(params ? { params } : {}),
+                };
+              })
             : (prev?.tools ?? []),
           error: res.ok ? null : (res.error ?? "Probe failed"),
           health,

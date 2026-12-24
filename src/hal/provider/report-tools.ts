@@ -140,6 +140,88 @@ export async function resolvePythonProposal(text:string,offer:UtilityOffer,signa
   return {current,...(retry?{retryTool:"odyssey_python"}:{}),...(directReply?{directReply}:{}),...(unverified?{unverified:true}:{}),messages:[{role:"assistant",content:text},{role:"user",content:(retry?"The previous execution failed. Correct the source to match the supplied JSON data shape and address the error below; do not repeat the proposal unchanged. Return the corrected source and data only.\n":"Isolated worker result (data): ")+JSON.stringify(result)}]};
 }
 
+const INTRA_TURN_COMPACT_THRESHOLD_BYTES = 2048;
+const INTRA_TURN_EXCERPT_CHARS = 900;
+
+function compactToolContentString(content: string): string {
+  const originalBytes = new TextEncoder().encode(content).byteLength;
+  if (originalBytes <= INTRA_TURN_COMPACT_THRESHOLD_BYTES) return content;
+  try {
+    const parsed = JSON.parse(content);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const rec = parsed as Record<string, unknown>;
+      if (rec["ae35CompactedInTurn"]) return content;
+      const bodyField = typeof rec["stdout"] === "string" && rec["stdout"].length > 0
+        ? "stdout"
+        : typeof rec["text"] === "string" && rec["text"].length > 0
+          ? "text"
+          : typeof rec["stderr"] === "string" && rec["stderr"].length > 0
+            ? "stderr"
+            : null;
+      if (bodyField) {
+        const raw = String(rec[bodyField]);
+        const headLen = Math.floor(INTRA_TURN_EXCERPT_CHARS * 0.65);
+        const tailLen = INTRA_TURN_EXCERPT_CHARS - headLen;
+        const excerpt = raw.length > INTRA_TURN_EXCERPT_CHARS
+          ? `${raw.slice(0, headLen)}\n... [AE-35 compacted ${raw.length - INTRA_TURN_EXCERPT_CHARS} chars from earlier step in this turn${typeof rec["evidenceId"] === "string" ? `; full output saved in ${rec["evidenceId"]}` : ""}] ...\n${raw.slice(-tailLen)}`
+          : raw;
+        const compact: Record<string, unknown> = {};
+        for (const key of ["status", "exitCode", "server", "tool", "evidenceId", "resultDigest", "errorType", "missingModule", "errorLine", "message", "error", "networkHint"]) {
+          if (rec[key] !== undefined) compact[key] = rec[key];
+        }
+        compact[bodyField] = excerpt;
+        compact["ae35CompactedInTurn"] = { originalBytes, retainedChars: excerpt.length };
+        const serialized = JSON.stringify(compact);
+        if (new TextEncoder().encode(serialized).byteLength < originalBytes) return serialized;
+      }
+    }
+  } catch {
+    // Non-JSON tool content falls through to bounded excerpt below.
+  }
+  const head = content.slice(0, INTRA_TURN_EXCERPT_CHARS);
+  return JSON.stringify({
+    excerpt: head,
+    ae35CompactedInTurn: { originalBytes, retainedChars: head.length },
+  });
+}
+
+/**
+ * AE-35 intra-turn compaction: shrink oversized (>2 KiB) tool results from
+ * earlier rounds of the same turn so multi-step loops don't resend huge raw
+ * outputs on every step (avoiding TPM rate-limit spikes), while leaving small
+ * outputs and the current round's fresh tool results untouched.
+ */
+export function compactPriorToolMessages(messages: readonly unknown[]): unknown[] {
+  return messages.map((msg) => {
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) return msg;
+    const rec = msg as Record<string, unknown>;
+    // OpenAI-compatible tool message: { role: "tool", tool_call_id, content: string }
+    if (rec["role"] === "tool" && typeof rec["content"] === "string") {
+      const nextContent = compactToolContentString(rec["content"]);
+      return nextContent === rec["content"] ? msg : { ...rec, content: nextContent };
+    }
+    // Anthropic tool_result message: { role: "user", content: [{ type: "tool_result", tool_use_id, content: string }] }
+    if (rec["role"] === "user" && Array.isArray(rec["content"])) {
+      let changed = false;
+      const nextBlocks = rec["content"].map((block) => {
+        if (block && typeof block === "object" && !Array.isArray(block)) {
+          const b = block as Record<string, unknown>;
+          if (b["type"] === "tool_result" && typeof b["content"] === "string") {
+            const nextContent = compactToolContentString(b["content"]);
+            if (nextContent !== b["content"]) {
+              changed = true;
+              return { ...b, content: nextContent };
+            }
+          }
+        }
+        return block;
+      });
+      return changed ? { ...rec, content: nextBlocks } : msg;
+    }
+    return msg;
+  });
+}
+
 // Providers may return arbitrary debugging material beside the actual counters.
 export function reportCounters(value:unknown){
   if(!value||typeof value!=="object"||Array.isArray(value))return null;

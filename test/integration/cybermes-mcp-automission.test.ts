@@ -160,12 +160,23 @@ describe("Cybermes integration, local MCP auto-discovery, and automatic mission 
       };
       expect(probeRes.probe.ok).toBe(true);
       expect(probeRes.probe.tools.some((t) => t.name === "odyssey_parse_version")).toBe(true);
+      // Verify compact parameter signatures are cached and injected into odyssey_mcp_call description
+      const selfCached = reg.listServers().find((s) => s.id === "odyssey-self");
+      expect(selfCached?.cachedTools?.find((t) => t.name === "odyssey_parse_version")?.params).toContain("version*");
 
       // Invoke via OperationalTools (odyssey_mcp_list + odyssey_mcp_call)
       const ops = new OperationalTools(store, { online: false, mcpRegistry: reg });
       const defNames = ops.definitions().map((d) => d.name);
       expect(defNames).toContain("odyssey_mcp_list");
       expect(defNames).toContain("odyssey_mcp_call");
+      const plannedCallTool = ops.plan({
+        missionId: "general",
+        runId: null,
+        mode: "conversation",
+        messages: [{ role: "operator", content: "Parse version" }],
+        allowedCapabilities: [CHAT_MCP_CAPABILITY],
+      }).definitions.find((d) => d.name === "odyssey_mcp_call");
+      expect(plannedCallTool?.description).toContain("odyssey_parse_version(version*,compareTo)");
 
       const profile = {
         id: "test-local",

@@ -1974,6 +1974,11 @@ export async function runCli(
       if(detected.length>0){
         const enabledNames=detected.filter(s=>s.enabled).map(s=>s.id);
         io.stderr(`Operational MCP servers detected: ${detected.map(s=>`${s.id}${s.enabled?" [enabled]":""}`).join(", ")}${enabledNames.length?"":" (enable in Settings → Integrations)"}.\n`);
+        // Warm up enabled MCP tool schemas in the background so HAL gets exact signatures on Turn 1 without wasting an odyssey_mcp_list call.
+        const needsWarmup=detected.some(s=>s.enabled&&(!s.cachedTools?.length||s.cachedTools.some(t=>t.params===undefined)));
+        if(needsWarmup){
+          void operationalMcp.probeAllEnabled({missionId:"general",runId:null,timeoutMs:8_000}).catch(()=>{});
+        }
       }
     }
     const workflowDesk=configured?new WorkflowProposalDesk(store,registry,()=>connections.state().revision,

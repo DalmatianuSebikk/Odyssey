@@ -1,6 +1,6 @@
 import { assessmentMenuSchema, buildAssessmentMenuMessages, fieldSurveyMenu, parseAssessmentMenuResponse } from "./assessment-menu.ts";
 import { isFieldWebEvidenceItem } from "../../contracts/field-web.ts";
-import {reportCounters,prepareReportBody,resolveReportCall,resolvePythonProposal,joinReportUsage,type Continuation} from "./report-tools.ts";
+import {reportCounters,prepareReportBody,resolveReportCall,resolvePythonProposal,joinReportUsage,compactPriorToolMessages,type Continuation} from "./report-tools.ts";
 import type {UtilityOffer} from "../../mcp/utilities.ts";
 import {hashCanonicalValue} from "../../contracts/canonical.ts";
 import { validateAssessmentCritiqueRequest, validateAssessmentStepRequest } from "../runtime.ts";
@@ -71,6 +71,8 @@ export interface ProviderHalAdapterOptions {
   /** Optional conversation identifier attached to outbound transport metadata. */
   readonly conversationId?: ConversationId | null;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Minimum delay (ms) before firing a recursive tool-loop LLM request on remote HTTPS providers to avoid RPM bursts. */
+  readonly minToolRoundGapMs?: number;
 }
 
 function classifyHttpError(
@@ -210,6 +212,8 @@ export class ProviderHalAdapter implements HalModelAdapter {
   private readonly env: Readonly<Record<string, string | undefined>>;
   private readonly conversationId: ConversationId | null;
   private readonly sleep: ((ms: number) => Promise<void>) | undefined;
+  private readonly minToolRoundGapMs: number;
+  private lastRequestCompletedAt = 0;
 
   constructor(options: ProviderHalAdapterOptions) {
     this.utilities=options.utilities;
@@ -219,6 +223,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
     this.env = options.env;
     this.conversationId = options.conversationId ?? null;
     this.sleep = options.sleep;
+    this.minToolRoundGapMs = Math.max(0, options.minToolRoundGapMs ?? 0);
     this.identity = {
       adapterId: `hal-provider:${this.profile.protocol}:${this.profile.id}`,
       providerKind: "provider",
@@ -434,6 +439,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
     });
 
     if (!execResult.decision.ok) {
+      this.lastRequestCompletedAt = Date.now();
       return {
         ok: false,
         adapterIdentity: this.identity,
@@ -453,6 +459,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
     }
 
     const response = execResult.decision.response;
+    this.lastRequestCompletedAt = Date.now();
     const secret=slot?(value??this.env[slot])?.trim():null;
     const safeId=(id?:string|null)=>id && !(secret && id.includes(secret)) ? id : null;
     if (response.status < 200 || response.status >= 300) {
@@ -547,12 +554,32 @@ export class ProviderHalAdapter implements HalModelAdapter {
           if(next.unverified&&(!next.retryTool||rounds>=maxRounds)){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"The operational tool did not produce a verified result within the approved attempts. No conclusion was generated from the failed action.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
-          const accumulated=[...(follow?.step.messages??[]),...next.messages];
+          const priorMessages=offer.operational&&follow?.step.messages.length?compactPriorToolMessages(follow.step.messages):(follow?.step.messages??[]);
+          const accumulated=[...priorMessages,...next.messages];
           if(offer.operational&&new TextEncoder().encode(JSON.stringify(accumulated)).byteLength>256*1024){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"Operational tool transcript limit reached. Receipts were retained; narrow the next request.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
           const step={messages:accumulated,current:()=>next.current()&&(!follow||follow.step.current()),...(rounds<maxRounds&&next.retryTool?{retryTool:next.retryTool}:{}),...(rounds<maxRounds&&next.retryTools?{retryTools:next.retryTools}:{}),...(rounds<maxRounds&&next.continueTools?{continueTools:true}:{})};
           if(step.current()){
+            if(this.minToolRoundGapMs>0&&!isLocalOpenAiProfile(this.profile)&&!signal?.aborted){
+              const elapsed=Date.now()-this.lastRequestCompletedAt;
+              const waitMs=this.lastRequestCompletedAt>0?Math.max(0,this.minToolRoundGapMs-elapsed):this.minToolRoundGapMs;
+              if(waitMs>0){
+                if(this.sleep){
+                  await this.sleep(waitMs);
+                }else{
+                  await new Promise<void>((resolveWait)=>{
+                    if(signal?.aborted){resolveWait();return;}
+                    const timer=setTimeout(()=>{signal?.removeEventListener("abort",onAbort);resolveWait();},waitMs);
+                    const onAbort=()=>{clearTimeout(timer);resolveWait();};
+                    signal?.addEventListener("abort",onAbort,{once:true});
+                  });
+                }
+                if(signal?.aborted){
+                  return cancelledReply(this.identity,observed?.providerUsage??null,{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)});
+                }
+              }
+            }
             const final=await this.executeRequest(request,streamHandlers,signal,{offer,step,rounds});
             return joinReportUsage(observed,execResult.requestCount,execResult.totalLatencyMs,final);
           }

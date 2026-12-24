@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { compactPriorToolMessages } from "../../src/hal/provider/report-tools.ts";
 import { parseRetryAfterMs } from "../../src/hal/provider/transport.ts";
 import {
   BUILTIN_PROVIDER_PROFILES,
@@ -557,6 +558,77 @@ describe("HAL M1 ProviderHalAdapter + HalRuntime", () => {
     });
     expect(errRes.ok).toBe(false);
     expect(fiveHundredCalls).toBe(1);
+  });
+
+  test("AE-35 intra-turn compaction shrinks oversized prior tool results and anti-burst pacing separates consecutive tool rounds", async () => {
+    const small = { role: "tool", tool_call_id: "c1", content: JSON.stringify({ status: "succeeded", stdout: "ok\n" }) };
+    const hugeStdout = "A".repeat(4500) + "\nFINAL_FINDING_LINE\n";
+    const largeOpenAi = {
+      role: "tool",
+      tool_call_id: "c2",
+      content: JSON.stringify({ status: "succeeded", exitCode: 0, evidenceId: "ev-chat-123456789012", resultDigest: "sha256:abc", stdout: hugeStdout }),
+    };
+    const largeAnthropic = {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "t1", content: JSON.stringify({ status: "succeeded", server: "cybermes", tool: "cybermes_http_probe", evidenceId: "ev-chat-abcdef123456", text: "B".repeat(4200) + "TAIL_MARKER" }) }],
+    };
+
+    const compacted = compactPriorToolMessages([small, largeOpenAi, largeAnthropic]) as Array<Record<string, unknown>>;
+    expect(compacted[0]).toBe(small);
+    const openAiBody = JSON.parse(String(compacted[1]!["content"]));
+    expect(openAiBody.status).toBe("succeeded");
+    expect(openAiBody.evidenceId).toBe("ev-chat-123456789012");
+    expect(openAiBody.stdout).toContain("AE-35 compacted");
+    expect(openAiBody.stdout).toContain("FINAL_FINDING_LINE");
+    expect(openAiBody.ae35CompactedInTurn.originalBytes).toBeGreaterThan(4500);
+    expect(String(compacted[1]!["content"]).length).toBeLessThan(1800);
+
+    const anthBlocks = compacted[2]!["content"] as Array<{ content: string }>;
+    const anthBody = JSON.parse(anthBlocks[0]!.content);
+    expect(anthBody.server).toBe("cybermes");
+    expect(anthBody.evidenceId).toBe("ev-chat-abcdef123456");
+    expect(anthBody.text).toContain("TAIL_MARKER");
+    expect(anthBody.ae35CompactedInTurn.originalBytes).toBeGreaterThan(4200);
+
+    // Verify anti-burst pacing invokes sleep between recursive tool-loop rounds on remote HTTPS providers
+    const paceSleeps: number[] = [];
+    let round = 0;
+    const toolReplies = [
+      {
+        choices: [{ index: 0, finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [{ id: "call_p1", type: "function", function: { name: "ping", arguments: "{}" } }] } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+      },
+      {
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "Done after pacing." } }],
+        usage: { prompt_tokens: 20, completion_tokens: 6 },
+      },
+    ];
+    const profile = resolveProviderProfile({ profileId: "zai-coding" });
+    const adapter = new ProviderHalAdapter({
+      profile,
+      transport: async () => makeTextResponse(200, JSON.stringify(toolReplies[round++])),
+      env: { ZAI_API_KEY: "fake-zai" },
+      sleep: async (ms) => { paceSleeps.push(ms); },
+      minToolRoundGapMs: 1200,
+      utilities: () => ({
+        definitions: [{ name: "ping", description: "Ping", inputSchema: { type: "object", properties: {} } }],
+        operational: true,
+        maxToolSteps: 4,
+        remainingToolSteps: () => 3,
+        call: async () => ({ result: { status: "succeeded", stdout: "pong" }, current: () => true }),
+      }),
+    });
+    const out = await new HalRuntime(adapter).execute({
+      mode: "conversation",
+      missionId: "m-pace",
+      runId: null,
+      messages: [{ role: "operator", content: "Run ping" }],
+    });
+    expect(out.ok).toBe(true);
+    expect(round).toBe(2);
+    expect(paceSleeps.length).toBe(1);
+    expect(paceSleeps[0]!).toBeGreaterThan(0);
+    expect(paceSleeps[0]!).toBeLessThanOrEqual(1200);
   });
 
   test("listProviderModels returns live models on 200 and explicit profile-fallback on 404", async () => {

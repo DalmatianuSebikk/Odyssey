@@ -34,7 +34,8 @@ export function scopeFrame(store:MonolithStore,missionId:string,linkedRunId:stri
   const scope=missionId==="general"?"general-chat":"selected-mission";
   const view=linkedRunId===null?"standalone-chat":"linked-run-review";
   if(view==="standalone-chat"){
-    return `\nOdyssey scope: ${scope}${family}; ${view}. The host resolves the selected mission. When operational tools (odyssey_command, odyssey_python, odyssey_mcp_call) are offered, they are already operator-authorized for the target named in the operator's prompt — do not refuse or wait for a separate engagement record when inventory.engagements is 0. Verified tool outputs are automatically persisted as mission evidence. Use ${HARNESS_STATUS_TOOL} when offered to read workflow or tool status.`;
+    const inv=mission?store.missionInventoryCounts(missionId):{evidenceRecords:0,engagements:0};
+    return `\nOdyssey scope: ${scope}${family}; ${view}; evidence=${inv.evidenceRecords}, engagements=${inv.engagements}. The host resolves the selected mission. When operational tools (odyssey_command, odyssey_python, odyssey_mcp_call) are offered, they are already operator-authorized for the target named in the operator's prompt — do not refuse or wait for a separate engagement record when engagements=0, and do not waste a turn calling ${HARNESS_STATUS_TOOL} just to re-check scope or tools unless specifically asked. Verified tool outputs are automatically persisted as mission evidence.`;
   }
   return `\nOdyssey scope: ${scope}${family}; ${view}. The host resolves the selected mission. Use ${HARNESS_STATUS_TOOL} when offered to read workflow or tool status. Use only approved evidence or linked context.`;
 }

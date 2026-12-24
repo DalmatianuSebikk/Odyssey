@@ -251,6 +251,7 @@ export function createProviderHalRuntime(input: CreateProviderHalRuntimeInput): 
     ...(input.credential?{credential:input.credential}:{}),
     ...(input.conversationId !== undefined ? { conversationId: input.conversationId } : {}),
     ...(input.sleep !== undefined ? { sleep: input.sleep } : {}),
+    ...(input.transport === undefined && input.fetchImpl === undefined ? { minToolRoundGapMs: 1200 } : {}),
   });
   const runtime = new HalRuntime(adapter);
   return { runtime, adapter, transport: gatedTransport };
