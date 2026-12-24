@@ -95,7 +95,7 @@ export function operationalCapabilityReport(profile:ProviderProfile|null,operati
     "- Authorized assessment: run a scoped field-web engagement for live GET/HEAD observations or a qualified laboratory engagement for its approved tools. CHANDRA checks each action. Local analysis of supplied data uses the local tool grants.",
     "- Findings: deterministic outputs and execution receipts validate specific observations. Applicability and conclusions still require appropriate evidence.",
     ...(!supported?["Choose an installed local Ollama model or configured HTTPS provider (including GLM) in AI Models."]:[]),
-    ...(operations?[`Use /explore at the start of a standalone request to expose all granted tools and allow up to ${operations.options.maxSteps??DEFAULT_EXPLORATION_STEPS} tool actions; each has one repair attempt.`]:[]),
+    ...(operations?[`Every turn offers all granted tools; a turn allows up to ${operations.options.maxSteps??DEFAULT_EXPLORATION_STEPS} tool actions, each with one repair attempt.`]:[]),
     ...(!operations?.options.worker?["No qualified local Docker image was available at launch. Start Docker Desktop and install the worker image described in the README, or pass --chat-worker-image sha256:<qualified-local-image-id>."]:[]),
     ...(!operations||operations.options.awarenessOnly?["Operational chat tools require --chat-tools for standalone CLI chat. Normal workstation launches register offline advisory and detection tools."]:[]),
     ...(operations&&supported?["Manage mission tool grants in Settings → Integrations → Tool permissions."]:[]),
@@ -134,30 +134,13 @@ export class OperationalTools {
   definitions(){return operationalDefinitions.filter(tool=>(!this.options.awarenessOnly||tool.name===HARNESS_STATUS_TOOL)&&
     (tool.name!==WORKFLOW_PROPOSAL_TOOL||!!this.options.proposals)&&(tool.name!=="odyssey_python"||!!this.options.worker)&&
     (!this.options.approvedToolNames||tool.name===HARNESS_STATUS_TOOL||this.options.approvedToolNames.includes(tool.name)));}
+  /** Every turn offers every tool the mission grants; the model chooses from the descriptions.
+   * Permission mode, operator grants and request capabilities are applied elsewhere, never by wording. */
   plan(request:HalModelRequest){
     if(request.mode!=="conversation")return {definitions:[],steps:1};
     const text=request.messages.findLast(message=>message.role==="operator")?.content??"";
-    const names=new Set<string>();
-    const explore=/^\s*\/explore\b/i.test(text)||/\b(?:use (?:all|any|whatever|the available) tools|explore with tools|multi-step|chain (?:the )?tools)\b/i.test(text);
-    if(/\b(?:CVE-\d{4}-\d{4,8}|CVEs?|advisory|advisories|known vulnerabilities|vulnerability (?:intelligence|research|lookup))\b/i.test(text))names.add("odyssey_cve_lookup");
-    if(/\b(?:detection|precision|recall|false positives?|false negatives?|labels|confusion matrix)\b/i.test(text))names.add("odyssey_verify_detection");
-    const explicitPython=/\b(?:python|script|(?:execute|run) (?:code|program))\b/i.test(text);
-    const computation=/\b(?:calculate|compute|parse|count|aggregate|statistics|median|sum)\b/i.test(text);
-    const dataAnalysis=/\b(?:analy[sz](?:e|is)|investigate|triage|correlate|inspect|summari[sz]e)\b/i.test(text)&&/\b(?:data|logs?|json|records?|samples?|array|counts?|values?|events?|telemetry|csv)\b/i.test(text);
-    const composite=/\b(?:compare|cross-check|correlate|then|each|multiple)\b/i.test(text);
-    if(explicitPython||((!names.size||composite)&&(computation||dataAnalysis)))names.add("odyssey_python");
-    const awareness=/\b(?:current mission|selected mission|which mission|what mission|mission status|mission scope|mission context|workflow|workflows|harness|odyssey|odyssey_harness_status|docker|container worker|tool bridge|tool access|execution channel|execution tools|worker status|available tools|installed skills|knowledge packs|available skills|extensions|MCP servers|which tools?|what tools|capabilities|run status|engagement status)\b/i.test(text)||/^\s*\/explore\s*$/i.test(text);
-    const workflowIntent=/\b(?:how (?:do|can|should) i|what (?:should|can) i|help me (?:choose|start|set up))\b/i.test(text)&&/\b(?:mission|engagement|assessment|pentest|bug bounty|red teaming|investigation|case|odyssey|harness|skills|mcp)\b/i.test(text);
-    const investigateScope=request.missionId!=="general"&&!names.size&&/\b(?:investigate|triage|assess|audit|analy[sz]e|review)\b/i.test(text);
-    if(awareness||workflowIntent||investigateScope)names.add(HARNESS_STATUS_TOOL);
-    const liveAssessment=/\b127\.0\.0\.1\b/.test(text)&&/\b(?:security (?:check|test|assess(?:ment)?)|assess|test|audit|inspect)\b/i.test(text);
-    const wantsPlan=!!this.options.proposals&&(/^\s*\/plan\b/i.test(text)||liveAssessment||/\b(?:create|switch|change|set up|start|launch|plan|prepare|begin|run|choose|select)\b/i.test(text)&&/\b(?:mission|workflow|engagement|laboratory|assessment|skills and tools)\b/i.test(text));
-    if(wantsPlan){names.clear();names.add(WORKFLOW_PROPOSAL_TOOL);names.add(HARNESS_STATUS_TOOL);}
-    if(this.options.approvedToolNames)for(const name of this.options.approvedToolNames)names.add(name);
-    const definitions=this.definitions().filter(tool=>(names.has(tool.name)||(explore&&!wantsPlan&&tool.name!==HARNESS_STATUS_TOOL&&tool.name!==WORKFLOW_PROPOSAL_TOOL))&&request.allowedCapabilities?.includes(capability(tool.name))).map(tool=>tool.name===WORKFLOW_PROPOSAL_TOOL?{...tool,description:tool.description+" Eligible reviewed skills: "+JSON.stringify(eligibleWorkflowSkillHints(this.store,text))+" Configured effect tools: "+this.definitions().filter(d=>!d.readOnly&&!d.draftOnly).map(d=>d.name).join(", ")}:tool);
-    const cves=new Set([...text.matchAll(/\bCVE-\d{4}-\d{4,8}\b/gi)].map(match=>match[0]!.toUpperCase()));
-    const multi=explore||definitions.length>1||cves.size>1||/\b(?:compare|cross-check|correlate|multiple|each)\b/i.test(text);
-    return {definitions,steps:multi?this.options.maxSteps??DEFAULT_EXPLORATION_STEPS:1};
+    const definitions=this.definitions().filter(tool=>request.allowedCapabilities?.includes(capability(tool.name))).map(tool=>tool.name===WORKFLOW_PROPOSAL_TOOL?{...tool,description:tool.description+" Eligible reviewed skills: "+JSON.stringify(eligibleWorkflowSkillHints(this.store,text))+" Configured effect tools: "+this.definitions().filter(d=>!d.readOnly&&!d.draftOnly).map(d=>d.name).join(", ")}:tool);
+    return {definitions,steps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS};
   }
   select(request:HalModelRequest){return this.plan(request).definitions;}
   fingerprint(name:string){return {revision:2,maxSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,online:name==="odyssey_cve_lookup"&&this.options.online,worker:name==="odyssey_python"?this.options.worker?.qualification.environmentDigest:null};}
@@ -252,7 +235,7 @@ export class OperationalTools {
         this.store.finishChatPython(missionId,jobId,"completed",resultDigest);
         const empty=reply.status==="succeeded"&&!reply.stdout.trim();
         const lastMessage=request.mode==="conversation"?request.messages.findLast(m=>m.role==="operator")?.content??"":"";
-        const direct=this.plan(request).steps===1&&request.mode==="conversation"&&request.responseFormat==="json-object"&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(lastMessage);
+        const direct=request.mode==="conversation"&&request.responseFormat==="json-object"&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(lastMessage);
         if(direct&&reply.status==="succeeded"&&!empty){
           try{const parsed=strictJson(reply.stdout,maxOutputBytes);if(object(parsed))directReply=JSON.stringify(parsed);}catch{/* A valid object is required for exact delivery. */}
         }

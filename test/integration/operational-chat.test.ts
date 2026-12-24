@@ -11,11 +11,12 @@ import {OperationalTools,operationalCapabilityReport,verifyDetectionCases,public
 import {UtilityDesk} from "../../src/mcp/utilities.ts";
 import {buildPolicyAndRuntime} from "../../src/cli/main.ts";
 import {buildEffectiveProviderSnapshot,BUILTIN_PROVIDER_PROFILES,type ProviderProfile,type HalTransport} from "../../src/hal/index.ts";
-import {createDefaultM0Policy,createM1ProviderPolicy,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS} from "../../src/chandra/policy.ts";
+import {createDefaultM0Policy,createM1ProviderPolicy,CHAT_HARNESS_STATUS_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS} from "../../src/chandra/policy.ts";
 import {ChandraSupervisor} from "../../src/chandra/index.ts";
 import {cachedAdvisories,lookupPublicAdvisory} from "../../src/knowledge/public-advisories.ts";
 import {sha256Digest} from "../../src/contracts/index.ts";
 import type {PythonWorker} from "../../src/execution/python-worker.ts";
+import type {HalModelRequest} from "../../src/hal/types.ts";
 
 const mission="ops-test",id="CVE-2026-1234";
 const profile:ProviderProfile={id:"local-openai",label:"Local Ollama fixture",protocol:"openai-compatible",baseUrl:"http://127.0.0.1:11434/v1",apiKeyEnv:null,model:"installed",maxRetries:0};
@@ -44,7 +45,7 @@ test("normal chat runs pinned Python in the isolated worker and repairs one veri
     const result=await s.chat(ops,"Analyze these synthetic values.");
     expect(result.ok).toBe(true);expect(calls).toBe(2);expect(s.bodies).toHaveLength(3);
     expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_python"]);
-    expect(s.bodies[2].tools).toBeUndefined();
+    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);expect(JSON.stringify(s.bodies[2].messages.at(-1))).toContain("additional tool actions remain");
     expect(result.result?.providerUsage?.input).toBe(36);expect(result.result?.providerUsage?.output).toBe(12);
     expect(s.store.unresolvedChatPython(mission)).toEqual([]);
     expect(s.store.listAudit(mission).filter(row=>row.action==="chat.operational-result")).toHaveLength(2);
@@ -170,7 +171,7 @@ test("capability questions are answered by current scoped configuration without 
     expect(s.bodies).toHaveLength(0);
     s.replies.push(s.reply("ordinary chat"));
     expect((await harness.chat({missionId:mission,message:"Hello there"})).ok).toBe(true);
-    expect(s.bodies[0].tools).toBeUndefined();
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_verify_detection"]);
   }finally{s.store.close();}
 });
 
@@ -193,7 +194,7 @@ test("a Docker availability follow-up exposes read-only runtime status without g
     const ops=new OperationalTools(s.store,{worker,online:false,fetchImpl:s.fetchImpl});
     s.replies.push(s.call("odyssey_harness_status",{topic:"tools"}),s.reply("The isolated worker is configured."));
     expect((await s.chat(ops,"Try again now, Docker should be online.")).ok).toBe(true);
-    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toEqual(["odyssey_harness_status"]);
+    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
     const response=JSON.parse(s.bodies[1].messages.find((message:any)=>message.role==="tool").content);
     expect(response.dockerWorker).toEqual({qualified:true,networkIsolationVerified:true});
     expect(response.liveAssessment).toContain("read-only field workflow");
@@ -236,9 +237,9 @@ test("GLM native tool calls run local Python, minimize failure output and permit
     const result=await s.chat(ops,"Run Python to sum [1,2,3].");
     expect(result.ok).toBe(true);expect(calls).toBe(2);expect(s.bodies).toHaveLength(3);
     expect(s.fetches).toEqual([]);expect(s.classes).toEqual(["operator-conversation","operator-tool-result","operator-tool-result"]);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_python"]);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(s.bodies.every(b=>b.thinking.clear_thinking===true)).toBe(true);
-    expect(s.bodies[2].tools).toBeUndefined();
+    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(JSON.stringify(s.bodies)).not.toContain("GUEST-DIAGNOSTIC");expect(JSON.stringify(s.bodies)).not.toContain("PRIVATE-GUEST-FAILURE");
     const data=s.bodies[2].messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content));
     expect(data[0]).toMatchObject({status:"failed",errorType:"NameError"});expect(data[1]).toMatchObject({status:"succeeded",stdout:"6\n"});
@@ -259,7 +260,7 @@ test("GLM exact verified Python JSON is delivered locally with one model request
   }finally{s.store.close();}
 });
 
-test("GLM may retrieve a named public CVE online and reuse the offline cache with compact tool selection",async()=>{
+test("GLM may retrieve a named public CVE online and reuse the offline cache",async()=>{
   const s=fixture(glm);try{
     const worker:PythonWorker={qualification,async execute(){throw Error("Python must not run for a CVE lookup");}};
     const online=new OperationalTools(s.store,{worker,online:true,fetchImpl:s.fetchImpl});
@@ -268,8 +269,13 @@ test("GLM may retrieve a named public CVE online and reuse the offline cache wit
     expect((await s.chat(online,`Analyze ${id} with public advisory intelligence.`)).ok).toBe(true);
     expect((await s.chat(offline,`Cached ${id}?`)).ok).toBe(true);
     expect(s.fetches).toEqual([`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${id}`]);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_cve_lookup"]);expect(s.bodies[0].reasoning_effort).toBe("low");expect(s.bodies[1].tools).toBeUndefined();
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[0].reasoning_effort).toBeUndefined();expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(JSON.parse(s.bodies[3].messages.find((m:any)=>m.role==="tool").content).status).toBe("cached");
+    // Normal reasoning stays on while Python is offered; deterministic lookups alone run low.
+    const lookup=new OperationalTools(s.store,{online:false,fetchImpl:s.fetchImpl});
+    s.replies.push(s.call("odyssey_cve_lookup",{id,source:"nvd"}),s.reply());
+    expect((await s.chat(lookup,`Cached ${id}?`)).ok).toBe(true);
+    expect(s.bodies[4].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[4].reasoning_effort).toBe("low");
   }finally{s.store.close();}
 });
 
@@ -283,8 +289,8 @@ test("remote permission grants pin the exact destination and block changed route
     const runtime=s.runtime(undefined,desk);const harness=new OdysseyHarness({store:s.store,supervisor:runtime.supervisor,halRuntime:runtime.halRuntime!,operationalStatus:runtime.operationalStatus,registry:createDefaultDomainRegistry()});
     s.replies.push(s.call("odyssey_verify_detection",{cases:[{id:"A",expected:true,observed:true}]}),s.reply());
     expect((await harness.chat({missionId:mission,message:"Verify detection labels."})).ok).toBe(true);
-    expect(s.fetches).toEqual([]);expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_verify_detection"]);
-    expect(s.bodies[1].tools).toBeUndefined();
+    expect(s.fetches).toEqual([]);expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);
     selected={...glm,model:"glm-5.3"};expect(desk.operationalMode(mission,rule.name)).toBe("off");
     s.replies.push(s.reply());expect((await harness.chat({missionId:mission,message:"Verify detection labels."})).ok).toBe(true);
     expect(s.bodies[2].tools).toBeUndefined();
@@ -296,8 +302,8 @@ test("Anthropic-compatible GLM receives bounded tool results through native tool
     const ops=new OperationalTools(s.store,{online:false,fetchImpl:s.fetchImpl});
     s.replies.push({role:"assistant",stop_reason:"tool_use",content:[{type:"tool_use",id:"tool_1",name:"odyssey_verify_detection",input:{cases:[{id:"A",expected:true,observed:false}]}}],usage:{input_tokens:12,output_tokens:4}},{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:"Missed A."}],usage:{input_tokens:18,output_tokens:5}});
     const result=await s.chat(ops,"Verify detection labels.");expect(result.ok).toBe(true);
-    expect(s.bodies[0].tools[0].name).toBe("odyssey_verify_detection");expect(s.bodies[1].messages.at(-1).content[0].type).toBe("tool_result");
-    expect(JSON.parse(s.bodies[1].messages.at(-1).content[0].content).falseNegatives).toEqual(["A"]);
+    expect(s.bodies[0].tools.map((t:any)=>t.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[1].messages.find((m:any)=>m.role==="user"&&Array.isArray(m.content)).content[0].type).toBe("tool_result");
+    expect(JSON.parse(s.bodies[1].messages.find((m:any)=>m.role==="user"&&Array.isArray(m.content)).content[0].content).falseNegatives).toEqual(["A"]);
     expect(s.classes).toEqual(["operator-conversation","operator-tool-result"]);expect(s.fetches).toEqual([]);
   }finally{s.store.close();}
 });
@@ -409,7 +415,7 @@ test("host mission identity is visible to the operator; remote chat receives onl
     s.replies.push(s.reply("Ready."));
     const next=await harness.chat({missionId:mission,conversationId:local.conversation!.conversationId,message:"Hello again."});
     expect(next.ok).toBe(true);const wire=JSON.stringify(s.bodies[0]);
-    expect(wire).toContain("Odyssey scope: selected-mission");expect(wire).not.toContain("Generated evidence");expect(wire).not.toContain("ops-test");expect(s.bodies[0].tools).toBeUndefined();
+    expect(wire).toContain("Odyssey scope: selected-mission");expect(wire).not.toContain("Generated evidence");expect(wire).not.toContain("ops-test");expect(s.bodies[0].tools.map((t:any)=>t.function.name)).toEqual(["odyssey_harness_status"]);
   }finally{s.store.close();}
 });
 
@@ -421,7 +427,7 @@ test("GLM can inspect the selected mission state and operational permissions wit
     const r=s.runtime(undefined,desk);const harness=new OdysseyHarness({store:s.store,supervisor:r.supervisor,halRuntime:r.halRuntime!,operationalStatus:r.operationalStatus,registry:createDefaultDomainRegistry()});
     s.replies.push(s.call("odyssey_harness_status",{topic:"overview"}),s.reply("Use the selected mission's workflow."));
     const result=await harness.chat({missionId:mission,message:"Inspect the current mission and explain the harness workflow."});
-    expect(result.ok).toBe(true);expect(s.bodies[0].tools.map((t:any)=>t.function.name)).toEqual(["odyssey_harness_status"]);
+    expect(result.ok).toBe(true);expect(s.bodies[0].tools.map((t:any)=>t.function.name)).toEqual(["odyssey_harness_status","odyssey_cve_lookup","odyssey_verify_detection"]);
     const tool=JSON.parse(s.bodies[1].messages.find((m:any)=>m.role==="tool").content);expect(tool.mission).toMatchObject({scope:"selected-mission",exists:true,runStates:{}});expect(tool.workflowTopics.length).toBeGreaterThan(3);
     expect(tool.tools.find((t:any)=>t.name==="odyssey_cve_lookup").permission).toBe("ask");expect(desk.inbox()).toHaveLength(0);
     expect(s.fetches).toEqual([]);const text=JSON.stringify(s.bodies);expect(text).not.toContain("OTHER-MISSION-SENTINEL");expect(text).not.toContain("PRIVATE-TARGET-SENTINEL");expect(text).not.toContain("Generated evidence");
@@ -465,7 +471,7 @@ test("HAL drafts an inactive mission workflow; explicit approval creates, select
     expect(approved.status).toBe(200);expect(s.store.getMission("approved-investigation")?.title).toBe("Synthetic labels");
     expect(proposal.state).toBe("completed");expect(proposal.result?.conversationId).toBeTruthy();
     expect(JSON.stringify(s.bodies[1])).toContain("Approved shipped workflow method guidance");expect(JSON.stringify(s.bodies[1])).toContain(skill);
-    expect(s.bodies[1].tools.map((t:any)=>t.function.name)).toEqual(["odyssey_verify_detection"]);
+    expect(s.bodies[1].tools.map((t:any)=>t.function.name)).toEqual(["odyssey_harness_status","odyssey_verify_detection"]);
     expect(s.store.listAudit("approved-investigation").filter(row=>row.action==="chat.operational-result")).toHaveLength(1);
     expect((await workflowProposalRequest(approvalRequest(body),deps,body,contextOptions,resolveFixtureDirectory,false)).status).toBe(409);
   }finally{s.store.close();}
@@ -551,5 +557,24 @@ test("approved synthetic laboratory proposal really creates and advances the exi
     const approval={id:proposal.id,digest:proposal.digest,originMission:mission,approve:true,confirm:true,operator:"Synthetic test operator"};
     const result=await workflowProposalRequest(approvalRequest(approval),deps,approval,contextOptions,resolveFixtureDirectory,false);
     expect(result.status).toBe(200);expect(proposal.result?.engagementId).toBe("laboratory");expect(s.store.getMission("approved-synthetic-lab")).toBeTruthy();expect(s.store.listRuns("approved-synthetic-lab")[0]?.state).toBe("completed");
+  }finally{s.store.close();}
+});
+
+
+test("every turn offers every granted tool; wording never hides one",async()=>{
+  const s=fixture(glm);try{
+    const digest=sha256Digest("worker-environment");
+    const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true}},async execute(){throw Error("Planning must not execute a worker job");}};
+    const ops=new OperationalTools(s.store,{worker,online:false,proposals:{draft(){throw Error("Planning must not draft");}} as unknown as WorkflowProposalDesk,fetchImpl:s.fetchImpl});
+    // The operator's first real request: the keyword router once answered it with no tools at all.
+    const message="HAL, this will be your first mission. You are going to do a penetration testing assessment on http://127.0.0.1:3000";
+    const request={mode:"conversation",missionId:mission,runId:null,messages:[{role:"operator",content:message}],allowedCapabilities:[...ops.capabilities()]} as unknown as HalModelRequest;
+    const plan=ops.plan(request);
+    expect(plan.definitions.map(tool=>tool.name)).toEqual(["odyssey_propose_workflow","odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(plan.steps).toBe(4);expect(plan.definitions.every(tool=>tool.description.length>20)).toBe(true);
+    // A request capability still withholds its tool, and the turn budget stays the configured one.
+    expect(ops.plan({...request,allowedCapabilities:[CHAT_HARNESS_STATUS_CAPABILITY]}).definitions.map(tool=>tool.name)).toEqual(["odyssey_harness_status"]);
+    expect(new OperationalTools(s.store,{worker,online:false,maxSteps:2,fetchImpl:s.fetchImpl}).plan(request).steps).toBe(2);
+    expect(s.bodies).toHaveLength(0);expect(s.fetches).toEqual([]);
   }finally{s.store.close();}
 });

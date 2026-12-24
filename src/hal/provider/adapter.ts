@@ -331,7 +331,8 @@ export class ProviderHalAdapter implements HalModelAdapter {
             jsonMode: request.mode === "domain-reasoning",
           });
 
-    const exactPythonProposal=!!offer?.preflight&&(offer.maxToolSteps??1)===1&&!offer.definitions.some(definition=>definition.name==="odyssey_cve_lookup"||definition.name==="odyssey_verify_detection")&&this.profile.id==="local-openai"&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
+    // Granted tools are always offered; this path replaces them with a schema-bound proposal.
+    const exactPythonProposal=!!offer?.preflight&&this.profile.id==="local-openai"&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
     if(offer)body=prepareReportBody(body,this.profile.protocol==="anthropic",offer,follow?.step);
     if(exactPythonProposal){
       const payload=JSON.parse(body);delete payload.tools;delete payload.tool_choice;
