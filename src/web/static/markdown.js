@@ -129,13 +129,20 @@ export function renderMarkdown(source) {
       continue;
     }
 
-    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     if (heading) {
-      const level = Math.min(4, Math.max(2, heading[1].length + 1));
-      const el = document.createElement(`h${level}`);
-      el.className = "md-heading";
-      appendInline(el, heading[2]);
-      fragment.appendChild(el);
+      if (heading[2].trim()) {
+        const level = Math.min(4, Math.max(2, heading[1].length + 1));
+        const el = document.createElement(`h${level}`);
+        el.className = "md-heading";
+        appendInline(el, heading[2]);
+        fragment.appendChild(el);
+      } else {
+        const p = document.createElement("p");
+        p.className = "md-para";
+        p.textContent = line;
+        fragment.appendChild(p);
+      }
       index += 1;
       continue;
     }
@@ -198,6 +205,10 @@ export function renderMarkdown(source) {
       && !/^>\s?/.test(lines[index] ?? "")
       && !/^---+$/.test((lines[index] ?? "").trim())
     ) {
+      paraLines.push(lines[index] ?? "");
+      index += 1;
+    }
+    if (paraLines.length === 0) {
       paraLines.push(lines[index] ?? "");
       index += 1;
     }

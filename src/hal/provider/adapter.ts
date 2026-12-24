@@ -619,7 +619,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
     }
 
     if (request.mode === "conversation") {
-      if (!isSseResponse || (toolRound && this.profile.protocol === "openai-compatible")) {
+      if (!isSseResponse) {
         streamHandlers?.onDelta(parsed.text);
         if (signal?.aborted) return cancelledReply(this.identity, parsed.providerUsage, telemetry);
       }

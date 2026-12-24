@@ -61,6 +61,30 @@ describe("Red-team UI streaming, AE-35 smart pipe, 0-day surface, Cognition/SAL 
     expect(JSON.parse(reconstructed.choices[0].message.tool_calls[0].function.arguments)).toEqual({
       command: "curl -I https://example.com",
     });
+
+    // Final tool-enabled round without tool_calls must stream visible text deltas live
+    // instead of blacking out the UI until the entire report finishes.
+    const liveThoughts: string[] = [];
+    const liveDeltas: string[] = [];
+    const finalStream = sseStream([
+      'data: {"id":"chatcmpl-2","choices":[{"index":0,"delta":{"reasoning_content":"Drafting report."}}]}\n\n',
+      'data: {"id":"chatcmpl-2","choices":[{"index":0,"delta":{"content":"# "}}]}\n\n',
+      'data: {"id":"chatcmpl-2","choices":[{"index":0,"delta":{"content":"Report"}}]}\n\n',
+      'data: {"id":"chatcmpl-2","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n',
+      "data: [DONE]\n\n",
+    ]);
+    const finalRes = await parseOpenAiChatStream({
+      stream: finalStream,
+      responseHeaders: {},
+      allowToolCalls: true,
+      onDelta: (t) => liveDeltas.push(t),
+      onThinking: (t) => liveThoughts.push(t),
+    });
+    expect(finalRes.ok).toBe(true);
+    if (!finalRes.ok) return;
+    expect(liveThoughts.join("")).toBe("Drafting report.");
+    expect(liveDeltas).toEqual(["# ", "Report"]);
+    expect(finalRes.parsed.toolCallPayload).toBeUndefined();
   });
 
   test("Anthropic SSE emits live thinking_delta chunks separately from text deltas", async () => {

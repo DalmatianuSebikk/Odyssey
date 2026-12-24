@@ -383,9 +383,9 @@ export async function parseOpenAiChatStream(input: {
             if (text === null) throw new Error("Expected an assistant text delta.");
             if (text.length > 0) {
               chunks.push(text);
-              // When tools may arrive later in the same SSE response, buffer text until completion
-              // so provisional preamble text is never glued onto a follow-up tool reply.
-              if (!input.allowToolCalls) input.onDelta(text);
+              // Stream visible text live whenever no tool call has started in this round so long
+              // final reports/artifacts appear token-by-token instead of blacking out until done.
+              if (toolCalls.size === 0) input.onDelta(text);
             }
           } else if (delta != null || finishReason === null) {
             throw new Error("Missing OpenAI-compatible delta.");

@@ -1511,6 +1511,25 @@ async function sendChatMessage() {
     let inlineThinkBuf="";
     let inInlineThink=false;
     let sawVisibleOutput=false;
+    let draftPaintFrame=null;
+    const cancelDraftPaint=()=>{
+      if(draftPaintFrame!==null){
+        cancelAnimationFrame(draftPaintFrame);
+        draftPaintFrame=null;
+      }
+    };
+    const paintStreamingDraft=()=>{
+      draftPaintFrame=null;
+      if(!streamBodyEl) return;
+      const container=streamBodyEl.closest(".chat-stream");
+      const follow=container && following(container);
+      streamBodyEl.replaceChildren(renderMarkdown(state.streamingDraft));
+      if(follow) container.scrollTop=container.scrollHeight;
+    };
+    const scheduleDraftPaint=()=>{
+      if(!streamBodyEl || draftPaintFrame!==null) return;
+      draftPaintFrame=requestAnimationFrame(paintStreamingDraft);
+    };
     const routeTextChunk=(chunk)=>{
       // Only extract a leading <think>...</think> block (e.g. Qwen/DeepSeek) so <think> inside later
       // code examples or security payloads is never stripped from visible prose.
@@ -1580,6 +1599,16 @@ async function sendChatMessage() {
         const stream=streamBodyEl?.closest(".chat-stream");
         const follow=stream && following(stream);
         turn.record(payload);
+        // If the model emitted provisional text before invoking a tool in a multi-round turn,
+        // clear the provisional draft when the tool starts so it never glues onto the final reply.
+        if (payload.kind === "tool" && (payload.state === "running" || payload.state === "approval") && state.streamingDraft) {
+          cancelDraftPaint();
+          state.streamingDraft = "";
+          inlineThinkBuf = "";
+          inInlineThink = false;
+          sawVisibleOutput = false;
+          streamBodyEl?.replaceChildren();
+        }
         if(follow) stream.scrollTop=stream.scrollHeight;
       } else if (eventType === "delta" && typeof payload.text === "string" && payload.text) {
         const visibleText=routeTextChunk(payload.text);
@@ -1591,13 +1620,9 @@ async function sendChatMessage() {
           const warning=document.getElementById("repetition-warning");
           if(warning)warning.hidden=!repeatingTail(state.streamingDraft);
         }
-        if (streamBodyEl) {
-          const container = streamBodyEl.closest(".chat-stream");
-          const follow=container && following(container);
-          streamBodyEl.replaceChildren(renderMarkdown(state.streamingDraft));
-          if (follow) container.scrollTop = container.scrollHeight;
-        }
+        scheduleDraftPaint();
       } else if (eventType === "done") {
+        cancelDraftPaint();
         if (payload.conversation?.conversationId) {
           state.activeConversationId = payload.conversation.conversationId;
         }
@@ -1642,15 +1667,19 @@ async function sendChatMessage() {
 
     // The turn ends on its terminal frame; a stalled stream is abandoned (ADR 0097).
     await consumeChatStream(response, handleEvent, { signal: controller.signal });
+    cancelDraftPaint();
     if (inlineThinkBuf) {
       if (inInlineThink) turn.think(inlineThinkBuf);
       else if (streamBodyEl) {
         state.streamingDraft += inlineThinkBuf;
-        streamBodyEl.replaceChildren(renderMarkdown(state.streamingDraft));
+        paintStreamingDraft();
       }
       inlineThinkBuf = "";
+    } else if (!reply && streamBodyEl && state.streamingDraft) {
+      paintStreamingDraft();
     }
   } catch (err) {
+    cancelDraftPaint();
     if (err && err.name === "AbortError") {
       state.systemEvents.push({
         component: "HAL",

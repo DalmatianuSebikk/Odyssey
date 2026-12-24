@@ -5,6 +5,8 @@
  * left the page on "Generating" after the reply was already stored.
  */
 import { describe, expect, test } from "bun:test";
+import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 interface Diagnostics {
@@ -146,6 +148,40 @@ describe("workstation chat stream reader", () => {
     controller.abort();
     const failure = await attempt.catch((error: unknown) => error);
     expect((failure as { name?: string }).name).toBe("AbortError");
+  });
+
+  test("renderMarkdown terminates on bare heading prefixes during live streaming without infinite loops", async () => {
+    const src = readFileSync(resolve("src/web/static/markdown.js"), "utf8");
+    const instrumented = src
+      .replace(/import \{ createIcon \} from "\/icons\.js";/, "const createIcon = () => document.createElement('svg');")
+      .replace(/while \(index < lines\.length\) \{/, "let __guard = 0; while (index < lines.length) { if (++__guard > 5000) throw new Error('renderMarkdown infinite loop at index ' + index);");
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const mk = (tag: string) => ({
+      tag, className: "", textContent: "", children: [] as unknown[], style: {} as Record<string, string>,
+      setAttribute() {}, addEventListener() {},
+      append(...nodes: unknown[]) { this.children.push(...nodes); },
+      appendChild(node: unknown) { this.children.push(node); return node; },
+    });
+    (globalThis as { document?: unknown }).document = {
+      createDocumentFragment: () => mk("#fragment"),
+      createTextNode: (t: string) => ({ nodeType: 3, textContent: t }),
+      createElement: (tag: string) => mk(tag),
+    };
+    try {
+      const mod = (await import(`data:text/javascript;base64,${Buffer.from(instrumented).toString("base64")}`)) as {
+        renderMarkdown: (source: string) => { children: unknown[] };
+      };
+      const report = "# Penetration Test Report\n\n---\n\n## 1. Recon\n\n### Findings\n- item 1\n\n#### Details\n```json\n{\"ok\":true}\n```\n";
+      for (let i = 1; i <= report.length; i++) {
+        expect(() => mod.renderMarkdown(report.slice(0, i))).not.toThrow();
+      }
+      for (const bare of ["# ", "## ", "### ", "#### ", "intro\n## ", "### \t"]) {
+        expect(() => mod.renderMarkdown(bare)).not.toThrow();
+      }
+    } finally {
+      if (prevDoc === undefined) delete (globalThis as { document?: unknown }).document;
+      else (globalThis as { document?: unknown }).document = prevDoc;
+    }
   });
 });
 
