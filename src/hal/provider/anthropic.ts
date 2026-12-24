@@ -95,13 +95,30 @@ export function finalizeAnthropicBody(body: string, input: Pick<AnthropicBodyInp
     typeof payload.max_tokens === "number" ? payload.max_tokens : Infinity);
   delete payload.max_tokens;
   const estimate = estimateTextUnits(JSON.stringify(payload));
-  const available = window == null && Number.isFinite(explicit)
-    ? explicit : (window ?? UNKNOWN_PROVIDER_FALLBACK_CAPACITY_TOKENS) - estimate;
+  const thinking = payload.thinking;
+  const thinkingBudget =
+    thinking && typeof thinking === "object" && "budget_tokens" in thinking &&
+    typeof thinking.budget_tokens === "number" && Number.isSafeInteger(thinking.budget_tokens) && thinking.budget_tokens > 0
+      ? thinking.budget_tokens
+      : 0;
+  let available: number;
+  if (window == null) {
+    if (Number.isFinite(explicit)) {
+      available = explicit;
+    } else {
+      const fallbackRemaining = UNKNOWN_PROVIDER_FALLBACK_CAPACITY_TOKENS - estimate;
+      // When the provider window is unknown (not explicitly declared), large tool schemas /
+      // history can exceed the 16k conservative fallback even though real models support 128k-200k.
+      // Fall back to a safe completion ceiling instead of refusing before transport.
+      available = fallbackRemaining > thinkingBudget ? fallbackRemaining : Math.max(4096, thinkingBudget + 1024);
+    }
+  } else {
+    available = window - estimate;
+  }
   const maximum = Math.min(explicit, available);
   if (!Number.isSafeInteger(maximum) || maximum <= 0) {
     throw new RangeError("No estimated room for a reply. Check the context window or reduce the input.");
   }
-  const thinking = payload.thinking;
   if (thinking && typeof thinking === "object" && "budget_tokens" in thinking) {
     const budget = thinking.budget_tokens;
     if (typeof budget !== "number" || !Number.isSafeInteger(budget) || budget <= 0 || budget >= maximum) {

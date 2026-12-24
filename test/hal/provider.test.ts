@@ -283,6 +283,21 @@ describe("HAL M1 SSE parser and protocol codecs", () => {
     ) as Record<string, unknown>;
     expect(anthBody.model).toBe("glm-5.4");
     expect(anthBody.max_tokens).toBe(1024);
+
+    // When contextWindowTokens is unknown (null) and payload exceeds the 16k fallback (e.g. tool schemas + history),
+    // Anthropic requests fall back to a safe 4096 max_tokens instead of throwing "No estimated room for a reply".
+    const zaiAnthUnknown = resolveProviderProfile({ profileId: "zai-coding-anthropic" });
+    const largeAnthBody = JSON.parse(
+      buildAnthropicMessagesBody({
+        profile: zaiAnthUnknown,
+        messages: [
+          { role: "system", content: "System rules" },
+          { role: "operator", content: "x".repeat(80_000) },
+        ],
+        stream: true,
+      }),
+    ) as Record<string, unknown>;
+    expect(largeAnthBody.max_tokens).toBe(4096);
     expect(anthBody.system).toBe("System rules");
     expect(anthBody.messages).toEqual([{ role: "user", content: "Explain SemVer" }]);
   });
