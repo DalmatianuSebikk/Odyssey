@@ -2,7 +2,7 @@ import { hashCanonicalValue, sha256Digest, type RunRecord, type Sha256Digest } f
 import { parseAssessmentPlan, parseEngagementRevision } from "../../src/contracts/engagement.ts";
 import { assessmentActionDigest, parseAssessmentAction } from "../../src/contracts/assessment-action.ts";
 import {
-  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, fieldDepthMethods, fieldScopeEntries,
+  FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_JOB_RESERVATION_BYTES, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_SERVICE, FIELD_WEB_USER_AGENT, fieldDepthMethods, fieldScopeEntries,
   parseFieldWebAcquisition, parseFieldWebScope, type FieldDepth, type FieldWebAcquisition, type FieldWebCapability, type FieldWebHeader, type FieldWebMethod,
   type FieldWebScope,
 } from "../../src/contracts/field-web.ts";
@@ -35,7 +35,11 @@ export function setupFieldEngagement(store: MonolithStore, options: {
   python?: Sha256Digest;
   /** The survey reasons on the operator's configured HAL provider instead of an installed local model. */
   configuredProvider?: boolean;
+  /** Also admits the survey's shell command capability; implies `python` (ADR 0093). */
+  shell?: Sha256Digest;
 } = {}): FieldSetup {
+  const worker = options.shell ?? options.python;
+  const execution = [...(worker ? ["python.run"] : []), ...(options.shell ? ["shell.run"] : [])];
   const scope = parseFieldWebScope({
     origins: [...(options.origins ?? [FIELD_ORIGIN])], excludePaths: [...(options.excludePaths ?? [])],
     respectRobots: true, allowPrivateAddresses: options.allowPrivateAddresses ?? false, ...(options.depth ? { depth: options.depth } : {}),
@@ -47,18 +51,18 @@ export function setupFieldEngagement(store: MonolithStore, options: {
     allowedSchemes: [...new Set(scope.origins.map(origin => new URL(origin).protocol.slice(0, -1) as "http" | "https"))],
     ...(options.depth ? { allowedMethods: fieldDepthMethods(options.depth) } : {}),
     providerHosts: ["127.0.0.1:11434"],
-    extraCapabilities: options.python ? ["python.run"] : [],
+    extraCapabilities: execution,
   }));
   const entries = fieldScopeEntries(scope);
-  const capabilities = ["web.fetch", "web.inspect", ...(options.python ? FIELD_WEB_PYTHON_CAPABILITIES : [])];
+  const capabilities = ["web.fetch", "web.inspect", ...(worker ? FIELD_WEB_PYTHON_CAPABILITIES : []), ...(options.shell ? ["shell.run"] : [])];
   const engagement = store.engagements.appendEngagement(parseEngagementRevision({
     schemaVersion: "engagement-v1", missionId: "m", engagementId: "e", revision: 1, previousDigest: null,
     recordedAt: FIELD_NOW, operatorIdentity: "operator", kind: "penetration-testing", objective: options.objective ?? "Assess target",
     authorization: { reference: "written-test-authorization", validFrom: FIELD_NOW, validUntil: FIELD_UNTIL },
     profile: "field-web", fieldScope: scope, fixtures: entries, allowedCapabilities: capabilities,
-    ...(options.python ? { workerEnvironmentDigest: options.python } : {}),
+    ...(worker ? { workerEnvironmentDigest: worker } : {}),
     automation: options.automation ?? "action",
-    limits: { actions: 6, bytes: 6 * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: 8, wallMs: 600000 },
+    limits: { actions: 6, bytes: 6 * FIELD_WEB_JOB_RESERVATION_BYTES, steps: 8, wallMs: 600000 },
     ...(options.configuredProvider ? { providerData: "configured-provider" } : { providerData: "local-only", localModel: "test-model" }),
   }));
   const plan = store.engagements.appendPlan(parseAssessmentPlan({
@@ -70,7 +74,7 @@ export function setupFieldEngagement(store: MonolithStore, options: {
   const run: RunRecord = store.createRun({
     runId: "r", missionId: "m", parentRunId: null, state: "pending",
     pinned: { domainId: "field-web", domainRevision: "1.0", dcsVersion: "1.0", questionId: "field-web-surface",
-      limits: supervisor.getPolicy().limits, allowedCapabilities: ["network.fetch", "persistence.local", ...(options.python ? ["python.run"] : [])],
+      limits: supervisor.getPolicy().limits, allowedCapabilities: ["network.fetch", "persistence.local", ...execution],
       effectiveSettingsHash: hashCanonicalValue({ engagement: engagement.digest, plan: plan.digest }) },
     createdAt: FIELD_NOW, updatedAt: FIELD_NOW, completedAt: null, failure: null,
     cancellationRequestedAt: null, cancellationReason: null,
@@ -80,6 +84,17 @@ export function setupFieldEngagement(store: MonolithStore, options: {
   if (!gate.allowed) throw new Error(gate.reason);
   store.commitAuthorizedTransition({ transition: gate.transition });
   return { supervisor, engagement, plan, run, scope, entries };
+}
+
+/** A shell line the survey's model proposes inside the engagement's pinned worker. */
+export function shellAction(setup: FieldSetup, command: string, patch: { actionId?: string } = {}) {
+  const environmentDigest = setup.engagement.workerEnvironmentDigest;
+  if (!environmentDigest) throw new Error("The engagement pins no worker.");
+  return parseAssessmentAction({
+    actionId: patch.actionId ?? "shell", missionId: "m", runId: "r", engagementDigest: setup.engagement.digest,
+    planDigest: setup.plan.digest, phaseId: "surface", actorRole: "hal", actorId: "hal-a",
+    capabilityId: "shell.run", capabilityVersion: "1", parameters: { command, environmentDigest }, rationale: "Run a tool inside the worker",
+  });
 }
 
 export function fieldAction(setup: FieldSetup, patch: {

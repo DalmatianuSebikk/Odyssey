@@ -608,6 +608,11 @@ export class EngagementLedger {
           review.manifest.digest !== pin.manifestDigest || engagement.toolManifestDigest !== pin.manifestDigest ||
           review.manifest.environmentDigest !== pin.environmentDigest || engagement.workerEnvironmentDigest !== pin.environmentDigest)
         throw new Error("Reviewed command is unavailable or its pins have changed.");
+    } else if (action.capabilityId === "shell.run") {
+      // One shell line, admitted only by a started survey inside its pinned worker (ADR 0093).
+      if (engagement.profile !== "field-web" || action.actorRole !== "hal" || !engagement.workerEnvironmentDigest ||
+          action.parameters.environmentDigest !== engagement.workerEnvironmentDigest)
+        throw new Error("Shell execution is outside the authorized survey.");
     } else if (action.capabilityId !== "python.run") {
       const pin = action.parameters;
       if (isWebOperation(action.capabilityId) && isFieldWebParameters(pin)) {
@@ -753,10 +758,11 @@ export class EngagementLedger {
       const { engagement, plan } = this.currentPins(missionId, engagementId, action.planDigest);
       const phase = this.assertActionScope(action, engagement, plan);
       this.requireLease(action.missionId, action.runId, leaseToken, now);
-      if (action.capabilityId !== "python.run" && action.capabilityId !== "command.run" && action.capabilityId !== "mcp.invoke" && action.capabilityId !== "account.read" && action.capabilityId !== "control.inspect" && isWebOperation(action.capabilityId)) {
+      if (action.capabilityId !== "python.run" && action.capabilityId !== "command.run" && action.capabilityId !== "shell.run" && action.capabilityId !== "mcp.invoke" && action.capabilityId !== "account.read" && action.capabilityId !== "control.inspect" && isWebOperation(action.capabilityId)) {
         if (!this.loop(action.missionId, action.runId)) throw new Error("Web acquisition requires a durable scheduler lease.");
         const pin = action.parameters;
         const webReceipt = (receipt: AssessmentActionReceipt) => receipt.action.capabilityId !== "python.run" && receipt.action.capabilityId !== "command.run" &&
+          receipt.action.capabilityId !== "shell.run" &&
           receipt.action.capabilityId !== "mcp.invoke" && receipt.action.capabilityId !== "account.read" && receipt.action.capabilityId !== "control.inspect" && isWebOperation(receipt.action.capabilityId);
         const laboratoryWebReceipt = (receipt: AssessmentActionReceipt): receipt is AssessmentActionReceipt & { readonly action: WebAssessmentAction } =>
           webReceipt(receipt) && !isFieldWebParameters(receipt.action.parameters);
@@ -799,6 +805,14 @@ export class EngagementLedger {
         if (prior.some(receipt => receipt.action.capabilityId === "command.run")) throw new Error("A reviewed command has already been attempted in this phase.");
         const expected = this.webInputPins(missionId, engagementId, action.runId, phase);
         if (hashCanonicalValue(expected) !== hashCanonicalValue(action.parameters.inputs)) throw new Error("Command inputs must match successful owned web acquisitions in approved order.");
+      }
+      if (action.capabilityId === "shell.run") {
+        if (!this.loop(action.missionId, action.runId)) throw new Error("Shell execution requires a durable scheduler lease.");
+        if (bytes < 4096) throw new Error("Shell reservation does not cover bounded output and provenance.");
+        // The same line may run twice in a survey: a later observation can deserve the same command (ADR 0093).
+        const attempts = this.listActions(missionId, engagementId).filter(receipt => receipt.action.runId === action.runId &&
+          receipt.action.capabilityId === "shell.run" && receipt.action.parameters.command === action.parameters.command);
+        if (attempts.length >= FIELD_WEB_MAX_ATTEMPTS) throw new Error(`This command has already been attempted ${FIELD_WEB_MAX_ATTEMPTS} times in this run.`);
       }
       if (action.capabilityId === "mcp.invoke") {
         if (!this.loop(action.missionId, action.runId)) throw new Error("MCP invocation requires a durable scheduler lease.");
@@ -887,6 +901,11 @@ export class EngagementLedger {
     return this.commitActionEvidence(missionId, engagementId, actionId, evidence, now, persistEvidence, "python.run", success ? "succeeded" : "failed", leaseToken);
   }
 
+  commitShellEvidence(missionId: string, engagementId: string, actionId: string, evidence: EvidenceRecord,
+    now: IsoTimestamp, persistEvidence: (record: EvidenceRecord) => EvidenceRecord, success: boolean, leaseToken?: string): AssessmentActionReceipt {
+    return this.commitActionEvidence(missionId, engagementId, actionId, evidence, now, persistEvidence, "shell.run", success ? "succeeded" : "failed", leaseToken);
+  }
+
   commitCommandEvidence(missionId: string, engagementId: string, actionId: string, evidence: EvidenceRecord,
     now: IsoTimestamp, persistEvidence: (record: EvidenceRecord) => EvidenceRecord, leaseToken: string): AssessmentActionReceipt {
     const result = parseCommandResult(JSON.parse(evidence.rawContent));
@@ -966,7 +985,8 @@ export class EngagementLedger {
           evidence.provenance.sourceRevision !== receipt.actionDigest ||
           (receipt.action.capabilityId === "fixture.fetch" && (evidence.contentHash !== receipt.action.parameters.contentHash ||
             evidence.byteLength !== receipt.reservedBytes)) ||
-          (receipt.action.capabilityId === "python.run" && evidence.artifactKind !== "python-result")) {
+          (receipt.action.capabilityId === "python.run" && evidence.artifactKind !== "python-result") ||
+          (receipt.action.capabilityId === "shell.run" && evidence.artifactKind !== "field-command-result")) {
         throw new Error("Action result does not match the reservation.");
       }
       let failureReason = status === "failed" ? "Worker reported an unsuccessful execution." : null;
@@ -986,7 +1006,7 @@ export class EngagementLedger {
             (acquisition.outcome === "observed") !== (status === "succeeded")) throw new Error("Field web result does not match the authorized reservation.");
         if (acquisition.outcome === "observed" && acquisition.checks.length === 0) throw new Error("Observed field web evidence must carry its deterministic checks.");
         failureReason = status === "failed" ? `Field web acquisition outcome: ${acquisition.outcome}${acquisition.detail ? ` (${acquisition.detail})` : ""}.` : null;
-      } else if (receipt.action.capabilityId !== "python.run" && receipt.action.capabilityId !== "command.run" && receipt.action.capabilityId !== "mcp.invoke" && receipt.action.capabilityId !== "account.read" && receipt.action.capabilityId !== "control.inspect" && isWebOperation(receipt.action.capabilityId)) {
+      } else if (receipt.action.capabilityId !== "python.run" && receipt.action.capabilityId !== "command.run" && receipt.action.capabilityId !== "shell.run" && receipt.action.capabilityId !== "mcp.invoke" && receipt.action.capabilityId !== "account.read" && receipt.action.capabilityId !== "control.inspect" && isWebOperation(receipt.action.capabilityId)) {
         const acquisition = parseWebAcquisition(JSON.parse(evidence.rawContent));
         const resource = resolveWebResource(receipt.action.parameters.fixtureId, receipt.action.parameters.contentHash, receipt.action.capabilityId);
         if (!resource || acquisition.resourceId !== resource.fixtureId || acquisition.path !== resource.path || acquisition.operation !== resource.capabilityId ||
@@ -1063,6 +1083,18 @@ export class EngagementLedger {
           if (script.inputs.some(input => committed.find(item => item.evidenceId === input.evidenceId)?.contentHash !== input.contentHash))
             throw new Error("Field Python source evidence changed before result delivery.");
         }
+      }
+      if (receipt.action.capabilityId === "shell.run") {
+        // A survey command result must describe exactly the reserved line and worker, and the container must be gone.
+        const pin = receipt.action.parameters;
+        const result = JSON.parse(evidence.rawContent) as { command?: unknown; environmentDigest?: unknown; cleanupVerified?: unknown; status?: unknown; exitCode?: unknown };
+        if (engagement?.profile !== "field-web" || evidence.artifactKind !== "field-command-result" || evidence.mediaType !== "application/json" || evidence.basis !== "observed" ||
+            evidence.contentHash !== sha256Digest(evidence.rawContent) || evidence.provenance.sourceId !== "hal" || evidence.provenance.sourcePath !== null ||
+            evidence.provenance.acquisitionMethod !== "field-command-execution" || evidence.provenance.derivationLinks.length !== 0 || evidence.provenance.relationships.length !== 0 ||
+            result.command !== pin.command || result.environmentDigest !== pin.environmentDigest || result.cleanupVerified !== true ||
+            ((result.status === "succeeded" && result.exitCode === 0) !== (status === "succeeded")))
+          throw new Error("Field command result does not match the authorized reservation.");
+        failureReason = status === "failed" ? "Shell command execution was unsuccessful." : null;
       }
       const committed = persistEvidence(evidence);
       return this.writeActionOutcome(receipt, status, now, failureReason, committed.evidenceId);

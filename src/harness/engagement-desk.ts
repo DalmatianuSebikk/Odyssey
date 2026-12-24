@@ -7,7 +7,7 @@ import { ChandraSupervisor, createDefaultM0Policy, createFieldWebPolicy, createM
 import { createDefaultDomainRegistry, type StaticDomainRegistry } from "../discovery/index.ts";
 import { ENGAGEMENT_LAB_FIXTURE, ENGAGEMENT_LAB_FIXTURES, assessLabPythonResult } from "../discovery/engagement-laboratory.ts";
 import { WEB_LAB_RESOURCES, type WebOperation } from "../contracts/web-assessment.ts";
-import { DEFAULT_FIELD_DEPTH, FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_MAX_ACTIONS, FIELD_WEB_MAX_STEPS, FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_VALID_MINUTES, FIELD_WEB_WALL_MS, fieldDepthMethods, fieldScopeEntries, fieldWebDepth, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
+import { DEFAULT_FIELD_DEPTH, FIELD_WEB_JOB_RESERVATION_BYTES, FIELD_WEB_MAX_ACTIONS, FIELD_WEB_MAX_STEPS, FIELD_WEB_OUTPUT_TOKENS, FIELD_WEB_PYTHON_CAPABILITIES, FIELD_WEB_VALID_MINUTES, FIELD_WEB_WALL_MS, fieldDepthMethods, fieldScopeEntries, fieldWebDepth, isFieldWebEvidenceItem, parseFieldWebScope, type FieldDepth, FIELD_WEB_WORKER_EGRESS_ACTION } from "../contracts/field-web.ts";
 import { projectWebReport, renderReviewedWebReport } from "../views/assessment-report.ts";
 import { projectFieldWebReport, renderFieldWebReport } from "../views/field-web-report.ts";
 import { projectDeskCognition } from "./assessment-cognition.ts";
@@ -119,12 +119,12 @@ export interface ConfiguredFieldProvider {
   readonly transport?: HalTransport;
 }
 const FIELD_WEB_DESK_LIMITATIONS = [
-  "Live target: Odyssey's own requests are read-only GET and HEAD inside the approved origins; a Python script in the qualified worker reaches only those origins, through the audited proxy.",
+  "Live target: Odyssey's own requests stay inside the approved origins and go as far as the depth permits; a script or a shell command in the qualified worker reaches those origins only, through the audited proxy.",
   "Only derived, redacted observations reach the model; original responses stay on this machine.",
   "Checks and model review requests are observations for the operator, never confirmed vulnerabilities.",
 ] as const;
 const FIELD_WEB_PYTHON_LIMITATIONS = {
-  pinned: "Isolated Python runs only inside the qualified worker, reaching no host file; when the worker is qualified for network reach a script may contact only the declared origins through the audited proxy. Its output is derived interpretation, never verification.",
+  pinned: "Python and shell commands run only inside the qualified worker, reaching no host file; when the worker is qualified for network reach they may contact only the declared origins through the audited proxy. Their output is derived interpretation, never verification.",
   unavailable: "Isolated Python analysis is unavailable: no reviewed qualified worker was pinned to this mission.",
 } as const;
 
@@ -455,7 +455,9 @@ export class EngagementDesk {
       allowedSchemes: [...new Set(field.origins.map(origin => new URL(origin).protocol.replace(/:$/, "")))] as ("http" | "https")[],
       allowedMethods: fieldDepthMethods(fieldWebDepth(field)),
       allowedDataClasses: ["synthetic-evidence", FIELD_WEB_DATA_CLASS], limits, maxRetries: 0,
-      extraCapabilities: worker && engagement.workerEnvironmentDigest ? ["python.run"] : [] }))
+      // A survey command runs inside the same pinned worker (ADR 0093); a revision that does not admit it never offers it.
+      extraCapabilities: [...(worker && engagement.workerEnvironmentDigest ? ["python.run"] : []),
+        ...(worker && engagement.workerEnvironmentDigest && engagement.allowedCapabilities.includes("shell.run") ? ["shell.run"] : [])] }))
       : new ChandraSupervisor(engagement.localModel || engagement.localReviewer ? createM1ProviderPolicy({
         missionId, allowedFixtureRoots: [], allowedProviderHosts: ["127.0.0.1:11434"], allowedDataClasses: ["synthetic-evidence"],
         allowedCapabilities: allowed, limits, maxRetries: 0,
@@ -495,14 +497,16 @@ export class EngagementDesk {
     // Isolated Python joins the approved scope only when a reviewed qualified worker is present, and is then pinned to the engagement.
     const worker = this.fieldWorker();
     if (input.requireAnalysis && !worker) throw new Error("Required analysis requires a reviewed qualified local Docker worker.");
-    const capabilities = ["web.fetch", "web.inspect", ...(worker ? FIELD_WEB_PYTHON_CAPABILITIES : [])];
+    // A pinned worker brings scripts and the shell choice (ADR 0093).
+    const capabilities = ["web.fetch", "web.inspect", ...(worker ? [...FIELD_WEB_PYTHON_CAPABILITIES, "shell.run"] : [])];
     const revision = parseEngagementRevision({
       schemaVersion: "engagement-v1", missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, revision: 1, previousDigest: null,
       recordedAt: now, operatorIdentity: input.operator ?? FIELD_START_OPERATOR, kind: "penetration-testing", objective,
       authorization: { reference: input.authorization ?? `Operator started this field mission for ${input.fieldWeb.join(", ")}.`, validFrom: now, validUntil },
       profile: "field-web", fixtures, allowedCapabilities: capabilities, ...(worker ? { workerEnvironmentDigest: worker.qualification.environmentDigest } : {}),
       automation: input.automation ?? "phase",
-      limits: { actions, bytes: actions * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: input.maxSteps ?? FIELD_WEB_MAX_STEPS, wallMs: FIELD_WEB_WALL_MS },
+      limits: { actions, // Each action may reserve a whole worker job, so the byte budget covers that (ADR 0092).
+      bytes: actions * FIELD_WEB_JOB_RESERVATION_BYTES, steps: input.maxSteps ?? FIELD_WEB_MAX_STEPS, wallMs: FIELD_WEB_WALL_MS },
       providerData: input.localModel ? "local-only" : "configured-provider", ...(input.localModel ? { localModel: input.localModel } : {}), fieldScope: scope,
       ...(input.requireAnalysis ? { requiredAnalysis: true } : {}),
     });

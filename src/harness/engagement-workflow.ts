@@ -19,12 +19,12 @@ import { createCatalogueKnowledgeSource } from "../knowledge/catalogue-source.ts
 import { checkedReferences } from "../knowledge/interoperability.ts";
 import { compileContext } from "../ae35/compiler.ts";
 import { authorizeAssessmentAction, type ChandraSupervisor } from "../chandra/index.ts";
-import { parseAssessmentAction, type AssessmentAction, type PythonAssessmentAction, type CommandAssessmentAction, type McpAssessmentAction } from "../contracts/assessment-action.ts";
+import { parseAssessmentAction, type AssessmentAction, type PythonAssessmentAction, type CommandAssessmentAction, type McpAssessmentAction, type ShellAssessmentAction } from "../contracts/assessment-action.ts";
 import { deriveStableId, hashCanonicalValue, sha256Digest, strictRecord, getReasoningNodeId, type ContextProvenanceRecord, type EvidenceRecord, type IsoTimestamp, type RunRecord } from "../contracts/index.ts";
 import { ENGAGEMENT_LAB_DECLARATION, ENGAGEMENT_LAB_QUESTION, observeLabResponseRecords, observeLabPythonResult, assessLabPythonResult, describeLabPythonResult, LAB_PYTHON_OUTPUT_SCHEMA } from "../discovery/engagement-laboratory.ts";
 import { WEB_ENGAGEMENT_DECLARATION, WEB_ENGAGEMENT_QUESTION, WEB_PYTHON_OUTPUT_SCHEMA, observeWebResponseRecords, observeWebPythonResult, assessWebPythonResult, describeWebPythonResult } from "../discovery/web-engagement/index.ts";
 import { engagementMissionFamily, isFieldWeb, isWebLaboratory } from "../contracts/engagement.ts";
-import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_FAILURE_LIMIT, FIELD_WEB_WORKER_EGRESS_ACTION, FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, fieldDepthMethods, fieldWebDepth, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
+import { FIELD_WEB_EVIDENCE_MAX_BYTES, FIELD_WEB_FAILURE_LIMIT, FIELD_WEB_JOB_OUTPUT_BYTES, FIELD_WEB_JOB_TIMEOUT_MS, FIELD_WEB_WORKER_EGRESS_ACTION, FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, fieldDepthMethods, fieldWebDepth, isFieldWebEvidenceItem, isFieldWebParameters, parseFieldWebAcquisition, resolveFieldWebTarget } from "../contracts/field-web.ts";
 import { workerToolLines } from "../contracts/worker-tools.ts";
 import type { EgressAuditEntry } from "../execution/egress-proxy.ts";
 import type { AuditRecord } from "../contracts/types.ts";
@@ -129,7 +129,7 @@ export class EngagementWorkflow {
       pinned: { domainId: domain.declaration.domainId, domainRevision: domain.declaration.domainRevision,
         dcsVersion: domain.declaration.dcsVersion, questionId: domain.question.questionId,
         objective: engagement.objective, limits: this.supervisor.getPolicy().limits,
-        allowedCapabilities: [field ? "network.fetch" : isWebLaboratory(engagement.profile) ? "web.lab.read" : "fixture.read", "persistence.local", ...(engagement.workerEnvironmentDigest ? ["python.run"] : []), ...(engagement.localReviewer ? ["sal.review"] : []), ...(engagement.toolManifestDigest ? ["command.run"] : []), ...(engagement.mcpManifestDigest ? ["mcp.invoke"] : []), ...(engagement.accountGrant ? ["account.read"] : []), ...(engagement.controlArtifactDigest ? ["control.inspect"] : [])],
+        allowedCapabilities: [field ? "network.fetch" : isWebLaboratory(engagement.profile) ? "web.lab.read" : "fixture.read", "persistence.local", ...(engagement.workerEnvironmentDigest ? ["python.run"] : []), ...(engagement.allowedCapabilities.includes("shell.run") ? ["shell.run"] : []), ...(engagement.localReviewer ? ["sal.review"] : []), ...(engagement.toolManifestDigest ? ["command.run"] : []), ...(engagement.mcpManifestDigest ? ["mcp.invoke"] : []), ...(engagement.accountGrant ? ["account.read"] : []), ...(engagement.controlArtifactDigest ? ["control.inspect"] : [])],
         effectiveSettingsHash: hashCanonicalValue({ engagement: engagement.digest, plan: plan.digest }) },
     });
     const transition = this.supervisor.authorizeRunTransition({ missionId: engagement.missionId, run, toState: "running",
@@ -222,7 +222,7 @@ export class EngagementWorkflow {
 
   async executeWeb(engagementId: string, input: unknown, actor: { role: AssessmentAction["actorRole"]; id: string }, leaseToken: string, signal?: AbortSignal): Promise<void> {
     const action = parseAssessmentAction(input);
-    if (action.capabilityId === "python.run" || action.capabilityId === "command.run" || action.capabilityId === "mcp.invoke" || action.capabilityId === "account.read" || action.capabilityId === "control.inspect" || !isWebOperation(action.capabilityId) || !this.webAcquirer) throw new Error("Qualified web laboratory acquisition required.");
+    if (action.capabilityId === "python.run" || action.capabilityId === "command.run" || action.capabilityId === "shell.run" || action.capabilityId === "mcp.invoke" || action.capabilityId === "account.read" || action.capabilityId === "control.inspect" || !isWebOperation(action.capabilityId) || !this.webAcquirer) throw new Error("Qualified web laboratory acquisition required.");
     const { engagement, plan } = this.pins(engagementId);
     const resource = resolveWebResource(action.parameters.fixtureId, action.parameters.contentHash, action.capabilityId);
     if (!resource) throw new Error("Unknown web resource pin.");
@@ -409,6 +409,10 @@ export class EngagementWorkflow {
     return deriveStableId("pythonjob", [action.missionId, action.runId, action.actionId, action.parameters.scriptDigest]);
   }
 
+  private shellJobId(action: ShellAssessmentAction): string {
+    return deriveStableId("shelljob", [action.missionId, action.runId, action.actionId, sha256Digest(action.parameters.command)]);
+  }
+
   /** Explicit operator retry of scoped vault cleanup, with no new account dispatch. */
   async recoverAccount(engagementId: string, operator: string): Promise<void> {
     const { engagement } = this.pins(engagementId);
@@ -438,10 +442,10 @@ export class EngagementWorkflow {
   private async recoverInterrupted(run: RunRecord, engagementId: string): Promise<boolean> {
     if (!(await this.recoverAccountCredentials(run, engagementId))) return false;
     const unknown = this.store.engagements.listActions(run.missionId, engagementId).filter(a => a.action.runId === run.runId && a.status === "outcome-unknown" &&
-      (a.action.capabilityId === "python.run" || a.action.capabilityId === "command.run" || a.action.capabilityId === "mcp.invoke") && !a.reason?.includes("cleanup verified"));
+      (a.action.capabilityId === "python.run" || a.action.capabilityId === "command.run" || a.action.capabilityId === "mcp.invoke" || a.action.capabilityId === "shell.run") && !a.reason?.includes("cleanup verified"));
     for (const receipt of unknown) {
-      if (receipt.action.capabilityId !== "python.run" && receipt.action.capabilityId !== "command.run" && receipt.action.capabilityId !== "mcp.invoke") continue;
-      const jobId = receipt.action.capabilityId === "command.run" ? this.commandJobId(receipt.action) : receipt.action.capabilityId === "mcp.invoke" ? this.mcpJobId(receipt.action) : this.workerJobId(receipt.action);
+      if (receipt.action.capabilityId !== "python.run" && receipt.action.capabilityId !== "command.run" && receipt.action.capabilityId !== "mcp.invoke" && receipt.action.capabilityId !== "shell.run") continue;
+      const jobId = receipt.action.capabilityId === "shell.run" ? this.shellJobId(receipt.action) : receipt.action.capabilityId === "command.run" ? this.commandJobId(receipt.action) : receipt.action.capabilityId === "mcp.invoke" ? this.mcpJobId(receipt.action) : this.workerJobId(receipt.action);
       if (!this.worker?.recover || !(await this.worker.recover(jobId))) return false;
       this.store.engagements.markRecoveryVerified(run.missionId, engagementId, receipt.action.actionId);
     }
@@ -725,7 +729,7 @@ export class EngagementWorkflow {
       throw new Error(gate.reason);
     }
     // Reserve the worst-case JSON representation of bounded worker text plus provenance metadata.
-    const maxOutputBytes = 8192;
+    const maxOutputBytes = field ? FIELD_WEB_JOB_OUTPUT_BYTES : 8192;
     const reservedBytes = maxOutputBytes * 6 + 4096;
     let receipt: ReturnType<MonolithStore["engagements"]["reserveAction"]>;
     if (field) {
@@ -738,7 +742,7 @@ export class EngagementWorkflow {
       }
     } else receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, reservedBytes, now, leaseToken);
     const run = this.store.getRun(action.missionId, action.runId)!;
-    const timeoutMs = Math.min(60000, engagement.limits.wallMs - (Date.parse(now) - Date.parse(run.createdAt)),
+    const timeoutMs = Math.min(field ? FIELD_WEB_JOB_TIMEOUT_MS : 60000, engagement.limits.wallMs - (Date.parse(now) - Date.parse(run.createdAt)),
       Date.parse(engagement.authorization.validUntil) - Date.parse(now));
     const abort = new AbortController();
     const authorized = () => !abort.signal.aborted && !signal?.aborted && this.store.engagements.actionDispatchAllowed(action.missionId, engagementId, action.actionId, leaseToken, this.now());
@@ -749,7 +753,7 @@ export class EngagementWorkflow {
     const scope = field ? engagement.fieldScope : undefined;
     const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
       origins: scope.origins, methods: fieldDepthMethods(fieldWebDepth(scope)), excludePaths: scope.excludePaths,
-      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN } : undefined;
+      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, packageSources: true as const } : undefined;
     let result: PythonWorkerResult;
     try {
       if (timeoutMs < 100 || !authorized()) throw new Error("Python job expired before dispatch.");
@@ -793,6 +797,91 @@ export class EngagementWorkflow {
         record => this.store.ingestEvidence(action.missionId, action.runId, record).record, result.status === "succeeded" && result.exitCode === 0, leaseToken);
     } catch (error) {
       this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(), "Python outcome unavailable; reservation retained.", leaseToken);
+      this.store.engagements.markRecoveryVerified(action.missionId, engagementId, action.actionId);
+      throw error;
+    }
+    this.observeCommitted(this.currentRun(run), engagementId);
+    return null;
+  }
+
+  // A survey command: one shell line inside the qualified worker under the survey's proxy rules. A refusal ends the model step only.
+  async executeShell(engagementId: string, input: unknown, actor: { role: AssessmentAction["actorRole"]; id: string },
+    leaseToken: string, signal?: AbortSignal): Promise<string | null> {
+    const action = parseAssessmentAction(input);
+    const { engagement, plan } = this.pins(engagementId);
+    if (action.capabilityId !== "shell.run" || !isFieldWeb(engagement.profile)) throw new Error("Shell execution belongs to a started survey.");
+    const refuse = (reason: string) => "Proposal refused: " + reason;
+    if (!this.worker || action.parameters.environmentDigest !== this.worker.qualification.environmentDigest) return refuse("Qualified pinned worker required.");
+    const now = this.now();
+    const gate = authorizeAssessmentAction({ supervisor: this.supervisor, engagement, plan, action, actor, now });
+    if (!gate.allowed) {
+      this.store.recordAudit(gate.audit);
+      return `Proposal refused (${gate.reasonCode}): ${gate.reason}`;
+    }
+    // Reserve the worst-case JSON representation of bounded worker text plus provenance metadata.
+    const maxOutputBytes = FIELD_WEB_JOB_OUTPUT_BYTES;
+    let receipt: ReturnType<MonolithStore["engagements"]["reserveAction"]>;
+    try { receipt = this.store.engagements.reserveAction(action.missionId, engagementId, action, gate, maxOutputBytes * 6 + 4096, now, leaseToken); }
+    catch (error) {
+      const reason = (error instanceof Error ? error.message : "The command could not be reserved.").slice(0, 512);
+      this.store.recordAudit({ ...gate.audit, auditId: deriveStableId("aud", [gate.audit.auditId, "field-shell-reservation-denied"]), decidedAt: this.now(),
+        decision: "deny", reasonCode: "field-shell-reservation-denied", reason });
+      return refuse(reason);
+    }
+    const run = this.store.getRun(action.missionId, action.runId)!;
+    const timeoutMs = Math.min(FIELD_WEB_JOB_TIMEOUT_MS, engagement.limits.wallMs - (Date.parse(now) - Date.parse(run.createdAt)),
+      Date.parse(engagement.authorization.validUntil) - Date.parse(now));
+    const abort = new AbortController();
+    const authorized = () => !abort.signal.aborted && !signal?.aborted && this.store.engagements.actionDispatchAllowed(action.missionId, engagementId, action.actionId, leaseToken, this.now());
+    const stop = () => abort.abort();
+    signal?.addEventListener("abort", stop, { once: true });
+    const poll = setInterval(() => { if (!authorized()) stop(); }, 100);
+    // The command reaches the network only when the worker qualified for the survey proxy, and then only the declared origins and package sources.
+    const scope = engagement.fieldScope;
+    const egress = scope && this.worker.qualification.checks.egressProxy === true ? {
+      origins: scope.origins, methods: fieldDepthMethods(fieldWebDepth(scope)), excludePaths: scope.excludePaths,
+      requestsPerMinutePerOrigin: FIELD_WEB_WORKER_RATE_PER_MINUTE_PER_ORIGIN, packageSources: true as const } : undefined;
+    const command = action.parameters.command;
+    let result: PythonWorkerResult;
+    try {
+      if (timeoutMs < 100 || !authorized()) throw new Error("Shell job expired before dispatch.");
+      result = await this.worker.execute({ jobId: this.shellJobId(action), scriptDigest: sha256Digest(command), sourceDigest: sha256Digest(""),
+        source: "", command, inputs: [], timeoutMs, maxOutputBytes, ...(egress ? { egress } : {}) }, abort.signal, authorized);
+    } catch (error) {
+      this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(), "Worker outcome unavailable; reservation retained.", leaseToken);
+      throw error;
+    } finally { clearInterval(poll); signal?.removeEventListener("abort", stop); }
+    if (result.cleanupVerified !== true || !["succeeded", "failed", "timed-out", "cancelled", "output-limit", "worker-error"].includes(result.status) ||
+        !Number.isSafeInteger(result.durationMs) || result.durationMs < 0 ||
+        (result.exitCode !== null && (!Number.isSafeInteger(result.exitCode) || result.exitCode < 0 || result.exitCode > 255)) ||
+        (result.status === "succeeded" && result.exitCode !== 0) ||
+        typeof result.stdout !== "string" || typeof result.stderr !== "string" ||
+        new TextEncoder().encode(result.stdout + result.stderr).length > maxOutputBytes) {
+      this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(),
+        "Worker response or cleanup could not be verified.", leaseToken);
+      if (result.cleanupVerified === true) this.store.engagements.markRecoveryVerified(action.missionId, engagementId, action.actionId);
+      throw new Error("Worker response or cleanup could not be verified.");
+    }
+    const finishedAt = this.now();
+    // Each proxy decision becomes an audit record under the same mission and run as the command it served.
+    for (const [index, entry] of (result.egress?.entries ?? []).entries()) this.store.recordAudit(workerEgressAudit(gate.audit, entry, index, finishedAt));
+    const egressSummary = workerEgressSummary(result.egress?.entries ?? []);
+    const payload = JSON.stringify({ status: result.status, exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr,
+      durationMs: result.durationMs, cleanupVerified: result.cleanupVerified, command, environmentDigest: action.parameters.environmentDigest,
+      ...(egressSummary ? { egress: egressSummary } : {}) });
+    const evidence: EvidenceRecord = {
+      evidenceId: deriveStableId("ev", [action.missionId, action.runId, receipt.actionDigest]),
+      missionId: action.missionId, runId: action.runId, artifactKind: "field-command-result", mediaType: "application/json",
+      basis: "observed", synthetic: false, trustClass: "untrusted-artifact",
+      contentHash: sha256Digest(payload), byteLength: new TextEncoder().encode(payload).length, rawContent: payload,
+      provenance: { sourceId: "hal", sourceRevision: receipt.actionDigest, sourcePath: null,
+        acquisitionMethod: "field-command-execution", capturedAt: null, ingestedAt: finishedAt, derivationLinks: [], relationships: [] },
+    };
+    try {
+      this.store.engagements.commitShellEvidence(action.missionId, engagementId, action.actionId, evidence, finishedAt,
+        record => this.store.ingestEvidence(action.missionId, action.runId, record).record, result.status === "succeeded" && result.exitCode === 0, leaseToken);
+    } catch (error) {
+      this.store.engagements.markActionUnknown(action.missionId, engagementId, action.actionId, this.now(), "Shell outcome unavailable; reservation retained.", leaseToken);
       this.store.engagements.markRecoveryVerified(action.missionId, engagementId, action.actionId);
       throw error;
     }
@@ -960,7 +1049,7 @@ export class EngagementWorkflow {
     const fixturePins = phase.fixtureIds.map(id => engagement.fixtures.find(f => f.fixtureId === id)!);
     const originals = fixturePins.flatMap(pin => {
       if (web) {
-        const acquired = actions.find(a => a.action.capabilityId !== "python.run" && a.action.capabilityId !== "command.run" && a.action.capabilityId !== "mcp.invoke" && a.action.capabilityId !== "account.read" && a.action.capabilityId !== "control.inspect" && isWebOperation(a.action.capabilityId) &&
+        const acquired = actions.find(a => a.action.capabilityId !== "python.run" && a.action.capabilityId !== "command.run" && a.action.capabilityId !== "shell.run" && a.action.capabilityId !== "mcp.invoke" && a.action.capabilityId !== "account.read" && a.action.capabilityId !== "control.inspect" && isWebOperation(a.action.capabilityId) &&
           a.action.parameters.fixtureId === pin.fixtureId && a.status === "succeeded");
         const artifact = evidence.find(e => e.evidenceId === acquired?.evidenceId && e.artifactKind === "response" && e.synthetic);
         return artifact ? [artifact] : [];
@@ -1371,7 +1460,7 @@ export class EngagementWorkflow {
           return run;
         }
         const proposal = result.output.capabilityProposals[0] ?? null;
-        const action = proposal && (["fixture.fetch", "python.run", "command.run", "mcp.invoke", "account.read", "control.inspect"].includes(proposal.capabilityId) || isWebOperation(proposal.capabilityId))
+        const action = proposal && (["fixture.fetch", "python.run", "command.run", "shell.run", "mcp.invoke", "account.read", "control.inspect"].includes(proposal.capabilityId) || isWebOperation(proposal.capabilityId))
           ? this.fromHalProposal(engagementId, run.runId, step.phaseId, proposal, result.adapterIdentity.adapterId, step.sequence) : null;
         step = this.store.engagements.recordStepProposal(run.missionId, run.runId, step.sequence, token, this.now(),
           { intent: result.output.assessmentIntent, rationale: result.output.assessmentRationale,
@@ -1432,6 +1521,7 @@ export class EngagementWorkflow {
       else if (step.action?.capabilityId === "command.run") await this.executeCommand(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (step.action?.capabilityId === "mcp.invoke") await this.executeMcp(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (step.action?.capabilityId === "account.read" || step.action?.capabilityId === "control.inspect") await this.executeProfile(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
+      else if (step.action?.capabilityId === "shell.run") refusal = await this.executeShell(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (step.action?.capabilityId === "python.run") refusal = await this.executePython(engagementId, step.action, { role: "hal", id: step.actorId }, token, signal);
       else if (isCognitiveCapability(step.proposal.capabilityId)) {
         const proposal = step.proposal;

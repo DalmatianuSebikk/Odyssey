@@ -45,11 +45,37 @@ test("normal chat runs pinned Python in the isolated worker and repairs one veri
     const result=await s.chat(ops,"Analyze these synthetic values.");
     expect(result.ok).toBe(true);expect(calls).toBe(2);expect(s.bodies).toHaveLength(3);
     expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_python"]);
-    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);expect(JSON.stringify(s.bodies[2].messages.at(-1))).toContain("additional tool actions remain");
+    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);expect(JSON.stringify(s.bodies[2].messages.at(-1))).toContain("additional tool actions remain");
     expect(result.result?.providerUsage?.input).toBe(36);expect(result.result?.providerUsage?.output).toBe(12);
     expect(s.store.unresolvedChatPython(mission)).toEqual([]);
     expect(s.store.listAudit(mission).filter(row=>row.action==="chat.operational-result")).toHaveLength(2);
     expect(s.fetches.every(x=>x.startsWith("http://127.0.0.1:11434/api/tags"))).toBe(true);
+  }finally{s.store.close();}
+});
+
+test("a shell command runs inside the worker, on its default network when qualified, and returns stdout and stderr as data",async()=>{
+  const s=fixture();const jobs:Parameters<PythonWorker["execute"]>[0][]=[];let current:(() => boolean) | undefined;
+  const digest=sha256Digest("environment");
+  const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true,bridgeNetwork:true}},
+    async execute(job,_signal,authorized){current=authorized;jobs.push(job);return jobs.length===1?{status:"failed",stdout:"301 Moved\n",stderr:"libcurl: notice\n",exitCode:22,durationMs:3,cleanupVerified:true}:{status:"succeeded",stdout:"ok\n",stderr:"",exitCode:0,durationMs:3,cleanupVerified:true};}};
+  try{
+    const ops=new OperationalTools(s.store,{worker,online:false,fetchImpl:s.fetchImpl});
+    // A tool's stderr is where it reports: both streams return on every route, within the output limit (ADR 0093).
+    // A non-zero exit is an unverified result, so the turn continues with one repair of the same tool.
+    s.replies.push(s.call("odyssey_command",{command:"curl -s -o /dev/null -w '%{http_code}' http://host.docker.internal:3000/",timeoutMs:15000,maxOutputBytes:4096}),s.call("odyssey_command",{command:"printf ok"}),s.reply("The origin answers 301."));
+    const result=await s.chat(ops,"Ask the target how it answers from inside the worker.");
+    expect(result.ok).toBe(true);expect(jobs).toHaveLength(2);
+    const job=jobs[0]!;expect(job.command).toBe("curl -s -o /dev/null -w '%{http_code}' http://host.docker.internal:3000/");expect(job.source).toBe("");expect(job.scriptDigest).toBe(sha256Digest(job.command!));
+    expect(job.timeoutMs).toBe(15000);expect(job.maxOutputBytes).toBe(4096);expect(job.network).toBe("bridge");expect(current?.()).toBe(true);
+    const message=JSON.parse(s.bodies[1].messages.find((m:any)=>m.role==="tool").content);
+    expect(message).toMatchObject({status:"failed",exitCode:22,stdout:"301 Moved\n",stderr:"libcurl: notice\n"});
+    const receipts=s.store.listAudit(mission).filter(row=>row.action==="chat.command-receipt");
+    // Both receipts are recorded; rows that share a timestamp are not time-ordered, so compare as a set.
+    expect(receipts.map(row => String(row.metadata.command)).sort()).toEqual(["curl -s -o /dev/null -w '%{http_code}' http://host.docker.internal:3000/", "printf ok"]);
+    expect(s.store.unresolvedChatPython(mission)).toEqual([]);
+    // Defaults: sixty seconds and eight KiB.
+    expect(jobs[1]!.command).toBe("printf ok");expect(jobs[1]!.timeoutMs).toBe(60000);expect(jobs[1]!.maxOutputBytes).toBe(8192);expect(jobs[1]!.network).toBe("bridge");
+    expect(String(s.bodies[2].messages.findLast((m:any)=>m.role==="tool").content)).toContain('"stdout":"ok\\n"');
   }finally{s.store.close();}
 });
 
@@ -183,7 +209,7 @@ test("worker binary diagnostics are informational and grant no network capabilit
     const report=operationalCapabilityReport(profile,ops,()=>"ask");
     expect(report).toContain("curl 8.14.1 verified in the isolated image");
     expect(report).toContain("Offline-job isolation is verified");
-    expect(report).toContain("Direct network for chat Python is unavailable on this worker");
+    expect(report).toContain("Direct network for chat Python and shell commands is unavailable on this worker");
     expect(ops.definitions().some(tool=>tool.name==="curl")).toBe(false);
   }finally{s.store.close();}
 });
@@ -195,10 +221,10 @@ test("a Docker availability follow-up exposes read-only runtime status without g
     const ops=new OperationalTools(s.store,{worker,online:false,fetchImpl:s.fetchImpl});
     s.replies.push(s.call("odyssey_harness_status",{topic:"tools"}),s.reply("The isolated worker is configured."));
     expect((await s.chat(ops,"Try again now, Docker should be online.")).ok).toBe(true);
-    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[0].tools.map((tool:any)=>tool.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
     const response=JSON.parse(s.bodies[1].messages.find((message:any)=>message.role==="tool").content);
     expect(response.dockerWorker).toEqual({qualified:true,networkIsolationVerified:true});
-    expect(response.liveAssessment).toContain("read-only field workflow");
+    expect(response.liveAssessment).toContain("Operator-started field survey");
     expect(s.fetches).toEqual([]);
   }finally{s.store.close();}
 });
@@ -262,9 +288,9 @@ test("GLM native tool calls run local Python, minimize failure output and permit
     const result=await s.chat(ops,"Run Python to sum [1,2,3].");
     expect(result.ok).toBe(true);expect(calls).toBe(2);expect(s.bodies).toHaveLength(3);
     expect(s.fetches).toEqual([]);expect(s.classes).toEqual(["operator-conversation","operator-tool-result","operator-tool-result"]);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(s.bodies.every(b=>b.thinking.clear_thinking===true)).toBe(true);
-    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[2].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(JSON.stringify(s.bodies)).not.toContain("GUEST-DIAGNOSTIC");expect(JSON.stringify(s.bodies)).not.toContain("PRIVATE-GUEST-FAILURE");
     const data=s.bodies[2].messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content));
     expect(data[0]).toMatchObject({status:"failed",errorType:"NameError"});expect(data[1]).toMatchObject({status:"succeeded",stdout:"6\n"});
@@ -294,7 +320,7 @@ test("GLM may retrieve a named public CVE online and reuse the offline cache",as
     expect((await s.chat(online,`Analyze ${id} with public advisory intelligence.`)).ok).toBe(true);
     expect((await s.chat(offline,`Cached ${id}?`)).ok).toBe(true);
     expect(s.fetches).toEqual([`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${id}`]);
-    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[0].reasoning_effort).toBeUndefined();expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(s.bodies[0].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);expect(s.bodies[0].reasoning_effort).toBeUndefined();expect(s.bodies[1].tools.map((x:any)=>x.function.name)).toEqual(["odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(JSON.parse(s.bodies[3].messages.find((m:any)=>m.role==="tool").content).status).toBe("cached");
     // Normal reasoning stays on while Python is offered; deterministic lookups alone run low.
     const lookup=new OperationalTools(s.store,{online:false,fetchImpl:s.fetchImpl});
@@ -367,7 +393,7 @@ test("exploration serializes native GLM batches and permits another distinct too
     s.replies.push(nativeBatch(s,[{name:"odyssey_python",args:{source:"import json,sys; print(json.dumps({'sum':sum(json.load(sys.stdin))}))",data:"[1,2,3]",entrypoint:"script",timeoutMs:15000,maxOutputBytes:4096}},{name:"odyssey_verify_detection",args:{cases:[{id:"A",expected:true,observed:false}]}}]),s.call("odyssey_cve_lookup",{id,source:"nvd"}),s.reply("Three tool results."));
     const result=await s.chat(ops,"/explore Investigate these synthetic cases using the tools.");
     expect(result.ok).toBe(true);expect(calls).toBe(1);expect(s.fetches).toEqual([`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${id}`]);
-    expect(s.bodies[0].tools).toHaveLength(4);expect(s.bodies[1].tools).toHaveLength(4);expect(s.bodies[2].tools).toBeUndefined();
+    expect(s.bodies[0].tools).toHaveLength(5);expect(s.bodies[1].tools).toHaveLength(5);expect(s.bodies[2].tools).toBeUndefined();
     expect(s.bodies[1].messages.filter((m:any)=>m.role==="tool")).toHaveLength(2);
     expect(s.store.listAudit(mission).filter(row=>row.action==="chat.operational-result")).toHaveLength(3);
     expect(result.result?.providerUsage?.input).toBe(36);
@@ -574,7 +600,7 @@ test("every turn offers every granted tool; wording never hides one",async()=>{
     const message="HAL, this will be your first mission. You are going to do a penetration testing assessment on http://127.0.0.1:3000";
     const request={mode:"conversation",missionId:mission,runId:null,messages:[{role:"operator",content:message}],allowedCapabilities:[...ops.capabilities()]} as unknown as HalModelRequest;
     const plan=ops.plan(request);
-    expect(plan.definitions.map(tool=>tool.name)).toEqual(["odyssey_propose_workflow","odyssey_harness_status","odyssey_python","odyssey_cve_lookup","odyssey_verify_detection"]);
+    expect(plan.definitions.map(tool=>tool.name)).toEqual(["odyssey_propose_workflow","odyssey_harness_status","odyssey_python","odyssey_command","odyssey_cve_lookup","odyssey_verify_detection"]);
     expect(plan.steps).toBe(4);expect(plan.definitions.every(tool=>tool.description.length>20)).toBe(true);
     // A request capability still withholds its tool, and the turn budget stays the configured one.
     expect(ops.plan({...request,allowedCapabilities:[CHAT_HARNESS_STATUS_CAPABILITY]}).definitions.map(tool=>tool.name)).toEqual(["odyssey_harness_status"]);

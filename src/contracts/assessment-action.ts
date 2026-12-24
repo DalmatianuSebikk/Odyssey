@@ -33,14 +33,25 @@ export type PythonAssessmentAction = AssessmentActionBase & {
 export type WebAssessmentAction = AssessmentActionBase & { readonly capabilityId: WebOperation; readonly parameters: FixturePin | FieldWebParameters };
 export type CommandAssessmentAction = AssessmentActionBase & { readonly capabilityId: "command.run"; readonly parameters: CommandParameters };
 export type McpAssessmentAction = AssessmentActionBase & { readonly capabilityId: "mcp.invoke"; readonly parameters: McpInvokeParameters };
+/** A survey command: one shell line inside the worker the survey pinned (ADR 0093). */
+export const SHELL_COMMAND_MAX_CHARS = 16384;
+export type ShellParameters = { readonly command: string; readonly environmentDigest: Sha256Digest };
+export function parseShellParameters(value: unknown): ShellParameters {
+  const p = strictRecord(value, ["command", "environmentDigest"], "shell parameters");
+  if (typeof p.command !== "string" || p.command.trim().length === 0 || p.command.length > SHELL_COMMAND_MAX_CHARS ||
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(p.command))
+    throw new Error("A shell command is one to sixteen thousand characters of text without control characters.");
+  return { command: p.command, environmentDigest: engagementHash(p.environmentDigest, "worker environment") };
+}
+export type ShellAssessmentAction = AssessmentActionBase & { readonly capabilityId: "shell.run"; readonly parameters: ShellParameters };
 export type AccountAssessmentAction = AssessmentActionBase & { readonly capabilityId: "account.read"; readonly parameters: AccountReadParameters };
 export type ControlAssessmentAction = AssessmentActionBase & { readonly capabilityId: "control.inspect"; readonly parameters: ControlInspectParameters };
-export type AssessmentAction = AccountAssessmentAction | ControlAssessmentAction | McpAssessmentAction | FixtureAssessmentAction | PythonAssessmentAction | WebAssessmentAction | CommandAssessmentAction;
+export type AssessmentAction = AccountAssessmentAction | ControlAssessmentAction | McpAssessmentAction | FixtureAssessmentAction | PythonAssessmentAction | WebAssessmentAction | CommandAssessmentAction | ShellAssessmentAction;
 
 export function parseAssessmentAction(input: unknown): AssessmentAction {
   const r = strictRecord(input, ["actionId", "missionId", "runId", "engagementDigest", "planDigest", "phaseId",
     "actorRole", "actorId", "capabilityId", "capabilityVersion", "parameters", "rationale"], "action");
-  if ((r.capabilityId !== "fixture.fetch" && r.capabilityId !== "python.run" && r.capabilityId !== "command.run" && r.capabilityId !== "mcp.invoke" && r.capabilityId !== "account.read" && r.capabilityId !== "control.inspect" && !isWebOperation(r.capabilityId)) || r.capabilityVersion !== "1") {
+  if ((r.capabilityId !== "fixture.fetch" && r.capabilityId !== "python.run" && r.capabilityId !== "command.run" && r.capabilityId !== "shell.run" && r.capabilityId !== "mcp.invoke" && r.capabilityId !== "account.read" && r.capabilityId !== "control.inspect" && !isWebOperation(r.capabilityId)) || r.capabilityVersion !== "1") {
     throw new Error("Unsupported assessment capability or version.");
   }
   if (r.actorRole !== "hal" && r.actorRole !== "sal" && r.actorRole !== "operator") throw new Error("Invalid actor role.");
@@ -58,6 +69,7 @@ export function parseAssessmentAction(input: unknown): AssessmentAction {
     if (parameters.inputs.some(pin => pin.runId !== base.runId)) throw new Error("MCP input run mismatch.");
     return { ...base, capabilityId: "mcp.invoke", parameters };
   }
+  if (r.capabilityId === "shell.run") return { ...base, capabilityId: "shell.run", parameters: parseShellParameters(r.parameters) };
   if (r.capabilityId === "command.run") {
     const parameters = parseCommandParameters(r.parameters);
     if (parameters.inputs.some(pin => pin.runId !== base.runId)) throw new Error("Command input run mismatch.");

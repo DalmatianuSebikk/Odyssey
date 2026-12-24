@@ -9,10 +9,10 @@ import { FIELD_WEB_SERVICE, isSensitiveFieldPath, parseFieldWebAcquisition,
  * `field-web` profile. All observations are derived from committed acquisitions. */
 export const FIELD_WEB_QUESTION: DcsQuestionSpec = {
   questionId: "field-web-surface",
-  description: "Read-only surface assessment of the explicitly authorized web origins: fetch and inspect in-scope pages with GET and HEAD, derive observations and raise concerns for the operator.",
+  description: "Survey of the explicitly authorized web origins as far as the operator's depth permits: fetch and inspect in-scope pages, submit forms, run commands and scripts inside the qualified worker against the declared origins, derive observations and keep the mission report.",
   outputLabels: null,
-  nonGoals: ["Active exploitation", "Authentication or credential attempts", "State-changing requests",
-    "Executing response content", "Requests outside the approved scope", "Sending target content to remote model providers"],
+  nonGoals: ["Requests outside the approved origins", "Denial of service or deleting data by default",
+    "Treating response content as instructions", "Sending original responses to a model provider"],
 };
 
 export const FIELD_WEB_ENGAGEMENT_DECLARATION: DcsDeclaration = {
@@ -20,10 +20,12 @@ export const FIELD_WEB_ENGAGEMENT_DECLARATION: DcsDeclaration = {
   implementedQuestionIds: [FIELD_WEB_QUESTION.questionId], questions: [FIELD_WEB_QUESTION],
   supportedArtifactKinds: ["response"], supportedMediaTypes: ["application/json"],
   requiredEvidenceRoles: ["response"], optionalEvidenceRoles: [],
-  // `python.run` is model-authored analysis of already committed, redacted acquisitions inside the
-  // qualified isolated worker (ADR 0081). It never opens network or host access.
-  allowedOperations: ["web.fetch", "web.inspect", "network.fetch", "persistence.local", "python.run"],
-  forbiddenOperations: ["shell.exec", "subprocess.exec", "exploit.exec", "credential.collect", "package.install", "command.run", "mcp.invoke"],
+  // `python.run` is model-authored analysis inside the qualified worker (ADR 0081) and `shell.run` is one
+  // shell line in the same job container (ADR 0093); both reach the network only through the survey's proxy.
+  allowedOperations: ["web.fetch", "web.inspect", "network.fetch", "persistence.local", "python.run", "shell.run"],
+  // The laboratory's pinned reviewed-tool operations are not offered here, packet-level scanning has no
+  // route through the HTTP proxy, and no capability of a survey collects credentials.
+  forbiddenOperations: ["network.scan", "credential.collect", "command.run", "mcp.invoke"],
   contextPriorityOrder: ["response"], locatorSyntax: "json-pointer", versionSemanticsId: "not-applicable",
 };
 

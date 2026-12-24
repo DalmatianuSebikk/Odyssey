@@ -5,7 +5,7 @@ import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { EngagementDesk, localAssessmentRuntime, standardFieldObjective } from "../../src/harness/engagement-desk.ts";
 import type { ConfiguredFieldProvider } from "../../src/harness/engagement-desk.ts";
 import { FIELD_WEB_DATA_CLASS, M1_PROVIDER_INFERENCE_CAPABILITY } from "../../src/chandra/index.ts";
-import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_WORKER_EGRESS_ACTION } from "../../src/contracts/field-web.ts";
+import { FIELD_WEB_DATA_BOUNDARY_NOTICE, FIELD_WEB_JOB_OUTPUT_BYTES, FIELD_WEB_WORKER_EGRESS_ACTION } from "../../src/contracts/field-web.ts";
 import { buildFieldWebMenuMessages } from "../../src/hal/provider/field-web-menu.ts";
 import type { HalDomainReasoningRequest, HalEvidenceItem, HalHttpRequest, HalModelAdapter, HalTransport, ProviderProfile } from "../../src/hal/index.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
@@ -250,7 +250,8 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
   const later = fieldDesk(store, { ...options, qualify: async () => worker }, model);
   try {
     const created = await desk.createField(INPUT);
-    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", "script.create", "script.revise", "python.run"]);
+    // A qualified worker also brings the survey's shell command capability (ADR 0093).
+    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", "script.create", "script.revise", "python.run", "shell.run"]);
     expect(created.engagement.workerEnvironmentDigest).toBe(environment);
     expect(created.plan?.phases[0]?.capabilities).toEqual(created.engagement.allowedCapabilities);
     expect(created.pythonExecution).toBe("qualified");
@@ -270,7 +271,9 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
     expect(job.source).toBe(SCRIPT_SOURCE);
     expect(job.sourceDigest).toBe(sha256Digest(SCRIPT_SOURCE));
     expect(job.scriptDigest).toBe(pythonOf(seen[2]!)!.scripts[0]!.digest);
-    expect(job.maxOutputBytes).toBe(8192);
+    // A survey's script gets the plan's job limits: output up to 64 KiB and up to ten minutes (ADR 0092).
+    expect(job.maxOutputBytes).toBe(FIELD_WEB_JOB_OUTPUT_BYTES);
+    expect(job.timeoutMs).toBeGreaterThan(60000);
     // A worker not qualified for egress grants a script no network at all.
     expect(job.egress).toBeUndefined();
     // Dispatch stays behind the CHANDRA capability check polled while the job runs.
@@ -340,7 +343,8 @@ test("a worker qualified for egress receives the survey's network rules and ever
     expect(status.runs.at(-1)?.state).toBe("completed");
     // The rules are the pinned scope: its origins, the depth's methods, its excluded paths, the bounded rate.
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]!.egress).toEqual({ origins: ["https://target.example"], methods: ["*"], excludePaths: [], requestsPerMinutePerOrigin: 120 });
+    // A survey job may also install the Python packages it needs from PyPI, through the same proxy.
+    expect(jobs[0]!.egress).toEqual({ origins: ["https://target.example"], methods: ["*"], excludePaths: [], requestsPerMinutePerOrigin: 120, packageSources: true });
     const runId = status.runs.at(-1)!.runId;
     const audits = store.listAudit(INPUT.missionId, runId).filter(audit => audit.action === FIELD_WEB_WORKER_EGRESS_ACTION);
     expect(audits.map(audit => [audit.category, audit.decision, audit.reasonCode ?? null])).toEqual([

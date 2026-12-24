@@ -79,6 +79,14 @@ export const fieldMenuChoice = (
   };
 
 export const fieldDone: FieldScript = () => ({ ...fieldBase(), assessmentIntent: "done", assessmentRationale: "The offered surface is covered.", capabilityProposals: [] });
+/** A model that runs one shell line inside the survey's worker through the standing command choice (ADR 0093). */
+export const fieldCommand = (command: string, reason = "Run a tool inside the worker against the origin."): FieldScript =>
+  request => {
+    const choice = fieldChoice("command")(request.assessmentStep!.menu as FieldMenu);
+    return { ...fieldBase(), assessmentIntent: "continue", assessmentRationale: reason,
+      capabilityProposals: [{ proposalId: "proposal-" + String(request.assessmentStep!.step), capabilityId: "shell.run", missionId: request.missionId, runId: request.runId,
+        rationale: reason, parameters: { ...choice.parameters, command } }] };
+  };
 export const fieldSeekReview = (rationale: string): FieldScript => () => ({ ...fieldBase(), assessmentIntent: "seek-review", assessmentRationale: rationale, capabilityProposals: [] });
 
 export const FIELD_FORM_PAGE = '<html><head><title>Target</title></head><body><p>Welcome to the target</p><a href="/about">About</a><a href="/private/page">Private</a>'

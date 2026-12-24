@@ -76,6 +76,15 @@ export interface FieldWebObservation {
   readonly failedChecks: readonly string[];
   readonly evidenceId: string;
 }
+/** One shell line the survey's model ran inside the worker, with the bounded output the worker returned. */
+export interface FieldWebCommand {
+  readonly evidenceId: string;
+  readonly command: string;
+  readonly status: string;
+  readonly exitCode: number | null;
+  readonly output: string;
+}
+
 export interface FieldWebReport {
   readonly schemaVersion: "field-web-report-v1";
   readonly engagementDigest: Sha256Digest;
@@ -96,6 +105,9 @@ export interface FieldWebReport {
   readonly publicAdvisories?: readonly {referenceId:string;source:string;sourceDigest:string|null;content:string;applicability:"unknown"}[];
   /** Isolated Python results of this run, oldest first. */
   readonly analyses: readonly FieldWebAnalysis[];
+  /** Shell commands this run executed inside the worker, oldest first (ADR 0093). Kept outside the hashed body:
+   * a report projected before commands existed keeps its digest. */
+  readonly commands?: readonly FieldWebCommand[];
   readonly limitations: readonly string[];
   readonly digest: Sha256Digest;
 }
@@ -111,6 +123,22 @@ function fieldEvidenceOf(evidence: readonly EvidenceRecord[], runId: string) {
     if (!parsed || typeof parsed !== "object" || (parsed as { schemaVersion?: unknown }).schemaVersion !== "field-web-acquisition-v1") return [];
     try { return [{ evidenceId: item.evidenceId, ingestedAt: item.provenance.ingestedAt, acquisition: parseFieldWebAcquisition(parsed) }]; } catch { return []; }
   }).sort((a, b) => a.ingestedAt.localeCompare(b.ingestedAt) || a.evidenceId.localeCompare(b.evidenceId));
+}
+
+/** Only the bounded command receipt is read: the line, its status and the output the worker returned. */
+function commandsOf(evidence: readonly EvidenceRecord[], runId: string): FieldWebCommand[] {
+  return evidence.filter(item => item.runId === runId && item.artifactKind === "field-command-result")
+    .slice().sort((a, b) => a.provenance.ingestedAt.localeCompare(b.provenance.ingestedAt) || a.evidenceId.localeCompare(b.evidenceId))
+    .flatMap(item => {
+      let parsed: unknown;
+      try { parsed = JSON.parse(item.rawContent); } catch { return []; }
+      if (!parsed || typeof parsed !== "object") return [];
+      const result = parsed as Record<string, unknown>;
+      if (typeof result.command !== "string" || typeof result.status !== "string" || typeof result.stdout !== "string" || typeof result.stderr !== "string") return [];
+      return [{ evidenceId: item.evidenceId, command: result.command.slice(0, 400), status: result.status,
+        exitCode: typeof result.exitCode === "number" ? result.exitCode : null,
+        output: [result.stdout, result.stderr].filter(part => part !== "").join(" … ").replace(/\s+/g, " ").trim().slice(0, 1024) }];
+    });
 }
 
 /** Only the bounded worker receipt is read; the script source and its input acquisitions never enter the report. */
@@ -146,6 +174,7 @@ export function projectFieldWebReport(input: {
     isFieldWebParameters(receipt.action.parameters));
   const acquired = fieldEvidenceOf(input.evidence, run.runId);
   const analyses = analysesOf(input.evidence, run.runId);
+  const commands = commandsOf(input.evidence, run.runId);
   const originOf = (scopeId: string) => scope.origins[Number(scopeId.slice("scope-".length))] ?? scopeId;
 
   const observations: FieldWebObservation[] = acquired.map(({ evidenceId, acquisition }) => ({
@@ -211,7 +240,7 @@ export function projectFieldWebReport(input: {
     },
     observations, findings, reviewRequests, ...(input.publicAdvisories?.length?{publicAdvisories:input.publicAdvisories.map(ref=>({referenceId:ref.referenceId,source:ref.sourceId,sourceDigest:ref.sourceRevision,content:ref.content,applicability:"unknown" as const}))}:{}), analyses, limitations: analyses.length ? [...FIELD_WEB_REPORT_LIMITATIONS, FIELD_WEB_PYTHON_LIMITATION] : FIELD_WEB_REPORT_LIMITATIONS,
   };
-  return { ...body, digest: hashCanonicalValue(body) };
+  return { ...body, ...(commands.length ? { commands } : {}), digest: hashCanonicalValue(body) };
 }
 
 export function renderFieldWebReport(report: FieldWebReport): string {
@@ -250,6 +279,13 @@ export function renderFieldWebReport(report: FieldWebReport): string {
       lines.push(`- \`${item.scriptId}\` (revision digest \`${item.scriptDigest}\`): ${item.status}${item.exitCode !== null ? `, exit ${item.exitCode}` : ""} · read ${item.inputs.length} acquisition(s) · evidence \`${item.evidenceId}\``);
       const output = [item.stdout, item.stderr].filter(part => part !== "").join(" … ").replace(/\s+/g, " ").trim();
       if (output) lines.push(`  - Output: ${output.slice(0, 512)}`);
+    }
+  }
+  if (report.commands?.length) {
+    lines.push("", "## Commands", "Model-authored shell lines ran inside the isolated worker. Their output is data from the target, not verification.");
+    for (const item of report.commands) {
+      lines.push(`- \`${item.command.replace(/`/g, "'")}\`: ${item.status}${item.exitCode !== null ? `, exit ${item.exitCode}` : ""} · evidence \`${item.evidenceId}\``);
+      if (item.output) lines.push(`  - Output: ${item.output.slice(0, 512)}`);
     }
   }
   lines.push("", "## Limitations");

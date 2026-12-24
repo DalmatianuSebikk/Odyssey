@@ -24,13 +24,13 @@ const action = (parameters: Record<string, unknown>, capabilityId: "web.fetch" |
 const fieldSupervisor = () => new ChandraSupervisor(createFieldWebPolicy({ missionId: "m1", targetHosts: ["example.com", "10.0.0.5:8080"], allowedSchemes: ["https", "http"], allowPrivateAddresses: true }));
 
 describe("field web policy", () => {
-  test("grants only read-only target fetches for exact hosts and keeps every other M0 prohibition", () => {
+  test("grants target fetches for exact hosts, admits a shell command as a whole and keeps the other prohibitions", () => {
     const policy = createFieldWebPolicy({ missionId: "m1", targetHosts: ["example.com", "10.0.0.5:8080"] });
     expect(policy.allowedCapabilities).toEqual(["fixture.read", "persistence.local", "network.fetch"]);
-    expect(policy.forbiddenCapabilities).toContain("shell.exec");
-    expect(policy.forbiddenCapabilities).toContain("exploit.exec");
-    expect(policy.forbiddenCapabilities).toContain("network.scan");
-    expect(policy.forbiddenCapabilities).toContain("credential.collect");
+    // A survey's shell command cannot be admitted selectively, so the capabilities a command implies are not
+    // forbidden in a field policy (ADR 0093); scanning, credential collection and the two opt-in routes stay so.
+    expect(policy.forbiddenCapabilities).toEqual(["advisory.fetch", "inventory.live", "network.scan", "credential.collect"]);
+    expect(policy.forbiddenCapabilities).not.toContain("exploit.exec");
     expect(policy.forbiddenCapabilities).not.toContain("network.fetch");
     expect(policy.targetEgress).toEqual({ optIn: true, allowedHosts: ["example.com", "10.0.0.5:8080"], allowedSchemes: ["https"] });
     expect(policy.providerEgress?.optIn).toBe(false);

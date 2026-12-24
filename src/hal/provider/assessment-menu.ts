@@ -14,6 +14,9 @@ function authorsSource(choice: HalAssessmentChoice): boolean {
 
 const carriesBody = (choice: HalAssessmentChoice): boolean => typeof choice.parameters.body === "string";
 
+/** A survey command choice: the model writes the shell line into source. */
+const authorsCommand = (choice: HalAssessmentChoice): boolean => choice.capabilityId === "shell.run";
+
 /** Rebuilds a body-bearing field choice with what the model sends: the values of the form's own fields, the text of a non-form
  * body, and extra headers. Anything else is refused. */
 function filledFieldRequest(choice: HalAssessmentChoice | undefined, r: Record<string, unknown>, keys: readonly string[]):
@@ -68,7 +71,7 @@ function allowedIds(request: HalDomainReasoningRequest): string[] {
 
 /** A compact structured reply. The model selects a host-bound action and authors source when needed. */
 export function assessmentMenuSchema(request: HalDomainReasoningRequest): Record<string, unknown> {
-  const needsSource = request.assessmentStep!.menu!.choices.some(authorsSource);
+  const needsSource = request.assessmentStep!.menu!.choices.some(choice => authorsSource(choice) || authorsCommand(choice));
   const initial = initialHypothesisMenu(request), mcpInterpretation = mcpInterpretationMenu(request), profilePin = profileInterpretationMenu(request);
   // A field survey step also carries the mission report the model rewrites (ADR 0091).
   const survey = fieldSurveyMenu(request);
@@ -408,6 +411,8 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   const choice = request.assessmentStep!.menu!.choices.find(item => item.id === r.choice);
   if (!allowedIds(request).includes(r.choice)) return reject("Assessment choice was not offered.");
   const authoring = choice !== undefined && authorsSource(choice);
+  const commanding = choice !== undefined && authorsCommand(choice);
+  if (commanding && !r.source.trim()) return reject("The command choice needs its shell line in source.");
   // In a field survey a stray program beside a non-authoring choice is never used, so a small model's slip is ignored instead of failing the step. The laboratory menu keeps refusing it.
   if (authoring ? !r.source.trim() : r.source !== "" && !fieldSurvey) return reject(fieldSurvey ? "Source is required for script authoring choices." : "Source is required only for script authoring choices.");
   const source = authoring ? unfencedSource(r.source) : r.source;
@@ -426,6 +431,7 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
     proposalId: deriveStableId("proposal", [request.missionId, request.runId, request.assessmentStep!.step, choice.id]),
     missionId: request.missionId, runId: request.runId, capabilityId: choice.capabilityId,
     rationale: r.reason, parameters: authoring ? { ...choice.parameters, purpose: r.reason, source } :
+      commanding ? { ...choice.parameters, command: r.source } :
       choice.capabilityId === "cognition.hypothesize" ? { ...choice.parameters, probability: r.probability } :
       choice.capabilityId === "cognition.verify" ? { ...choice.parameters,
         ...(choice.parameters.mcpResultPin !== undefined ? { mcpConflictCount: r.mcpConflictCount, mcpUnknownCount: r.mcpUnknownCount } : {}),

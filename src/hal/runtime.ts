@@ -7,6 +7,7 @@ import { parseAccountReadParameters } from "../contracts/assessment-session.ts";
 import { parseControlInspectParameters } from "../contracts/assessment-profile.ts";
 import { expectedMcpResult, parseMcpExecutionEvidence, parseMcpInvokeParameters, parseMcpResult } from "../contracts/assessment-mcp.ts";
 import { parseCommandParameters } from "../contracts/assessment-tool.ts";
+import { parseShellParameters } from "../contracts/assessment-action.ts";
 import { FIELD_WEB_CAPABILITIES, formFieldNames, isFieldWebEvidenceItem, parseFieldWebParameters } from "../contracts/field-web.ts";
 import { canonicalJson, sha256Digest } from "../contracts/index.ts";
 import type {
@@ -26,7 +27,7 @@ function isNonEmptyString(value: unknown): value is string {
 
 const ASSESSMENT_STATE_BYTES = 64 * 1024;
 export const ASSESSMENT_REPLY_BYTES = 128 * 1024;
-export const ASSESSMENT_ACTIONS = ["fixture.fetch", "script.create", "script.revise", "python.run", "command.run", "mcp.invoke", "account.read", "control.inspect", "workspace.list", "workspace.read", ...WEB_OPERATIONS, "cognition.hypothesize", "cognition.verify", "cognition.replan"] as const;
+export const ASSESSMENT_ACTIONS = ["fixture.fetch", "script.create", "script.revise", "python.run", "command.run", "shell.run", "mcp.invoke", "account.read", "control.inspect", "workspace.list", "workspace.read", ...WEB_OPERATIONS, "cognition.hypothesize", "cognition.verify", "cognition.replan"] as const;
 
 function exactObject(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -114,7 +115,11 @@ export function validateAssessmentStepRequest(request: HalDomainReasoningRequest
       ids.add(choice.id);
       const authoring = choice.capabilityId === "script.create" || choice.capabilityId === "script.revise";
       if (authoring && !exactObject(choice.parameters, ["scriptId", "revision", "previousDigest", "inputs"])) return "Invalid assessment source choice.";
-      const parameters = authoring ? { ...(choice.parameters as Record<string, unknown>), purpose: "Validate choice", source: "pass" } : choice.parameters;
+      if (choice.capabilityId === "shell.run" && !(exactObject(choice.parameters, ["command", "environmentDigest"]) && choice.parameters.command === ""))
+        return "The offered command choice carries no line of its own.";
+      // The command choice is offered with an empty line: the model supplies the text (ADR 0093).
+      const parameters = authoring ? { ...(choice.parameters as Record<string, unknown>), purpose: "Validate choice", source: "pass" }
+        : choice.capabilityId === "shell.run" ? { ...(choice.parameters as Record<string, unknown>), command: "offered line" } : choice.parameters;
       const error = validateAssessmentProposal({ proposalId: "validate-choice", capabilityId: choice.capabilityId, missionId: request.missionId,
         runId: request.runId, rationale: "Validate choice", parameters }, request, true);
       if (error !== null) return error;
@@ -219,6 +224,13 @@ function validateAssessmentProposal(value: unknown, request: HalDomainReasoningR
       try {
         return parseCommandParameters(parameters).inputs.every(pin => pin.runId === request.runId) ? null : "Command inputs must match the current run.";
       } catch { return "Invalid reviewed command proposal."; }
+    case "shell.run": {
+      // A survey command runs only inside the worker this mission pinned; its text is the model's own line (ADR 0093).
+      const shell = (() => { try { return parseShellParameters(parameters); } catch { return null; } })();
+      if (shell === null) return "Invalid assessment shell.run parameters.";
+      if (field?.python?.workerEnvironmentDigest !== shell.environmentDigest) return "Field shell.run must reference the pinned qualified worker of this mission.";
+      return null;
+    }
     case "python.run": {
       if (!(exactObject(parameters, ["scriptId", "scriptDigest", "environmentDigest"]) && identifier(parameters.scriptId) &&
           digest(parameters.scriptDigest) && digest(parameters.environmentDigest))) return "Invalid assessment python.run parameters.";
@@ -312,7 +324,9 @@ export function validateAssessmentStepOutput(candidate: unknown, request: HalDom
         const { mcpConflictCount: _conflicts, mcpUnknownCount: _unknown, profileConclusion: _profileConclusion, ...pins } = boundParameters;
         boundParameters = pins;
       }
-      if (!menu.choices.some(choice => choice.capabilityId === proposal.capabilityId && (canonicalJson(choice.parameters) === canonicalJson(boundParameters) || fieldRequestVariant(choice.parameters, boundParameters)))) {
+      // The command choice is offered with an empty line; the proposal carries the model's own text.
+      const offeredPins = (value: Record<string, unknown>): Record<string, unknown> => { const { command: _command, ...pins } = value; return pins; };
+      if (!menu.choices.some(choice => choice.capabilityId === proposal.capabilityId && (canonicalJson(offeredPins(choice.parameters)) === canonicalJson(offeredPins(boundParameters)) || fieldRequestVariant(choice.parameters, boundParameters)))) {
         return "Assessment proposal did not match an exact offered action.";
       }
     }

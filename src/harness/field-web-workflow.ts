@@ -18,6 +18,7 @@ import type { MonolithStore } from "../monolith/store.ts";
 import type { AssessmentActionReceipt, AssessmentStepRecord } from "../monolith/engagement.ts";
 import { FIELD_WEB_WORKER_NETWORK_NOTICE } from "../contracts/field-web.ts";
 import type { MissionReport } from "../contracts/mission-report.ts";
+import type { ShellParameters } from "../contracts/assessment-action.ts";
 
 /** The model sees at most this many open actions and this much evidence per step. */
 export const FIELD_WEB_MAX_OFFERS = 40;
@@ -202,9 +203,16 @@ export function fieldMenu(input: {
   readonly verified: boolean;
   readonly requiredAnalysis?: boolean;
   readonly analysisSatisfied?: boolean;
+  /** The pinned worker takes a shell line: one standing choice runs it inside the worker (ADR 0093). */
+  readonly shell?: boolean;
 }): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean; readonly reviewOffered: boolean } {
   const { python, offers, verified } = input;
   const choices: HalAssessmentChoice[] = [];
+  // One shell line inside the pinned worker, first in the menu (ADR 0093). The offered command is empty: the model's
+  // own line, returned in source, fills it, and the host pins that line when the proposal is recorded.
+  if (python && input.shell === true) {
+    choices.push({ id: "command", capabilityId: "shell.run", parameters: { command: "", environmentDigest: python.workerEnvironmentDigest } });
+  }
   // Script choices stay available for the whole survey: a saved revision runs, one that ran may run
   // once more and is always repaired. Repairs have no cap of their own; the survey's step and
   // action budgets bound the branch (ADR 0087, ADR 0091).
@@ -264,7 +272,28 @@ export function fieldMethodTopics(acquisitions: readonly FieldWebAcquisition[], 
 
 type Compiled = Extract<ReturnType<typeof compileContext>, { ok: true }>;
 
-/** The isolated Python surface of a field step, all pinned by the host. */
+/** Bound of one shell result's output and error text shown to the model (ADR 0093). */
+export const FIELD_WEB_COMMAND_OUTPUT_CHARS = 6000;
+export const FIELD_WEB_COMMAND_ERROR_CHARS = 2000;
+export const FIELD_WEB_COMMAND_HISTORY_ITEMS = 8;
+
+/** The result of one shell line the worker ran for a survey. */
+export interface FieldCommandFeedback {
+  readonly command: string;
+  readonly status: string;
+  readonly exitCode: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly egress?: string;
+}
+
+/** What ran in the worker's shell so far: the last result in full within bounds, the earlier lines as one entry each. */
+export interface FieldCommandHistory {
+  readonly last: FieldCommandFeedback | null;
+  readonly previous: readonly { readonly command: string; readonly status: string; readonly exitCode: number | null }[];
+}
+
+/** The isolated Python and shell surface of a field step, all pinned by the host. */
 export interface FieldPythonState {
   readonly workerEnvironmentDigest: string;
   /** Committed acquisitions a script may read, in acquisition order. */
@@ -281,6 +310,8 @@ export interface FieldPythonState {
   readonly tools?: readonly string[];
   /** Digests of every saved script source: the same program cannot be authored twice. */
   readonly attemptedSources: readonly string[];
+  /** Present when the survey may run shell lines: what ran so far (ADR 0093). */
+  readonly commands?: FieldCommandHistory;
 }
 
 /** Isolated Python analysis exists in a field run only when the engagement, the phase and the run all pin
@@ -326,6 +357,36 @@ export function fieldPythonState(input: {
         ...(workerEgressFeedback(actual.egress) ? { egress: workerEgressFeedback(actual.egress)! } : {}) };
     } catch { /* An unreadable receipt is reported through its step record; no output is projected. */ }
   }
+  let commands: FieldCommandHistory | undefined;
+  if (phase.capabilities.includes("shell.run") && run.pinned.allowedCapabilities.includes("shell.run")) {
+    const shellReceipts = receipts.filter((receipt): receipt is AssessmentActionReceipt & { readonly action: { readonly parameters: ShellParameters } } =>
+      receipt.action.capabilityId === "shell.run");
+    const results = new Map(store.listEvidence(run.missionId, run.runId).filter(item => item.artifactKind === "field-command-result")
+      .map(item => [item.evidenceId, item] as const));
+    const exitOf = (receipt: AssessmentActionReceipt & { readonly action: { readonly parameters: ShellParameters } }): number | null => {
+      const record = receipt.evidenceId === null ? undefined : results.get(receipt.evidenceId);
+      if (!record) return null;
+      try { const value = JSON.parse(record.rawContent) as { exitCode?: unknown }; return typeof value.exitCode === "number" ? value.exitCode : null; } catch { return null; }
+    };
+    const withResult = shellReceipts.filter(receipt => receipt.evidenceId !== null && results.has(receipt.evidenceId));
+    const lastReceipt = withResult.at(-1);
+    const lastRecord = lastReceipt && lastReceipt.evidenceId !== null ? results.get(lastReceipt.evidenceId) : undefined;
+    let last: FieldCommandFeedback | null = null;
+    if (lastReceipt && lastRecord) {
+      try {
+        const actual = JSON.parse(lastRecord.rawContent) as { status?: unknown; exitCode?: unknown; stdout?: unknown; stderr?: unknown; egress?: unknown };
+        last = { command: lastReceipt.action.parameters.command.slice(0, 400), status: typeof actual.status === "string" ? actual.status : "unknown",
+          exitCode: typeof actual.exitCode === "number" ? actual.exitCode : null,
+          stdout: typeof actual.stdout === "string" ? actual.stdout.slice(0, FIELD_WEB_COMMAND_OUTPUT_CHARS) : "",
+          stderr: typeof actual.stderr === "string" ? actual.stderr.slice(-FIELD_WEB_COMMAND_ERROR_CHARS) : "",
+          ...(workerEgressFeedback(actual.egress) ? { egress: workerEgressFeedback(actual.egress)! } : {}) };
+      } catch { /* An unreadable result is reported through its step record; no output is projected. */ }
+    }
+    // The earlier lines, oldest first, most recent last.
+    const previous = shellReceipts.filter(receipt => receipt !== lastReceipt).slice(-FIELD_WEB_COMMAND_HISTORY_ITEMS)
+      .map(receipt => ({ command: receipt.action.parameters.command.slice(0, 200), status: receipt.status, exitCode: exitOf(receipt) }));
+    commands = { last, previous };
+  }
   return {
     workerEnvironmentDigest: environment,
     evidence: acquired.slice(-FIELD_WEB_PYTHON_EVIDENCE_ITEMS).map(item => {
@@ -336,6 +397,7 @@ export function fieldPythonState(input: {
       source: item.source.slice(0, FIELD_WEB_PYTHON_OUTPUT_CHARS), inputs: item.inputs, runs: pythonRuns.filter(receipt => receipt.action.parameters.scriptDigest === item.digest).length })),
     feedback,
     attemptedSources: latest.map(item => item.sourceDigest),
+    ...(commands ? { commands } : {}),
   };
 }
 
@@ -376,6 +438,8 @@ export function compileFieldStep(input: {
   const offers = fieldWebOffers({ scope, entries: engagement.fixtures, phase, receipts: phaseReceipts,
     acquisitions: acquired.map(item => parseFieldWebAcquisition(JSON.parse(item.rawContent))) });
   const python = fieldPythonState({ store, engagement, run, plan, phase, receipts, acquired });
+  // The shell choice exists only when the engagement, the phase and the run all admit it (ADR 0093).
+  const shell = python !== null && phase.capabilities.includes("shell.run") && run.pinned.allowedCapabilities.includes("shell.run");
   const verified = fieldPhaseVerified(phase, receipts);
   const analysisSatisfied = fieldAnalysisSatisfied(receipts);
   // The compact variant drops older pins that no saved script reads and shortens
@@ -389,6 +453,9 @@ export function compileFieldStep(input: {
     attemptedSources: python.attemptedSources,
     ...(network && python ? { network: true } : {}),
     ...(tools && tools.length > 0 ? { tools } : {}),
+    ...(python.commands ? { commands: python.commands.last && compact
+      ? { ...python.commands, last: { ...python.commands.last, stdout: python.commands.last.stdout.slice(0, 600), stderr: python.commands.last.stderr.slice(-300) } }
+      : python.commands } : {}),
   };
   const stateFor = (surface: FieldPythonState | null, offerLimit: number) => JSON.stringify({
     requiredAnalysis: engagement.requiredAnalysis === true,
@@ -438,7 +505,7 @@ export function compileFieldStep(input: {
   const requestFor = (compiled: Compiled, compact: boolean, offerLimit: number): HalDomainReasoningRequest => {
     const observations=compiled.request.untrustedEvidence.map(item=>parseFieldWebAcquisition(JSON.parse(item.rawContent)));
     const surface = pythonFor(compact);
-    const menu = fieldMenu({ runId: run.runId, offers: offers.slice(0, offerLimit), python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied });
+    const menu = fieldMenu({ runId: run.runId, offers: offers.slice(0, offerLimit), python: surface, verified, requiredAnalysis: engagement.requiredAnalysis === true, analysisSatisfied, shell });
     const rules=[...compiled.request.trustedFraming];
     if(compiled.request.knowledgeReferences?.some(ref=>ref.extensionId==="knowledge-pack.odyssey-public-advisory-cache")){
       rules.push("Use the cached public advisory as reference data: mention its CVE ID and stated fix or affected-range fact when available. Record target applicability as unknown without matching inventory and patch evidence.");

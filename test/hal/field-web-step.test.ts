@@ -343,4 +343,19 @@ describe("HAL field web menu", () => {
       expect(dropped.output.notes.filter(note => note.startsWith("Mission report ignored: ")).length).toBe(1);
     }
   });
+  test("takes the shell line of the command choice as the action and refuses an empty line", () => {
+    const line = "curl -s -o /dev/null -w '%{http_code}' http://target.example/";
+    const command: HalAssessmentChoice = { id: "command", capabilityId: "shell.run", parameters: { command: "", environmentDigest: worker } };
+    const req = menuRequest([root, command], { python: pythonSurface(), capabilities: ["web.inspect", "shell.run"] });
+    const taken = reply(req, JSON.stringify({ choice: "command", source: line, reason: "See how the origin answers from inside the worker." }));
+    expect(taken.ok).toBe(true);
+    if (taken.ok) expect(taken.output.capabilityProposals[0]).toMatchObject({ capabilityId: "shell.run", parameters: { command: line, environmentDigest: worker } });
+    expect(reply(req, R("command"))).toEqual({ ok: false, reason: "The command choice needs its shell line in source." });
+    // The schema asks for the line, the request accepts the choice and the prompt explains it.
+    expect(JSON.stringify(assessmentMenuSchema(req))).toContain("\"source\"");
+    expect(validateAssessmentStepRequest(req)).toBeNull();
+    expect(systemOf(req)).toContain("worker shell");
+    expect(validateAssessmentStepRequest(menuRequest([{ ...command, parameters: { command: "preset", environmentDigest: worker } }], { python: pythonSurface(), capabilities: ["web.inspect", "shell.run"] })))
+      .toBe("The offered command choice carries no line of its own.");
+  });
 });

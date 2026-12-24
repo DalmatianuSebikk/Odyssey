@@ -6,7 +6,7 @@ import { FIELD_WEB_PYTHON_CAPABILITIES, fieldScopeEntries, parseFieldWebScope, t
 import { WEB_OPERATIONS, isWebOperation, resolveWebResource } from "./web-scope.ts";
 import type { IsoTimestamp, MissionId, RunId, Sha256Digest } from "./types.ts";
 
-export const LAB_CAPABILITIES = ["fixture.fetch", "script.create", "script.revise", "workspace.list", "workspace.read", "python.run", "command.run", "mcp.invoke", "account.read", "control.inspect", "cognition.hypothesize", "cognition.verify", "cognition.replan", ...WEB_OPERATIONS] as const;
+export const LAB_CAPABILITIES = ["fixture.fetch", "script.create", "script.revise", "workspace.list", "workspace.read", "python.run", "command.run", "mcp.invoke", "account.read", "control.inspect", "cognition.hypothesize", "cognition.verify", "cognition.replan", ...WEB_OPERATIONS, "shell.run"] as const;
 export type LabCapability = typeof LAB_CAPABILITIES[number];
 export type EngagementProfile = "laboratory-fixture" | "laboratory-python" | "laboratory-web" | "laboratory-terminal" | "field-web";
 export const isWebLaboratory = (profile: EngagementProfile) => profile === "laboratory-web" || profile === "laboratory-terminal";
@@ -182,8 +182,13 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
     // configured HAL provider receives derived, redacted observations (ADR 0085).
     // Isolated Python analysis is an all-or-nothing addition; the worker pin above is part of the approved scope.
     const analysis = FIELD_WEB_PYTHON_CAPABILITIES.filter(cap => capabilities.includes(cap)).length;
+    // A survey may also admit `shell.run`: one shell line inside the worker pinned above (ADR 0093).
+    const shell = capabilities.includes("shell.run");
+    if (shell && (!workerEnvironmentDigest || analysis !== FIELD_WEB_PYTHON_CAPABILITIES.length))
+      throw new Error("Shell execution requires a field survey with a pinned qualified worker.");
     if (!capabilities.includes("web.fetch") || (analysis !== 0 && analysis !== FIELD_WEB_PYTHON_CAPABILITIES.length) ||
-        capabilities.some(cap => cap !== "web.fetch" && cap !== "web.inspect" && !FIELD_WEB_PYTHON_CAPABILITIES.some(offered => offered === cap)) ||
+        capabilities.some(cap => cap !== "web.fetch" && cap !== "web.inspect" && !(shell && cap === "shell.run") &&
+          !FIELD_WEB_PYTHON_CAPABILITIES.some(offered => offered === cap)) ||
         fixtures.length !== entries.length || !fixtures.every((fixture, index) => fixture.fixtureId === entries[index]!.fixtureId && fixture.contentHash === entries[index]!.contentHash))
       throw new Error("Field web requires read-only web capabilities and scope entries pinned to the declared origins.");
   } else if (isWebLaboratory(profile)) {
@@ -240,7 +245,7 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
     authorization: { reference: engagementText(a.reference, "authorization reference"), validFrom, validUntil },
     profile, ...(fieldScope ? { fieldScope } : {}), fixtures, allowedCapabilities: capabilities, automation: oneOf(r.automation, ["action", "phase"], "automation"),
     // A started survey's budget is a thousand actions and steps over twelve hours (ADR 0091).
-    limits: { actions: engagementInteger(l.actions, 1000, "action limit"), bytes: engagementInteger(l.bytes, 256 * 1024 * 1024, "byte limit"),
+    limits: { actions: engagementInteger(l.actions, 1000, "action limit"), bytes: engagementInteger(l.bytes, 1024 * 1024 * 1024, "byte limit"),
       steps: engagementInteger(l.steps, 1000, "step limit"), wallMs: engagementInteger(l.wallMs, 43_200_000, "wall limit") },
     providerData,
     ...(workerEnvironmentDigest ? { workerEnvironmentDigest } : {}),

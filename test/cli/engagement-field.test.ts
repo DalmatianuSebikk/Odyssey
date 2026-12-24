@@ -6,6 +6,7 @@ import { runCli } from "../../src/cli/main.ts";
 import type { HalTransport } from "../../src/hal/provider/transport.ts";
 import type { PythonWorker } from "../../src/execution/python-worker.ts";
 import { REVIEWED_TOOL_WORKER_CHECKS } from "../../src/execution/tool-registry.ts";
+import { FIELD_WEB_JOB_RESERVATION_BYTES } from "../../src/contracts/field-web.ts";
 import { sha256Digest } from "../../src/contracts/canonical.ts";
 import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { EngagementDesk } from "../../src/harness/engagement-desk.ts";
@@ -177,7 +178,7 @@ test("a survey is created with its scope and reported through the normal command
       allowPrivateAddresses: true, depth: "full" });
     expect(created.engagement.fixtures.map((pin: { fixtureId: string }) => pin.fixtureId)).toEqual(["scope-0", "scope-1"]);
     // A survey runs to its own limits: up to 1,000 actions, 1,000 steps and twelve hours (ADR 0091).
-    expect(created.engagement.limits).toEqual({ actions: 20, bytes: 20 * 131072, steps: 1000, wallMs: 43200000 });
+    expect(created.engagement.limits).toEqual({ actions: 20, bytes: 20 * FIELD_WEB_JOB_RESERVATION_BYTES, steps: 1000, wallMs: 43200000 });
     expect(created.engagement.automation).toBe("phase");
     expect(created.plan.planId).toBe("field-plan");
     expect(created.plan.phases.map((phase: { phaseId: string }) => phase.phaseId)).toEqual(["survey"]);
@@ -274,9 +275,10 @@ test("isolated Python joins a survey only when a reviewed qualified local worker
     expect(pinned.err).toContain("Isolated Python analysis pinned to the qualified local worker");
     expect(pinned.err).toContain("Surveying https://target.example at the full depth.");
     const created = JSON.parse(pinned.out);
-    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", ...trio]);
+    // A qualified worker also brings the survey's shell command capability (ADR 0093).
+    expect(created.engagement.allowedCapabilities).toEqual(["web.fetch", "web.inspect", ...trio, "shell.run"]);
     expect(created.engagement.workerEnvironmentDigest).toBe(sha256Digest("field-worker"));
-    expect(created.plan.phases.map((phase: { capabilities: string[] }) => phase.capabilities)).toEqual([["web.fetch", "web.inspect", ...trio]]);
+    expect(created.plan.phases.map((phase: { capabilities: string[] }) => phase.capabilities)).toEqual([["web.fetch", "web.inspect", ...trio, "shell.run"]]);
     expect(created.pythonExecution).toBe("qualified");
     expect(created.coverage.limitations.join(" ")).toContain("inside the qualified worker");
     expect(created.fieldReport.analyses).toEqual([]);

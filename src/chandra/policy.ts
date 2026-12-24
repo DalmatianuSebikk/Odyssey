@@ -231,10 +231,17 @@ export function createKnowledgeSyncPolicy(input: {
   };
 }
 
+/** What a shell line can do. A policy that admits `shell.run` admits these as a whole: a command cannot be inspected (ADR 0093). */
+export const SHELL_IMPLIED_CAPABILITIES = ["shell.exec", "subprocess.exec", "package.install", "exploit.exec"] as const;
+/** Chat tool: one shell command inside the qualified Docker worker. */
+export const CHAT_COMMAND_CAPABILITY = "chat.shell-worker" as const;
+
 /**
- * Policy for a field web engagement: read-only requests to exact authorized
- * target hosts, plus optionally a loopback (or other explicitly named) model
- * endpoint. Every other M0 prohibition remains in force.
+ * Policy for a field web engagement: requests to exact authorized target
+ * hosts as far as the scope's depth permits, a pinned worker for scripts
+ * and commands, and optionally a model endpoint. `shell.run` is admitted as
+ * a whole, so what a shell line can do is not forbidden here; packet-level
+ * scanning, credential collection and the unreviewed routes stay forbidden.
  */
 export function createFieldWebPolicy(input: {
   readonly missionId: MissionId;
@@ -268,7 +275,7 @@ export function createFieldWebPolicy(input: {
       ...(providerHosts.length > 0 ? [M1_PROVIDER_INFERENCE_CAPABILITY] : []),
       ...(input.extraCapabilities ?? []),
     ],
-    forbiddenCapabilities: M0_DEFAULT_FORBIDDEN_CAPABILITIES.filter((capability) => capability !== FIELD_WEB_TARGET_CAPABILITY),
+    forbiddenCapabilities: M0_DEFAULT_FORBIDDEN_CAPABILITIES.filter((capability) => capability !== FIELD_WEB_TARGET_CAPABILITY && !(SHELL_IMPLIED_CAPABILITIES as readonly string[]).includes(capability)),
     limits: input.limits ?? M0_DEFAULT_LIMITS,
     providerEgress: providerHosts.length > 0
       ? {

@@ -32,13 +32,14 @@ const header = (name: string, value: string): FieldWebHeader => ({ name, value }
 const cookie = (name: string, flags: Partial<FieldWebCookie> = {}): FieldWebCookie => ({ name, domain: null, path: "/", secure: false, httpOnly: false, sameSite: null, ...flags });
 const status = (a: FieldWebAcquisition, id: string) => runFieldWebChecks(a).find(check => check.id === id)?.status;
 
-test("field web domain declares the read-only live scope and its non-goals", () => {
+test("field web domain declares the survey scope as far as the depth permits and its non-goals", () => {
   expect(FIELD_WEB_ENGAGEMENT_DECLARATION.domainId).toBe("field-web");
   expect(FIELD_WEB_ENGAGEMENT_DECLARATION.status).toBe("field-authorized");
   expect(FIELD_WEB_ENGAGEMENT_DECLARATION.implementedQuestionIds).toEqual([FIELD_WEB_QUESTION.questionId]);
-  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.allowedOperations).toEqual(["web.fetch", "web.inspect", "network.fetch", "persistence.local", "python.run"]);
-  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.forbiddenOperations).toEqual(["shell.exec", "subprocess.exec", "exploit.exec", "credential.collect", "package.install", "command.run", "mcp.invoke"]);
-  expect(FIELD_WEB_QUESTION.nonGoals).toContain("Requests outside the approved scope");
+  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.allowedOperations).toEqual(["web.fetch", "web.inspect", "network.fetch", "persistence.local", "python.run", "shell.run"]);
+  // A shell command is admitted as a whole (ADR 0093); packet-level scanning and credential collection stay forbidden.
+  expect(FIELD_WEB_ENGAGEMENT_DECLARATION.forbiddenOperations).toEqual(["network.scan", "credential.collect", "command.run", "mcp.invoke"]);
+  expect(FIELD_WEB_QUESTION.nonGoals).toContain("Requests outside the approved origins");
 });
 
 test("missing security headers, weak cookies and trusted TLS are derived only from the observed response", () => {

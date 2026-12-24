@@ -42,6 +42,8 @@ export function buildFieldWebMenuMessages(
   const tag = `FIELD_WEB_MENU_${hashCanonicalValue(data).slice(7)}`;
   const authoring = menu!.choices.some(authorsSource);
   const pythonState = state.python as { network?: unknown; tools?: unknown } | undefined;
+  const commanding = menu!.choices.some(choice => choice.capabilityId === "shell.run");
+  const commandHistory = (pythonState as { commands?: unknown } | undefined)?.commands;
   // How far the listed actions may go is the depth pinned with the scope (ADR 0090); an older state without one ran read-only.
   const depth = typeof (state.scope as { depth?: unknown } | undefined)?.depth === "string" ? (state.scope as { depth: string }).depth : "read-only";
   const tools = Array.isArray(pythonState?.tools) ? (pythonState!.tools as unknown[]).filter((line): line is string => typeof line === "string") : [];
@@ -64,7 +66,13 @@ export function buildFieldWebMenuMessages(
       "```python\nimport json, sys\nentries = json.load(sys.stdin)\nrows = []\nfor entry in entries:\n    response = json.loads(entry['rawContent'])\n    headers = {header['name'].lower(): header['value'] for header in response['headers']}\n    rows.append({'path': response['path'], 'status': response['status']})\nprint(json.dumps({'rows': rows}))\n```",
       "Each entry has evidenceId, contentHash and rawContent. rawContent is the redacted observation: path, method, status, contentType, headers (name, value), text, links, checks (id, status, detail). Replace the rows computation with the survey objective.",
     ] : []),
-    `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.parameters.path ?? choice.parameters.scriptId,
+    // The command choice: what it runs, where, and what already ran (ADR 0093).
+    ...(commanding ? [
+      "The command choice runs one shell line (sh) inside the survey's job container in the qualified worker and returns its output as data. Put the line in source. The installed tools listed above run there directly; a Python package may be installed with pip install --target /odyssey-tools/py and imported after adding that directory to sys.path.",
+      "The container reaches the network only through the survey proxy: the declared origins (127.0.0.1 and localhost mean the operator's own machine) and the package index. Output is cut to 64 KiB and a line may run up to ten minutes, so give a tool a delay or rate.",
+      ...(commandHistory !== undefined && commandHistory !== null ? ["data.python.commands lists the lines that already ran in this survey with their status: do not repeat one that succeeded unless a later observation needs it. The same line runs at most twice."] : []),
+    ] : []),
+    `Available actions: ${JSON.stringify(menu!.choices.map(choice => ({ choice: choice.id, action: choice.capabilityId, target: choice.capabilityId === "shell.run" ? "worker shell" : choice.parameters.path ?? choice.parameters.scriptId,
       ...(choice.parameters.method !== undefined && choice.parameters.method !== "GET" ? { method: choice.parameters.method } : {}),
       ...(typeof choice.parameters.body === "string" ? { body: choice.parameters.body.slice(0, 160) } : {}), reason: reasonOf(choice),
       ...(offered.get(choice.id)?.robots === "disallowed" ? { robots: "disallowed" } : {}) })))}.`,
@@ -73,7 +81,7 @@ export function buildFieldWebMenuMessages(
     // Last, where a small model reads it after the action list.
     ...(menu!.choices.some(choice => choice.id.startsWith("run-"))
       ? ["A saved program that has not run yet is run by its run choice; a rerun choice runs a saved program once more in the isolated worker."] : []),
-    'Return exactly {"choice":"<listed choice ID>","source":"<complete Python for create or repair; otherwise empty>","reason":"<short justification>","report":{"summary":"<text>","findings":[],"next":[]}}; fill report as described above.',
+    'Return exactly {"choice":"<listed choice ID>","source":"<complete Python for create or repair; the shell line for command; otherwise empty>","reason":"<short justification>","report":{"summary":"<text>","findings":[],"next":[]}}; fill report as described above.',
     // What a request sends may come from the model; everything else about an action is fixed by the host (ADR 0090).
     ...(menu!.choices.some(carriesBody) ? ['A listed action with a body may add "fields" (an object of its own form field names and short values), or "body" (the request text when it is not a form), and "headers" (an object of at most eight lower-case header names and short values; cookie, authorization and transport-owned names are refused).'] : []),
   ];

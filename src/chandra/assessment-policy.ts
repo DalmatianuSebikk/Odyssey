@@ -4,6 +4,7 @@ import { isWebLaboratory, assertPlanWithinEngagement, type AssessmentPlanRevisio
 import { isWebOperation, resolveWebResource } from "../contracts/web-scope.ts";
 import type { IsoTimestamp } from "../contracts/types.ts";
 import type { CapabilityDecision, ChandraSupervisor } from "./supervisor.ts";
+import { SHELL_IMPLIED_CAPABILITIES } from "./policy.ts";
 
 export function authorizeAssessmentAction(input: {
   readonly supervisor: ChandraSupervisor;
@@ -18,7 +19,7 @@ export function authorizeAssessmentAction(input: {
     missionId: engagement.missionId,
     runId: action.missionId === engagement.missionId ? action.runId : null,
     capability: isWebOperation(action.capabilityId) && isFieldWebParameters(action.parameters) ? "network.fetch"
-      : action.capabilityId === "fixture.fetch" ? "fixture.read" : action.capabilityId === "python.run" || action.capabilityId === "command.run" || action.capabilityId === "mcp.invoke" || action.capabilityId === "account.read" || action.capabilityId === "control.inspect" ? action.capabilityId : "web.lab.read", now,
+      : action.capabilityId === "fixture.fetch" ? "fixture.read" : action.capabilityId === "python.run" || action.capabilityId === "command.run" || action.capabilityId === "shell.run" || action.capabilityId === "mcp.invoke" || action.capabilityId === "account.read" || action.capabilityId === "control.inspect" ? action.capabilityId : "web.lab.read", now,
   });
   const result = (allowed: boolean, reasonCode: string, reason: string): CapabilityDecision => ({
     allowed, reasonCode, reason, audit: {
@@ -65,6 +66,14 @@ export function authorizeAssessmentAction(input: {
   } else if (action.capabilityId === "command.run") {
     if (engagement.profile !== "laboratory-terminal" || action.parameters.manifestDigest !== engagement.toolManifestDigest || action.parameters.environmentDigest !== engagement.workerEnvironmentDigest)
       return result(false, "assessment-tool-pin-mismatch", "The command does not match the reviewed tool and worker.");
+  } else if (action.capabilityId === "shell.run") {
+    // A survey command is admitted as a whole: a shell line cannot be inspected, so the policy must
+    // admit what a shell can do, and the command runs inside the survey's pinned worker (ADR 0093).
+    if (engagement.profile !== "field-web" || actor.role !== "hal" || !engagement.workerEnvironmentDigest ||
+        action.parameters.environmentDigest !== engagement.workerEnvironmentDigest)
+      return result(false, "assessment-shell-pin-mismatch", "The command does not match the survey's pinned worker.");
+    const withheld = SHELL_IMPLIED_CAPABILITIES.filter(cap => supervisor.getPolicy().forbiddenCapabilities.includes(cap));
+    if (withheld.length > 0) return result(false, "assessment-shell-policy-denied", `This policy forbids ${withheld.join(", ")}; a shell command cannot be admitted selectively.`);
   } else if (action.capabilityId === "python.run") {
     if (engagement.profile === "laboratory-fixture" || !engagement.workerEnvironmentDigest ||
         action.parameters.environmentDigest !== engagement.workerEnvironmentDigest) {

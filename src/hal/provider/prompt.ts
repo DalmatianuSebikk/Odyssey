@@ -42,6 +42,7 @@ export function buildAssessmentStepMessages(request: HalDomainReasoningRequest):
     "mcp.invoke": 'Copy the exact offered MCP parameters from state.mcpOffers.',
     "command.run": 'Copy the exact offered command parameters from state.commandOffers.',
     "python.run": '{"scriptId":"<existing script ID>","scriptDigest":"<current script digest>","environmentDigest":"<qualified worker environment digest>"}',
+    "shell.run": '{"command":"<the shell line>","environmentDigest":"<qualified worker environment digest>"}',
     "cognition.hypothesize": "Copy one exact offered hypothesis choice and add probability, a number in [0,1] forecasting observation of conflicting cookie metadata.",
     "cognition.verify": "Copy one exact offered cognitive verification choice based on the committed evidence and critique.",
     "cognition.replan": "Copy one exact offered unresolved cognitive replan choice.",

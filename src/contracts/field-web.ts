@@ -16,7 +16,12 @@ export const FIELD_WEB_PYTHON_CAPABILITIES = ["script.create", "script.revise", 
 export const FIELD_WEB_PROBE_PATHS = ["/.env", "/.git/HEAD", "/.htaccess", "/.DS_Store"] as const;
 /** Largest worker stdin payload (script plus pinned acquisitions) a field script may carry. It mirrors
  * the qualified worker's own bound so an oversized pin set is refused before any reservation exists. */
-export const FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
+export const FIELD_WEB_PYTHON_MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
+/** A survey script or command may run ten minutes and return 64 KiB; the prompt shows a bounded part. */
+export const FIELD_WEB_JOB_OUTPUT_BYTES = 65536;
+export const FIELD_WEB_JOB_TIMEOUT_MS = 600000;
+/** What one survey job reserves from the engagement's byte budget: six times its output limit plus provenance. */
+export const FIELD_WEB_JOB_RESERVATION_BYTES = FIELD_WEB_JOB_OUTPUT_BYTES * 6 + 4096;
 /** A method token a field action names; the scope's depth decides which ones resolve (ADR 0090). */
 export type FieldWebMethod = string;
 export const isFieldWebMethodToken = (value: unknown): value is FieldWebMethod => typeof value === "string" && /^[A-Z]{3,7}$/.test(value);
