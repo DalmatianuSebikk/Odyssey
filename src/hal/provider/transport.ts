@@ -123,6 +123,35 @@ export interface RetryExecutionResult {
   readonly totalLatencyMs: number;
 }
 
+const RATE_LIMIT_BACKOFF_MS = [2_000, 5_000, 10_000] as const;
+const MIN_RETRY_AFTER_MS = 500;
+const MAX_RETRY_AFTER_MS = 30_000;
+
+/** Parse an HTTP `Retry-After` header (seconds or HTTP-date) clamped to [500ms, 30s]. */
+export function parseRetryAfterMs(
+  headers: Readonly<Record<string, string>>,
+  nowMs: number = Date.now(),
+): number | null {
+  let raw: string | undefined;
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === "retry-after") {
+      raw = v.trim();
+      break;
+    }
+  }
+  if (!raw) return null;
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
+    const secs = Number(raw);
+    if (!Number.isFinite(secs) || secs < 0) return null;
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, Math.round(secs * 1000)));
+  }
+  const parsedDate = Date.parse(raw);
+  if (!Number.isFinite(parsedDate)) return null;
+  const delta = parsedDate - nowMs;
+  if (delta <= 0) return MIN_RETRY_AFTER_MS;
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, Math.round(delta)));
+}
+
 /**
  * Execute an outbound provider request with bounded retries for transient
  * network/timeout/429/5xx failures. Never retries egress denials or 4xx auth/schema errors.
@@ -132,12 +161,19 @@ export async function executeWithRetries(input: {
   readonly request: HalHttpRequest;
   readonly transport: HalTransport;
   readonly maxRetries: number;
+  /** Additional retries permitted strictly for HTTP 429 rate limits (unbilled pre-inference rejections). */
+  readonly rateLimitRetries?: number;
   readonly sleep?: (ms: number) => Promise<void>;
+  readonly nowMs?: () => number;
 }): Promise<RetryExecutionResult> {
   const sleep = input.sleep ?? ((ms:number)=>defaultSleep(ms,input.request.signal));
-  const maxAttempts = Math.max(1, input.maxRetries + 1);
+  const nowMs = input.nowMs ?? Date.now;
+  const maxGeneralAttempts = Math.max(1, input.maxRetries + 1);
+  const maxRateLimitRetries = Math.max(input.maxRetries, input.rateLimitRetries ?? 0);
+  const maxAttempts = Math.max(maxGeneralAttempts, maxRateLimitRetries + 1);
   let requestCount = 0;
   let totalLatencyMs = 0;
+  let rateLimitAttempts = 0;
   let lastDecision: HalTransportDecision | null = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -159,7 +195,7 @@ export async function executeWithRetries(input: {
     if(decision.ok || decision.errorCode!=="egress-denied") requestCount += 1;
     lastDecision = decision;
 
-    const hasMoreAttempts = attempt + 1 < maxAttempts;
+    const hasGeneralRetry = attempt + 1 < maxGeneralAttempts;
     if (!decision.ok) {
       totalLatencyMs += decision.latencyMs;
       if (
@@ -167,7 +203,7 @@ export async function executeWithRetries(input: {
         decision.errorCode !== "egress-denied" &&
         decision.errorCode !== "cancelled" &&
         !input.request.signal?.aborted &&
-        hasMoreAttempts
+        hasGeneralRetry
       ) {
         await sleep(Math.min(2000, 250 * (attempt + 1)));
         continue;
@@ -175,7 +211,13 @@ export async function executeWithRetries(input: {
       return { decision, requestCount, totalLatencyMs };
     }
 
-    if (isRetryableHttpStatus(decision.response.status) && hasMoreAttempts) {
+    const status = decision.response.status;
+    const isRateLimit = status === 429;
+    const canRetryStatus = isRateLimit
+      ? rateLimitAttempts < maxRateLimitRetries
+      : isRetryableHttpStatus(status) && hasGeneralRetry;
+
+    if (canRetryStatus && !input.request.signal?.aborted) {
       // Drain/cancel body before retrying so connections are not leaked.
       if (decision.response.body !== null) {
         try {
@@ -185,7 +227,29 @@ export async function executeWithRetries(input: {
         }
       }
       totalLatencyMs += decision.latencyMs;
-      await sleep(Math.min(2000, 300 * (attempt + 1)));
+      let delayMs: number;
+      if (isRateLimit) {
+        const retryAfter = parseRetryAfterMs(decision.response.headers, nowMs());
+        const fallbackMs = RATE_LIMIT_BACKOFF_MS[Math.min(rateLimitAttempts, RATE_LIMIT_BACKOFF_MS.length - 1)]!;
+        delayMs = retryAfter ?? fallbackMs;
+        rateLimitAttempts += 1;
+      } else {
+        delayMs = Math.min(2000, 300 * (attempt + 1));
+      }
+      await sleep(delayMs);
+      if (input.request.signal?.aborted) {
+        return {
+          decision: {
+            ok: false,
+            errorCode: "cancelled",
+            message: "Generation cancelled by operator.",
+            retryable: false,
+            latencyMs: 0,
+          },
+          requestCount,
+          totalLatencyMs,
+        };
+      }
       continue;
     }
 

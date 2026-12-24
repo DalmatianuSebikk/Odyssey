@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseRetryAfterMs } from "../../src/hal/provider/transport.ts";
 import {
   BUILTIN_PROVIDER_PROFILES,
   HalConfigError,
@@ -480,6 +481,82 @@ describe("HAL M1 ProviderHalAdapter + HalRuntime", () => {
       expect(denied.errorCode).toBe("egress-denied");
     }
     expect(deniedCalls).toBe(1);
+  });
+
+  test("automatically retries HTTP 429 with Retry-After and exponential backoff even when profile maxRetries is 0", async () => {
+    expect(parseRetryAfterMs({ "Retry-After": "4" })).toBe(4000);
+    expect(parseRetryAfterMs({ "retry-after": "120" })).toBe(30000);
+    expect(parseRetryAfterMs({ "retry-after": "0" })).toBe(500);
+    expect(parseRetryAfterMs({ "Retry-After": "Wed, 21 Oct 2026 07:28:10 GMT" }, Date.parse("Wed, 21 Oct 2026 07:28:00 GMT"))).toBe(10000);
+    expect(parseRetryAfterMs({})).toBeNull();
+
+    let calls = 0;
+    const sleeps: number[] = [];
+    const rateLimitTransport: HalTransport = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { ok: true, latencyMs: 5, response: { status: 429, headers: { "retry-after": "3" }, body: null, textBody: '{"error":"rpm"}' } };
+      }
+      if (calls === 2) {
+        return { ok: true, latencyMs: 5, response: { status: 429, headers: {}, body: null, textBody: '{"error":"rpm"}' } };
+      }
+      if (calls === 3) {
+        return { ok: true, latencyMs: 5, response: { status: 429, headers: {}, body: null, textBody: '{"error":"rpm"}' } };
+      }
+      return makeTextResponse(
+        200,
+        JSON.stringify({
+          id: "req_429_recovered",
+          choices: [{ message: { content: "Recovered after 3 rate limits" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 15, completion_tokens: 6 },
+        }),
+      );
+    };
+
+    // Built-in zai-coding has maxRetries: 0; HTTP 429 still backs off cleanly up to 3 retries.
+    const profile = resolveProviderProfile({ profileId: "zai-coding" });
+    expect(profile.maxRetries).toBe(0);
+    const runtime = new HalRuntime(
+      new ProviderHalAdapter({
+        profile,
+        transport: rateLimitTransport,
+        env: { ZAI_API_KEY: "fake-zai" },
+        sleep: async (ms) => { sleeps.push(ms); },
+      }),
+    );
+
+    const res = await runtime.execute({
+      mode: "conversation",
+      missionId: "m-429-backoff",
+      runId: null,
+      messages: [{ role: "operator", content: "Continue pentest" }],
+    });
+    expect(res.ok).toBe(true);
+    expect(calls).toBe(4);
+    expect(sleeps).toEqual([3000, 5000, 10000]);
+    expect(res.telemetry?.requestCount).toBe(4);
+
+    // Non-429 500 still respects maxRetries: 0 (no blind double-billing)
+    let fiveHundredCalls = 0;
+    const err500Runtime = new HalRuntime(
+      new ProviderHalAdapter({
+        profile,
+        transport: async () => {
+          fiveHundredCalls += 1;
+          return makeTextResponse(500, '{"error":"internal"}');
+        },
+        env: { ZAI_API_KEY: "fake-zai" },
+        sleep: async () => {},
+      }),
+    );
+    const errRes = await err500Runtime.execute({
+      mode: "conversation",
+      missionId: "m-500-no-retry",
+      runId: null,
+      messages: [{ role: "operator", content: "Test 500" }],
+    });
+    expect(errRes.ok).toBe(false);
+    expect(fiveHundredCalls).toBe(1);
   });
 
   test("listProviderModels returns live models on 200 and explicit profile-fallback on 404", async () => {

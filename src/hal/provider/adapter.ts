@@ -429,6 +429,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
       request: httpRequest,
       transport: this.transport,
       maxRetries: assessmentStep || assessmentCritique || offer ? 0 : this.profile.maxRetries ?? DEFAULT_PROVIDER_MAX_RETRIES,
+      rateLimitRetries: assessmentStep || assessmentCritique ? 1 : 3,
       ...(this.sleep !== undefined ? { sleep: this.sleep } : {}),
     });
 
