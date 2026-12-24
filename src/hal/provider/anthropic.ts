@@ -109,8 +109,10 @@ export function finalizeAnthropicBody(body: string, input: Pick<AnthropicBodyInp
       const fallbackRemaining = UNKNOWN_PROVIDER_FALLBACK_CAPACITY_TOKENS - estimate;
       // When the provider window is unknown (not explicitly declared), large tool schemas /
       // history can exceed the 16k conservative fallback even though real models support 128k-200k.
-      // Fall back to a safe completion ceiling instead of refusing before transport.
-      available = fallbackRemaining > thinkingBudget ? fallbackRemaining : Math.max(4096, thinkingBudget + 1024);
+      // Use a generous 16k completion ceiling so reasoning models (thinking + tool calls) don't truncate mid-tool.
+      available = fallbackRemaining > Math.max(4096, thinkingBudget)
+        ? fallbackRemaining
+        : Math.max(16384, thinkingBudget + 4096);
     }
   } else {
     available = window - estimate;

@@ -285,7 +285,7 @@ describe("HAL M1 SSE parser and protocol codecs", () => {
     expect(anthBody.max_tokens).toBe(1024);
 
     // When contextWindowTokens is unknown (null) and payload exceeds the 16k fallback (e.g. tool schemas + history),
-    // Anthropic requests fall back to a safe 4096 max_tokens instead of throwing "No estimated room for a reply".
+    // Anthropic requests fall back to a generous 16384 max_tokens so reasoning models don't truncate mid-tool-call.
     const zaiAnthUnknown = resolveProviderProfile({ profileId: "zai-coding-anthropic" });
     const largeAnthBody = JSON.parse(
       buildAnthropicMessagesBody({
@@ -297,7 +297,7 @@ describe("HAL M1 SSE parser and protocol codecs", () => {
         stream: true,
       }),
     ) as Record<string, unknown>;
-    expect(largeAnthBody.max_tokens).toBe(4096);
+    expect(largeAnthBody.max_tokens).toBe(16384);
     expect(anthBody.system).toBe("System rules");
     expect(anthBody.messages).toEqual([{ role: "user", content: "Explain SemVer" }]);
   });

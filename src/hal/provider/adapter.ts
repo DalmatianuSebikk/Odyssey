@@ -569,6 +569,7 @@ export class ProviderHalAdapter implements HalModelAdapter {
 
     if (!parsedOutcome.ok || Boolean(streamedToolPayload) || exactPythonProposal || follow?.step.retryTool) {
       const observed=parsedOutcome.ok?parsedOutcome.parsed:parsedOutcome.observed;
+      let toolFailureReason: string | null = null;
       if(offer&&(!follow||follow.step.retryTool||follow.step.retryTools||follow.step.continueTools)&&candidate&&!signal?.aborted){
         try{
           const allowedRetry=follow?.step.retryTools??(follow?.step.retryTool?[follow.step.retryTool]:null);
@@ -612,14 +613,21 @@ export class ProviderHalAdapter implements HalModelAdapter {
             const final=await this.executeRequest(request,streamHandlers,signal,{offer,step,rounds});
             return joinReportUsage(observed,execResult.requestCount,execResult.totalLatencyMs,final);
           }
-        }catch{
+        }catch(toolErr){
           // Malformed replies, unapproved capabilities and expired requests cannot be replayed.
+          const rawReason = toolErr instanceof Error ? toolErr.message.trim() : "";
+          if (rawReason && rawReason.length <= 220 && (!secret || !rawReason.includes(secret))) {
+            toolFailureReason = rawReason;
+          }
         }
       }
       const wasCancelled = signal?.aborted === true;
       const partial = observed?.rawUsage != null;
+      const baseToolMsg = toolFailureReason
+        ? `Tool request declined, expired or invalid (${toolFailureReason}). Check Integrations for activity.`
+        : "Tool request declined, expired or invalid. Check Integrations for activity.";
       const message = wasCancelled ? "Generation cancelled by operator." : offer
-        ? "Tool request declined, expired or invalid. Check Integrations for activity." : parsedOutcome.ok?"Operational proposal invalid.":parsedOutcome.reason;
+        ? baseToolMsg : parsedOutcome.ok?"Operational proposal invalid.":parsedOutcome.reason;
       return {
         ok: false,
         adapterIdentity: this.identity,

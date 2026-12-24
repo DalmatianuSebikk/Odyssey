@@ -69,7 +69,8 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
     proposals.push({id,name,args});
   }
   if(anthropic){
-    if(doc.role!=="assistant"||(doc.stop_reason!=="tool_use"&&doc.stop_reason!=="end_turn")||!Array.isArray(doc.content))throw Error();
+    if(doc.stop_reason==="max_tokens")throw Error("Model reached max_tokens before finishing the tool call. Increase context window or output limit in Settings → Memory & context.");
+    if(doc.role!=="assistant"||(doc.stop_reason!=="tool_use"&&doc.stop_reason!=="end_turn")||!Array.isArray(doc.content))throw Error(`Unexpected Anthropic tool response (stop_reason=${String(doc.stop_reason??"unknown")}).`);
     for(const entry of doc.content){
       const b=object(entry);
       if(b.type==="tool_use"){
@@ -81,14 +82,15 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
         if(typeof b.signature==="string")blocks.push({type:"thinking",thinking:b.thinking,signature:b.signature});
       }
       else if(b.type==="redacted_thinking"&&typeof b.data==="string")blocks.push({type:"redacted_thinking",data:b.data});
-      else throw Error();
+      else throw Error(`Unsupported Anthropic content block type "${String(b.type??"unknown")}".`);
     }
   }else{
     const choice=only(doc.choices),message=object(choice.message);
+    if(choice.finish_reason==="length")throw Error("Model reached completion token limit before finishing the tool call.");
     if((choice.index!==undefined&&choice.index!==0)||
       message.role!=="assistant"||message.refusal!=null||message.function_call!=null||
       (message.content!=null&&typeof message.content!=="string")||!Array.isArray(message.tool_calls)||message.tool_calls.length===0||
-      (choice.finish_reason!=="tool_calls"&&choice.finish_reason!=="stop"))throw Error();
+      (choice.finish_reason!=="tool_calls"&&choice.finish_reason!=="stop"))throw Error(`Unexpected OpenAI tool response (finish_reason=${String(choice.finish_reason??"unknown")}).`);
     for(const entry of message.tool_calls){
       const call=object(entry),fn=object(call.function);
       if(call.type!=="function"||typeof fn.arguments!=="string")throw Error();
