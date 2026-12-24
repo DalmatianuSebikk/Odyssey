@@ -1,0 +1,160 @@
+/**
+ * The workstation ends a chat turn on its terminal frame and never waits
+ * forever on a stream that stops delivering (ADR 0097). The server sends a
+ * keepalive comment every eight seconds; a body that never reaches EOF once
+ * left the page on "Generating" after the reply was already stored.
+ */
+import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
+
+interface Diagnostics {
+  readonly lastEvent: string | null;
+  readonly frames: number;
+  readonly bytes: number;
+  readonly waitedMs: number;
+}
+interface StreamModule {
+  readonly consumeChatStream: (
+    response: Response,
+    onEvent: (event: string, data: string) => void,
+    options?: { signal?: AbortSignal; idleTimeoutMs?: number },
+  ) => Promise<{ ok: boolean; reason: string; frames: number; bytes: number }>;
+  readonly ChatStreamStalled: new (diagnostics: Diagnostics) => Error & { diagnostics: Diagnostics };
+  readonly STREAM_IDLE_TIMEOUT_MS: number;
+}
+
+const load = async () => (await import(resolve("src/web/static/chat-stream.js"))) as unknown as StreamModule;
+
+const encoder = new TextEncoder();
+const frame = (event: string, data: unknown) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+const START = frame("start", { requestId: "request-1" });
+const DELTA = frame("delta", { text: "hello" });
+const DONE = frame("done", { ok: true });
+const FAILURE = frame("error", { ok: false, error: "Stream interrupted unexpectedly." });
+
+function body(chunks: Uint8Array[], { close = true }: { close?: boolean } = {}) {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      if (close) controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return { response: new Response(stream), wasCancelled: () => cancelled };
+}
+
+function within<T>(promise: Promise<T>, ms = 2000): Promise<T> {
+  return new Promise<T>((resolvePromise, reject) => {
+    const timer = setTimeout(() => reject(new Error("the stream reader never settled")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolvePromise(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+describe("workstation chat stream reader", () => {
+  test("finishes on the done frame although the body never closes", async () => {
+    const { consumeChatStream } = await load();
+    const { response, wasCancelled } = body([START, DELTA, DONE], { close: false });
+    const events: string[] = [];
+
+    const outcome = await within(consumeChatStream(response, (event) => { events.push(event); }));
+
+    expect(outcome).toMatchObject({ ok: true, reason: "terminal" });
+    expect(events).toEqual(["start", "delta", "done"]);
+    // Nothing further can arrive: the reader releases the connection.
+    expect(wasCancelled()).toBe(true);
+  });
+
+  test("re-splits frames across chunks and ignores keepalive comments", async () => {
+    const { consumeChatStream } = await load();
+    const cut = Math.floor(START.length / 2);
+    const half = Math.floor(DELTA.length / 2);
+    const { response } = body([
+      START.slice(0, cut),
+      concat([START.slice(cut), encoder.encode(": keepalive\n\n"), DELTA.slice(0, half)]),
+      concat([DELTA.slice(half), FAILURE]),
+    ]);
+    const events: string[] = [];
+
+    const outcome = await within(consumeChatStream(response, (event) => { events.push(event); }));
+
+    expect(outcome).toMatchObject({ ok: false, reason: "terminal" });
+    expect(events).toEqual(["start", "delta", "error"]);
+  });
+
+  test("a stalled stream is abandoned after the idle bound and reports what it received", async () => {
+    const { consumeChatStream, ChatStreamStalled } = await load();
+    const { response, wasCancelled } = body([START], { close: false });
+
+    const attempt = within(consumeChatStream(response, () => {}, { idleTimeoutMs: 40 }));
+    await expect(attempt).rejects.toBeInstanceOf(ChatStreamStalled);
+    await attempt.catch((error: unknown) => {
+      expect((error as { diagnostics: Diagnostics }).diagnostics).toMatchObject({
+        lastEvent: "start",
+        frames: 1,
+        bytes: START.length,
+      });
+    });
+    expect(wasCancelled()).toBe(true);
+  });
+
+  test("the idle bound outlasts several server keepalives", async () => {
+    const { STREAM_IDLE_TIMEOUT_MS } = await load();
+    expect(STREAM_IDLE_TIMEOUT_MS).toBeGreaterThanOrEqual(3 * 8_000);
+  });
+
+  test("a body that ends without a terminal frame reports EOF and keeps its last frame", async () => {
+    const { consumeChatStream } = await load();
+    const events: string[] = [];
+    const open = body([START, DELTA]);
+    expect(await consumeChatStream(open.response, (event) => { events.push(event); })).toMatchObject({ ok: true, reason: "eof" });
+    expect(events).toEqual(["start", "delta"]);
+
+    // A terminal frame written without its closing blank line is still a frame.
+    const tail = body([encoder.encode("event: done\ndata: {}")]);
+    events.length = 0;
+    expect(await consumeChatStream(tail.response, (event) => { events.push(event); })).toMatchObject({ ok: true, reason: "eof" });
+    expect(events).toEqual(["done"]);
+  });
+
+  test("an operator abort reaches the caller as AbortError", async () => {
+    const { consumeChatStream } = await load();
+    const controller = new AbortController();
+    const stream = new ReadableStream<Uint8Array>({
+      start(streamController) {
+        streamController.enqueue(START);
+      },
+      pull() {
+        return new Promise<void>((_, reject) => {
+          controller.signal.addEventListener("abort", () => reject(Object.assign(new Error("Aborted"), { name: "AbortError" })), { once: true });
+        });
+      },
+    });
+
+    const attempt = consumeChatStream(new Response(stream), () => {}, { signal: controller.signal });
+    controller.abort();
+    const failure = await attempt.catch((error: unknown) => error);
+    expect((failure as { name?: string }).name).toBe("AbortError");
+  });
+});
+
+function concat(parts: Uint8Array[]): Uint8Array {
+  const joined = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    joined.set(part, offset);
+    offset += part.length;
+  }
+  return joined;
+}

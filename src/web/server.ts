@@ -31,6 +31,7 @@ const OPTIONAL_STATIC_MODULES = [
   "workstation.js",
   "navigation.js",
   "turn-activity.js",
+  "chat-stream.js",
   "settings.js",
   "mcp-desk.js",
   "local-reference.js",

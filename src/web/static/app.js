@@ -4,6 +4,7 @@ import {openDiagnostics,diagnosticSuggestion} from "./diagnostics.js";
 import {previewLog,summary as outputSummary} from "./caveman.js";
 import {artifactPane,artifactCard} from "./artifact-pane.js";
 import {startTurnActivity} from "./turn-activity.js";
+import {consumeChatStream, ChatStreamStalled} from "./chat-stream.js";
 import {watchToolInbox} from "./tool-permissions.js";
 import {watchWorkflowProposals} from "./workflow-proposals.js";
 import {bindConversationActions,dismissConversationMenu} from "./chat-actions.js";
@@ -1478,9 +1479,6 @@ async function sendChatMessage() {
       throw new Error(msg);
     }
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
 
     const handleEvent = (eventType, rawData) => {
       if (!rawData) return;
@@ -1555,24 +1553,8 @@ async function sendChatMessage() {
       }
     };
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let boundary = buffer.indexOf("\n\n");
-      while (boundary !== -1) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        let eventType = "message";
-        const dataLines = [];
-        for (const line of frame.split("\n")) {
-          if (line.startsWith("event:")) eventType = line.slice(6).trim();
-          else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-        }
-        handleEvent(eventType, dataLines.join("\n"));
-        boundary = buffer.indexOf("\n\n");
-      }
-    }
+    // The turn ends on its terminal frame; a stalled stream is abandoned (ADR 0097).
+    await consumeChatStream(response, handleEvent, { signal: controller.signal });
   } catch (err) {
     if (err && err.name === "AbortError") {
       state.systemEvents.push({
@@ -1581,7 +1563,16 @@ async function sendChatMessage() {
         detail: "Active stream aborted cleanly.",
         error: false,
       });
-    } else {
+    } else if (err instanceof ChatStreamStalled) {
+      const seen = err.diagnostics;
+      const detail = `No data for ${Math.round(seen.waitedMs / 1000)} s after ${seen.frames} frame(s) and ${seen.bytes} bytes; last frame: ${seen.lastEvent ?? "none"}. The stored turn was reloaded.`;
+      state.lastError = `The stream stalled. ${detail}`;
+      state.systemEvents.push({
+        component: "HAL",
+        title: "Stream stalled",
+        detail,
+        error: true,
+      });
       const msg = err instanceof Error ? err.message : String(err);
       state.lastError = msg;
       state.systemEvents.push({
