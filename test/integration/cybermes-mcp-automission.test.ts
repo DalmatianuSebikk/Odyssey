@@ -6,7 +6,14 @@ import { join, resolve } from "node:path";
 import { ChandraSupervisor, createDefaultM0Policy } from "../../src/chandra/index.ts";
 import { CHAT_MCP_CAPABILITY } from "../../src/chandra/policy.ts";
 import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
+import { HalRuntime } from "../../src/hal/index.ts";
 import { detectAutoMission } from "../../src/harness/auto-mission.ts";
+import {
+  GENERAL_CONVERSATION_SYSTEM_PROMPT,
+  MISSION_FAMILY_SYSTEM_PROMPTS,
+  resolveConversationSystemPrompt,
+} from "../../src/harness/mission-methodology.ts";
+import { OdysseyHarness } from "../../src/harness/runner.ts";
 import { classifyMcpError, OperationalMcpRegistry, scanOperationalMcpServers } from "../../src/mcp/operational-registry.ts";
 import { OperationalTools } from "../../src/mcp/operational-tools.ts";
 import { McpDesk } from "../../src/mcp/desk.ts";
@@ -347,6 +354,133 @@ describe("Cybermes integration, local MCP auto-discovery, and automatic mission 
     } finally {
       store.close();
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("resolveConversationSystemPrompt and OdysseyHarness.chat route mission families to tailored methodologies and reserve general prompt for non-mission chat", async () => {
+    // 1) General / conceptual questions stay on the lightweight general prompt
+    const general = resolveConversationSystemPrompt({
+      missionId: "general",
+      missionFamily: null,
+      message: "What is the difference between XSS and CSRF?",
+    });
+    expect(general.source).toBe("general");
+    expect(general.resolvedFamily).toBeNull();
+    expect(general.prompt).toBe(GENERAL_CONVERSATION_SYSTEM_PROMPT);
+
+    // 2) Persisted mission families route deterministically to their dedicated methodology
+    const pentest = resolveConversationSystemPrompt({
+      missionId: "mission-juice-123456",
+      missionFamily: "penetration-testing",
+      message: "Continue testing the profile and search features.",
+    });
+    expect(pentest.source).toBe("mission-family");
+    expect(pentest.resolvedFamily).toBe("penetration-testing");
+    expect(pentest.prompt).toBe(MISSION_FAMILY_SYSTEM_PROMPTS["penetration-testing"]);
+    expect(pentest.prompt).toContain("Low-Noise Recon");
+    expect(pentest.prompt).toContain("Feature-to-Attack Matrix");
+    expect(pentest.prompt).toContain("IDOR/BOLA");
+    expect(pentest.prompt).toContain("cybermes_get_skill");
+    expect(pentest.prompt).not.toBe(GENERAL_CONVERSATION_SYSTEM_PROMPT);
+
+    for (const family of ["red-teaming", "blue-teaming", "purple-teaming"] as const) {
+      const resolved = resolveConversationSystemPrompt({
+        missionId: `mission-${family}`,
+        missionFamily: family,
+        message: "Proceed.",
+      });
+      expect(resolved.source).toBe("mission-family");
+      expect(resolved.resolvedFamily).toBe(family);
+      expect(resolved.prompt).toBe(MISSION_FAMILY_SYSTEM_PROMPTS[family]);
+    }
+
+    // 3) Unclassified standalone chat falls back deterministically when the message names an offensive target
+    const fallback = resolveConversationSystemPrompt({
+      missionId: "general",
+      missionFamily: null,
+      message: "Do a penetration test on http://127.0.0.1:3000",
+    });
+    expect(fallback.source).toBe("message-intent");
+    expect(fallback.resolvedFamily).toBe("penetration-testing");
+    expect(fallback.prompt).toBe(MISSION_FAMILY_SYSTEM_PROMPTS["penetration-testing"]);
+
+    // 4) Explicit systemPrompt override always wins
+    const custom = resolveConversationSystemPrompt({
+      missionId: "mission-juice-123456",
+      missionFamily: "penetration-testing",
+      message: "Proceed.",
+      explicitSystemPrompt: "Custom operator instruction.",
+    });
+    expect(custom.source).toBe("explicit");
+    expect(custom.prompt).toBe("Custom operator instruction.");
+
+    // 5) End-to-end OdysseyHarness.chat delivers the actual methodology system prompt to HAL
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    try {
+      const now = new Date().toISOString();
+      store.createMission({
+        missionId: "general",
+        title: "General",
+        objective: "General conversation",
+        missionFamily: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      store.createMission({
+        missionId: "mission-juice-shop-01",
+        title: "Penetration test · OWASP Juice Shop",
+        objective: "Pentest OWASP Juice Shop",
+        missionFamily: "penetration-testing",
+        createdAt: now,
+        updatedAt: now,
+      });
+      const capturedPrompts: string[] = [];
+      const identity = { adapterId: "test-capture", providerKind: "mock" as const, modelIdentity: "test-model", syntheticMock: true };
+      const halRuntime = new HalRuntime({
+        identity,
+        async invoke(req) {
+          const sys = req.messages?.find((m) => m.role === "system")?.content ?? "";
+          capturedPrompts.push(sys);
+          return {
+            ok: true,
+            adapterIdentity: identity,
+            output: {
+              syntheticMock: true,
+              message: "Acknowledged.",
+              draftClaim: null,
+              capabilityProposals: [],
+              expansionRequests: [],
+              notes: [],
+            },
+            providerUsage: null,
+          };
+        },
+      });
+      const harness = new OdysseyHarness({
+        store,
+        supervisor: new ChandraSupervisor(createDefaultM0Policy({ missionId: "general", allowedFixtureRoots: [] })),
+        halRuntime,
+        registry: createDefaultDomainRegistry(),
+      });
+
+      const genRes = await harness.chat({ missionId: "general", message: "Explain what HSTS does." });
+      expect(genRes.ok).toBe(true);
+      expect(capturedPrompts[0]).toContain("intelligence assistant");
+      expect(capturedPrompts[0]).not.toContain("Feature-to-Attack Matrix");
+
+      const ptHarness = new OdysseyHarness({
+        store,
+        supervisor: new ChandraSupervisor(createDefaultM0Policy({ missionId: "mission-juice-shop-01", allowedFixtureRoots: [] })),
+        halRuntime,
+        registry: createDefaultDomainRegistry(),
+      });
+      const ptRes = await ptHarness.chat({ missionId: "mission-juice-shop-01", message: "Start recon and test the app." });
+      expect(ptRes.ok).toBe(true);
+      expect(capturedPrompts[1]).toContain("5-phase web & application pentest methodology");
+      expect(capturedPrompts[1]).toContain("Feature-to-Attack Matrix");
+      expect(capturedPrompts[1]).toContain("Coverage Ledger");
+    } finally {
+      store.close();
     }
   });
 });

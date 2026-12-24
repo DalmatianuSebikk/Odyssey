@@ -1,6 +1,15 @@
 export { fitDecisionTemperature, type ForecastPolicy, type ForecastReceipt } from "../knowledge/forecast.ts";
 export type { InlineDecision } from "../knowledge/inline-decision.ts";
 export {
+  GENERAL_CONVERSATION_SYSTEM_PROMPT,
+  MISSION_FAMILY_SYSTEM_PROMPTS,
+  resolveConversationSystemPrompt,
+} from "./mission-methodology.ts";
+export type {
+  ConversationSystemPromptInput,
+  ResolvedConversationSystemPrompt,
+} from "./mission-methodology.ts";
+export {
   OdysseyHarness,
   createDefaultMockHalAdapter,
   createDefaultMockHalRuntime,
