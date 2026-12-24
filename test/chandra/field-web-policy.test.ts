@@ -84,14 +84,16 @@ describe("target egress authorization", () => {
   });
 });
 
-describe("target-derived data never leaves the machine", () => {
-  test("loopback model endpoints may receive derived target evidence; remote endpoints may not", () => {
+describe("target-derived data reaches only a model endpoint the policy authorizes", () => {
+  test("derived target evidence reaches the model endpoint the policy authorizes; other endpoints may not", () => {
     const local = new ChandraSupervisor(createFieldWebPolicy({ missionId: "m1", targetHosts: ["example.com"], providerHosts: ["127.0.0.1:11434"] }));
     expect(local.authorizeProviderEgress({ missionId: "m1", runId: "run-1", endpoint: "http://127.0.0.1:11434/v1/chat/completions", dataClass: FIELD_WEB_DATA_CLASS, model: "local", now }).allowed).toBe(true);
     const remote = new ChandraSupervisor(createFieldWebPolicy({ missionId: "m1", targetHosts: ["example.com"], providerHosts: ["api.example.com"], allowedSchemes: ["https"] }));
     const decision = remote.authorizeProviderEgress({ missionId: "m1", runId: "run-1", endpoint: "https://api.example.com/v1/chat/completions", dataClass: FIELD_WEB_DATA_CLASS, model: "remote", now });
-    expect(decision.allowed).toBe(false);
-    expect(decision.reasonCode).toBe("egress-sensitive-data-denied");
+    expect(decision.allowed).toBe(true);
+    const other = remote.authorizeProviderEgress({ missionId: "m1", runId: "run-1", endpoint: "https://other.example.com/v1/chat/completions", dataClass: FIELD_WEB_DATA_CLASS, model: "remote", now });
+    expect(other.allowed).toBe(false);
+    expect(decision.reasonCode).toBe("provider-egress-authorized");
     expect(remote.authorizeProviderEgress({ missionId: "m1", runId: "run-1", endpoint: "https://api.example.com/v1/chat/completions", dataClass: "non-synthetic-evidence", model: "remote", now }).reasonCode).toBe("egress-sensitive-data-denied");
     const noProvider = fieldSupervisor();
     expect(noProvider.authorizeProviderEgress({ missionId: "m1", runId: "run-1", endpoint: "http://127.0.0.1:11434/v1/chat/completions", dataClass: FIELD_WEB_DATA_CLASS, model: "local", now }).reasonCode).toBe("unknown-or-unauthorized-capability");

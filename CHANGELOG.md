@@ -2,6 +2,21 @@
 
 Product versions identify public releases. Component, schema, domain and reviewed extension versions continue to identify their own interfaces and evidence pins.
 
+## 0.1.1 — field surveys on the configured model · 24 December 2026
+
+Stage 2 of the [guardrail softening plan](docs/plans/2026-12-24-v0.1.1-guardrail-softening.md). An authorized field survey no longer needs an installed local model: it can reason on the HAL provider the operator already configured for the CLI or the workstation ([ADR 0085](docs/adr/0085-field-surveys-on-the-configured-provider.md), amending ADR 0066).
+
+### Delivered
+
+- **Configured model for field surveys.** `engagement create --confirm-live --field-web …` takes an installed `--local-model <id>` or the configured HAL provider, and `--authorization <text>` is optional. Without a local model the provider follows the normal HAL selection (`--hal-profile`, `--hal-config` or the `defaultProfile` in `.odyssey/hal.json`; in the workstation, the active HAL connection). The engagement records which reasoner it uses, and the provider is resolved again each time a step is dispatched, so a missing profile refuses before anything changes.
+- **Audited egress for derived observations.** In such a survey the derived, redacted observations may reach the configured provider host. CHANDRA authorizes that host for the data class `derived-target-evidence`, the ledger reserves one model request per step within the step limit, and every request is audited with its endpoint and requested model. There is no Ollama inventory audit and no model pin for the configured provider. Original responses stay in the local store and are never model input.
+- **One egress decision.** The provider adapter's own loopback rule for assessment inference is removed; the CHANDRA transport gate decides provider egress for every runtime. Laboratory engagements still reason only on loopback Ollama or the laboratory mock.
+- The field step menu prompt is used for the configured provider as well (verified with an OpenAI-compatible profile), and a reply in a Markdown fence is accepted. In the workstation the field-web approval card makes the local model optional; authorization and the confirmations stay required.
+
+### Checked and deferred
+
+`bun check` reports no type errors across 595 files; `bun test` passed 2,145 tests across 214 files. `python3 -B scripts/verify-release.py` passed on the release inputs (source fingerprint `sha256:7065f537004156be0c8950773a3286f70f43690d1b003a4efd3467336e742879`): two identical clean builds, compiled and standalone version `0.1.1`, three compiled domains, seven offline integration arms, six mission-science arms with replay, and migration with restore. It ran on the uncommitted tree above `e77112d`, and the release commit changes no release input. The new path is verified offline with a scripted provider and a scripted target; no live survey against a remote provider or a non-loopback target was run. Mission conversation in a mission that has an engagement is still withheld from the provider. One-command start, wider request scope and execution without per-command approval remain open stages of the plan.
+
 ## 0.1.0 — first public source baseline · 23 December 2026
 
 First public source MVP, incorporating the previously verified private baseline and all subsequent operational work. See the [capability guide](docs/MVP.md), [milestone status](docs/milestones/README.md) and [current roadmap](docs/ROADMAP.md#after-v01).

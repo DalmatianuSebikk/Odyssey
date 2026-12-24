@@ -32,7 +32,7 @@ export const FIELD_WEB_CHECK_TITLES: Readonly<Record<string, string>> = {
 export const FIELD_WEB_REPORT_LIMITATIONS: readonly string[] = [
   "Every item is an observation for the operator. Nothing in this report is a confirmed vulnerability.",
   "Only read-only GET and HEAD requests inside the approved origins were made.",
-  "Original responses stay on this machine; the local model saw derived, redacted text only.",
+  "Original responses stay on this machine; the model saw derived, redacted text only.",
   "Checks are deterministic header, cookie and certificate rules; they do not replace manual testing.",
   "Links were extracted with a textual parser; script-only navigation and authenticated areas were not assessed.",
 ];

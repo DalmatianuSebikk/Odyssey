@@ -3,7 +3,10 @@ import { sha256Digest, type Sha256Digest } from "../../src/contracts/index.ts";
 import { parseFieldWebAcquisition } from "../../src/contracts/field-web.ts";
 import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { EngagementDesk, localAssessmentRuntime } from "../../src/harness/engagement-desk.ts";
-import type { HalDomainReasoningRequest, HalEvidenceItem, HalModelAdapter, HalTransport } from "../../src/hal/index.ts";
+import type { ConfiguredFieldProvider } from "../../src/harness/engagement-desk.ts";
+import { FIELD_WEB_DATA_CLASS, M1_PROVIDER_INFERENCE_CAPABILITY } from "../../src/chandra/index.ts";
+import { FIELD_WEB_DATA_BOUNDARY_NOTICE } from "../../src/contracts/field-web.ts";
+import type { HalDomainReasoningRequest, HalEvidenceItem, HalHttpRequest, HalModelAdapter, HalTransport, ProviderProfile } from "../../src/hal/index.ts";
 import { MonolithStore } from "../../src/monolith/index.ts";
 import type { FieldWebAcquirerFactory } from "../../src/execution/field-web-executor.ts";
 import type { FieldWebOriginalStore } from "../../src/execution/field-web-originals.ts";
@@ -18,15 +21,19 @@ const INPUT = {
   fieldWeb: ["https://target.example"], authorization: "Written authorization ACME-2026-114", localModel: "test-model", automation: "phase",
 } as const;
 
+/** The `provider` option of the desk: resolves the HAL provider the operator configured. */
+type FieldProvider = NonNullable<ConstructorParameters<typeof EngagementDesk>[11]>["provider"];
 interface DeskOptions { acquirer?: FieldWebAcquirerFactory; originalStore: FieldWebOriginalStore; worker?: PythonWorker;
   /** Re-qualifies the pinned image for a desk that did not create the mission (the CLI path). */
-  qualify?: ConstructorParameters<typeof EngagementDesk>[2] }
+  qualify?: ConstructorParameters<typeof EngagementDesk>[2];
+  /** Resolves the configured HAL provider for a survey that names no local model. */
+  provider?: FieldProvider }
 
 /** The desk takes its collaborators positionally; keep the order in one place. */
 function fieldDesk(store: MonolithStore, options: DeskOptions, runtime: typeof localAssessmentRuntime = localAssessmentRuntime) {
   return new EngagementDesk(store, createDefaultDomainRegistry(), options.qualify, undefined, undefined, undefined, runtime,
     undefined, undefined, undefined, undefined, { originalStore: options.originalStore, ...(options.acquirer ? { acquirer: options.acquirer } : {}),
-      ...(options.worker ? { worker: options.worker } : {}) });
+      ...(options.worker ? { worker: options.worker } : {}), ...(options.provider ? { provider: options.provider } : {}) });
 }
 
 /** A desk whose model is scripted and whose target answers from a fake transport. */
@@ -375,4 +382,128 @@ test("review is refused until a required analysis has run, then the survey compl
   expect(failed[0]?.reason).toContain("review was not offered");
   expect(final.executionResults).toHaveLength(1);
   expect(final.analysisSatisfied).toBe(true);
+});
+
+/** A hosted HAL provider reached through an injected transport, which sits behind the CHANDRA gate like a real endpoint. */
+const CONFIGURED_PROFILE: ProviderProfile = { id: "configured-test", label: "Configured test provider", protocol: "openai-compatible",
+  baseUrl: "https://provider.example/v1", model: "survey-model", apiKeyEnv: null };
+/** No local model and no authorization text: the reasoner is the configured provider and the authorization is the operator's start. */
+const CONFIGURED_INPUT = { missionId: "field-configured", operator: "operator", objective: "Survey the approved web surface of the target.",
+  fieldWeb: ["https://target.example"], automation: "phase" } as const;
+const configuredProvider = (transport: HalTransport): ConfiguredFieldProvider => ({ profile: CONFIGURED_PROFILE, env: {}, transport });
+
+/** Answers each survey step the way a hosted model does, by reading the menu it was sent: the listed root fetch once, then done
+ * as soon as it is offered. The first reply is fenced, as hosted models often reply. */
+function hostedProvider() {
+  const requests: HalHttpRequest[] = [];
+  let replies = 0;
+  const transport: HalTransport = async request => {
+    requests.push(request);
+    const body = JSON.parse(request.body ?? "{}") as { model: string; stream: boolean; response_format: unknown; messages: { role: string; content: string }[] };
+    const system = body.messages.find(message => message.role === "system")?.content ?? "";
+    const line = (prefix: string) => system.split("\n").find(item => item.startsWith(prefix))?.slice(prefix.length).replace(/\.$/, "") ?? "";
+    const actions = JSON.parse(line("Available actions: ") || "[]") as { choice: string; action: string; target?: string }[];
+    const allowed = line("Allowed choice IDs: ").split(", ");
+    const root = actions.find(item => item.action === "web.fetch" && item.target === "/");
+    const choice = root && replies === 0 ? root.choice : allowed.includes("done") ? "done" : actions[0]!.choice;
+    const reply = JSON.stringify({ choice, source: "", reason: "Survey the approved surface." });
+    const content = replies++ === 0 ? "```json\n" + reply + "\n```" : reply;
+    return { ok: true, latencyMs: 1, response: { status: 200, headers: {}, body: null,
+      textBody: JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 10 } }) } };
+  };
+  return { transport, requests };
+}
+
+test("a survey without a local model reasons on the configured HAL provider", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const { transport, fetches } = fakeFieldWebTransport();
+  const { store: originalStore, originals } = recordingOriginalStore();
+  const hosted = hostedProvider();
+  try {
+    const desk = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore, provider: () => configuredProvider(hosted.transport) });
+    const created = await desk.createField(CONFIGURED_INPUT);
+    expect(created.engagement.providerData).toBe("configured-provider");
+    expect(created.engagement.localModel).toBeUndefined();
+    expect(created.engagement.authorization.reference).toBe("Operator started this field mission for https://target.example.");
+
+    const status = await desk.advance(CONFIGURED_INPUT.missionId, "field");
+    expect(status.runs.at(-1)?.state).toBe("completed");
+    expect(fetches[0]).toBe(FIELD_ORIGIN + "/");
+    expect(originals).toHaveLength(fetches.length);
+    // Every inference request went to the configured host with the configured model and the reviewed survey prompt.
+    expect(hosted.requests.length).toBeGreaterThan(0);
+    for (const request of hosted.requests) {
+      expect(request.url).toBe("https://provider.example/v1/chat/completions");
+      expect(request.metadata).toMatchObject({ model: "survey-model", operation: "hal.assessment-step", dataClass: FIELD_WEB_DATA_CLASS, missionId: CONFIGURED_INPUT.missionId });
+      const body = JSON.parse(request.body ?? "{}") as { model: string; stream: boolean; response_format: unknown; messages: { content: string }[] };
+      expect(body.model).toBe("survey-model");
+      expect(body.stream).toBe(false);
+      // The body never forces response_format: gateways reject it unless the profile opts in. The prompt asks for exact JSON and the parser tolerates a fence.
+      expect(body.response_format).toBeUndefined();
+      const system = body.messages[0]!.content;
+      expect(system).toContain("authorized, read-only survey of web origins approved by the operator");
+      expect(system).toContain(FIELD_WEB_DATA_BOUNDARY_NOTICE);
+      expect(system).not.toContain("synthetic engagement laboratory");
+    }
+    const audit = store.listAudit(CONFIGURED_INPUT.missionId);
+    // Target fetches are audited as their own capability; only provider inference carried target-derived data.
+    const egress = audit.filter(item => item.action === "egress:" + M1_PROVIDER_INFERENCE_CAPABILITY);
+    expect(egress).toHaveLength(hosted.requests.length);
+    expect(egress.every(item => item.decision === "allow" && item.metadata.dataClass === FIELD_WEB_DATA_CLASS && item.metadata.model === "survey-model")).toBe(true);
+    // A hosted provider has no installed-weights inventory and no weights pin: the revision authorizes the model, one request per step.
+    expect(audit.filter(item => item.action === "assessment:provider.reserve").map(item => [item.decision, item.metadata.operation, item.metadata.model]))
+      .toEqual(hosted.requests.map(() => ["allow", "hal.assessment-step", "survey-model"]));
+    expect(audit.some(item => item.action === "assessment:provider.model-pin" || item.metadata.operation === "assessment-local-model-inventory")).toBe(false);
+  } finally { store.close(); }
+});
+
+test("a survey pinned to the configured provider never falls back to the laboratory mock", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const { transport, fetches } = fakeFieldWebTransport();
+  const { store: originalStore } = recordingOriginalStore();
+  const hosted = hostedProvider();
+  const missionId = CONFIGURED_INPUT.missionId;
+  try {
+    const configured = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore, provider: () => configuredProvider(hosted.transport) });
+    await configured.createField(CONFIGURED_INPUT);
+    // A host with no HAL connection may neither continue the survey with the deterministic mock nor start a new one.
+    const bare = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore });
+    await expect(bare.advance(missionId, "field")).rejects.toThrow("The configured HAL provider is unavailable for this field mission.");
+    await expect(bare.createField({ ...CONFIGURED_INPUT, missionId: "field-no-reasoner" })).rejects.toThrow("Field web assessment requires an installed local model or a configured HAL provider.");
+    expect(store.getMission("field-no-reasoner")).toBeNull();
+    expect(fetches).toHaveLength(0);
+    // The provider is read again for every runtime: one that disappears refuses the step, and the survey resumes when it returns.
+    let available = true;
+    const intermittent = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore,
+      provider: () => (available ? configuredProvider(hosted.transport) : undefined) });
+    available = false;
+    await expect(intermittent.advance(missionId, "field")).rejects.toThrow("The configured HAL provider is unavailable for this field mission.");
+    expect(fetches).toHaveLength(0);
+    available = true;
+    expect((await intermittent.advance(missionId, "field")).runs.at(-1)?.state).toBe("completed");
+    expect(fetches[0]).toBe(FIELD_ORIGIN + "/");
+  } finally { store.close(); }
+});
+
+test("the ledger reserves exactly one configured provider request per step, without an inventory or a pin", async () => {
+  const store = new MonolithStore({ dbPath: ":memory:" });
+  const { transport } = fakeFieldWebTransport();
+  const { store: originalStore } = recordingOriginalStore();
+  try {
+    const desk = fieldDesk(store, { acquirer: fieldFactory(transport), originalStore, provider: () => configuredProvider(hostedProvider().transport) });
+    await desk.createField(CONFIGURED_INPUT);
+    const missionId = CONFIGURED_INPUT.missionId, engagementId = "field";
+    const engagement = store.engagements.currentEngagement(missionId, engagementId)!;
+    const runId = store.listRuns(missionId)[0]!.runId, planDigest = desk.status(missionId, engagementId).plan!.digest;
+    const now = new Date().toISOString(), token = "lease-configured";
+    store.engagements.acquireLease(missionId, engagementId, runId, planDigest, token, now, 180000);
+    const reserve = (operation: string, model: string) => store.engagements.reserveProviderAttempt({ missionId, engagementId, runId, token, consumer: "hal", operation, model, now,
+      audit: { auditId: "egress-" + operation + "-" + model, missionId, runId, category: "egress", action: "egress:model.infer", decision: "allow",
+        reasonCode: "provider-egress-authorized", reason: "Authorized.", decidedAt: now, metadata: { dataClass: FIELD_WEB_DATA_CLASS, model } } });
+    expect(reserve("assessment-local-model-inventory", "survey-model")).toBe(false);
+    for (let attempt = 1; attempt <= engagement.limits.steps; attempt++) expect(reserve("hal.assessment-step", "survey-model")).toBe(true);
+    expect(reserve("hal.assessment-step", "survey-model")).toBe(false);
+    expect(store.listAudit(missionId, runId).filter(item => item.action === "assessment:provider.reserve" && item.decision === "allow")).toHaveLength(engagement.limits.steps);
+    expect(store.engagements.pinProviderModel({ missionId, engagementId, runId, token, consumer: "hal", model: "survey-model", digest: "a".repeat(64), now })).toBe(false);
+  } finally { store.close(); }
 });

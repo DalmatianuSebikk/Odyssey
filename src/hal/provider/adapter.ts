@@ -1,4 +1,4 @@
-import { assessmentMenuSchema, buildAssessmentMenuMessages, parseAssessmentMenuResponse } from "./assessment-menu.ts";
+import { assessmentMenuSchema, buildAssessmentMenuMessages, fieldSurveyMenu, parseAssessmentMenuResponse } from "./assessment-menu.ts";
 import { isFieldWebEvidenceItem } from "../../contracts/field-web.ts";
 import {reportCounters,prepareReportBody,resolveReportCall,resolvePythonProposal,joinReportUsage,type Continuation} from "./report-tools.ts";
 import type {UtilityOffer} from "../../mcp/utilities.ts";
@@ -257,11 +257,9 @@ export class ProviderHalAdapter implements HalModelAdapter {
         return { ok: false, adapterIdentity: this.identity, errorCode: "invalid-request",
           message: validationError, retryable: false, providerUsage: null };
       }
-      if (!["127.0.0.1", "[::1]"].includes(new URL(this.profile.baseUrl).hostname)) {
-        return { ok: false, adapterIdentity: this.identity, errorCode: "egress-denied",
-          message: "Assessment-step inference requires a qualified literal loopback provider endpoint.", retryable: false, providerUsage: null };
-      }
     }
+    // Which provider endpoint may receive which data class is decided once, by the CHANDRA transport gate that
+    // createProviderHalRuntime wraps around every production adapter (ADR 0085); the adapter does not decide egress.
     const slot=this.profile.apiKeyEnv;
     const value=this.credential ? await this.credential().catch(()=>null) : null;
     const credential = this.credential && !value
@@ -291,7 +289,9 @@ export class ProviderHalAdapter implements HalModelAdapter {
       };
     }
 
-    const compactAssessment = assessmentStep && this.profile.protocol === "openai-compatible" && this.profile.id === "local-openai" && request.assessmentStep?.menu !== undefined;
+    // A field survey always uses its reviewed menu prompt, whichever profile the operator configured; the
+    // strict json_schema body stays limited to the local server that proved it (below).
+    const compactAssessment = assessmentStep && request.assessmentStep?.menu !== undefined && (this.profile.id === "local-openai" || fieldSurveyMenu(request));
     const offer=assessmentStep || assessmentCritique ? undefined : follow?.offer??this.utilities?.(request);
     if(offer?.preflight&&!follow){
       try{await offer.preflight(signal);}catch{return {ok:false,adapterIdentity:this.identity,errorCode:"egress-denied",message:"Operational tools require a verified configured model route.",retryable:false,providerUsage:null};}

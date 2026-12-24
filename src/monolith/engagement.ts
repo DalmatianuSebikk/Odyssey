@@ -357,13 +357,17 @@ export class EngagementLedger {
       const loop = this.loop(missionId, runId)!;
       const { engagement, plan } = this.currentPins(missionId, engagementId, loop.plan_digest as Sha256Digest);
       const modelOperation = consumer === "hal" ? "hal.assessment-step" : engagement.cognitiveMode ? "sal.assessment-critique" : "hal.domain-reasoning";
-      if (model !== (consumer === "hal" ? engagement.localModel : engagement.localReviewer) ||
+      // The configured provider of a field survey has no installed-weights inventory and no weights pin; the
+      // revision itself (ADR 0085) authorizes its model, so each step reserves exactly one inference request.
+      const configured = consumer === "hal" && engagement.providerData === "configured-provider";
+      if (configured ? operation !== modelOperation :
+        model !== (consumer === "hal" ? engagement.localModel : engagement.localReviewer) ||
           !(operation === modelOperation || operation === "assessment-local-model-inventory")) return false;
       const used = this.db.query<{ count: number }>("SELECT COUNT(*) AS count FROM audit_log WHERE mission_id=? AND run_id=? AND action='assessment:provider.reserve' AND decision='allow'").get(missionId, runId)!.count;
       // Each HAL step can consume at most one inventory and one inference request. SAL permits up to three attempts for ENG-07.
-      const limit = 2 * (engagement.limits.steps + (engagement.localReviewer ? engagement.assessmentProfile ? 3 : 1 : 0));
+      const limit = configured ? engagement.limits.steps : 2 * (engagement.limits.steps + (engagement.localReviewer ? engagement.assessmentProfile ? 3 : 1 : 0));
       if (used >= limit) return false;
-      if (operation === modelOperation) {
+      if (operation === modelOperation && !configured) {
         const last = this.db.query<{ metadata_json: string }>("SELECT metadata_json FROM audit_log WHERE mission_id=? AND run_id=? AND action='assessment:provider.reserve' AND decision='allow' AND json_extract(metadata_json,'$.consumer')=? ORDER BY CAST(json_extract(metadata_json,'$.attempt') AS INTEGER) DESC LIMIT 1").get(missionId, runId, consumer);
         const inventory = last ? JSON.parse(last.metadata_json) : null;
         if (!inventory || inventory.operation !== "assessment-local-model-inventory" || inventory.leaseGeneration !== loop.generation ||

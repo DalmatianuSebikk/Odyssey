@@ -7,6 +7,7 @@ import {
 import { FIELD_WEB_PROBE_PATHS, FIELD_WEB_PYTHON_CAPABILITIES } from "../../src/contracts/field-web.ts";
 import { parseEngagementRevision } from "../../src/contracts/engagement.ts";
 import { hashCanonicalValue, sha256Digest } from "../../src/contracts/canonical.ts";
+import { LAB_PIN } from "../helpers/engagement.ts";
 
 const scope = parseFieldWebScope({ origins: ["HTTPS://Example.COM:443", "http://10.0.0.5:8080"], excludePaths: ["/logout", "/admin/"], respectRobots: true, allowPrivateAddresses: true });
 
@@ -210,15 +211,15 @@ describe("field web isolated Python scope", () => {
     expect(pinned.workerEnvironmentDigest).toBe(worker);
 
     // A partial trio is never a valid scope, with or without the worker pin.
-    expect(() => parseEngagementRevision(draft(["web.fetch", "python.run"], worker))).toThrow("Field web requires a local model");
+    expect(() => parseEngagementRevision(draft(["web.fetch", "python.run"], worker))).toThrow("Field web requires read-only web capabilities");
     expect(() => parseEngagementRevision(draft(["web.fetch", "web.inspect", "script.create", "script.revise"], worker))).toThrow("Unused worker environment pin");
-    expect(() => parseEngagementRevision(draft(["web.fetch", "web.inspect", "script.create", "script.revise"]))).toThrow("Field web requires a local model");
+    expect(() => parseEngagementRevision(draft(["web.fetch", "web.inspect", "script.create", "script.revise"]))).toThrow("Field web requires read-only web capabilities");
     expect(() => parseEngagementRevision(draft(["web.fetch", "python.run"]))).toThrow("pinned qualified worker environment");
     expect(() => parseEngagementRevision(draft(web, worker))).toThrow("Unused worker environment pin");
 
     // Python never widens the profile to other laboratory capabilities, and the web capabilities stay mandatory.
     expect(() => parseEngagementRevision(draft([...web, ...FIELD_WEB_PYTHON_CAPABILITIES, "command.run"], worker))).toThrow("read-only web capabilities");
-    expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], worker))).toThrow("Field web requires a local model");
+    expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], worker))).toThrow("Field web requires read-only web capabilities");
     expect(() => parseEngagementRevision(draft([...FIELD_WEB_PYTHON_CAPABILITIES], "not-a-digest"))).toThrow("Invalid worker environment");
   });
 
@@ -229,5 +230,26 @@ describe("field web isolated Python scope", () => {
     expect(parse(draft(web)).requiredAnalysis).toBeUndefined();
     expect(() => parse({ ...draft(web), requiredAnalysis: true })).toThrow("Required analysis needs isolated Python pinned to the engagement.");
     expect(() => parse({ ...draft(web), requiredAnalysis: "yes" })).toThrow("Engagement revision contains an invalid requiredAnalysis.");
+  });
+
+  test("a field revision names its reasoner: an installed local model or the configured HAL provider", () => {
+    const { localModel: _localModel, ...withoutModel } = draft(web);
+    const parse = (value: unknown) => parseEngagementRevision(value as Parameters<typeof parseEngagementRevision>[0]);
+    const reasoner = "names either an installed local model or the configured HAL provider";
+
+    // No local model: the survey reasons on the configured HAL provider, which the revision records truthfully.
+    const configured = parse({ ...withoutModel, providerData: "configured-provider" });
+    expect(configured.providerData).toBe("configured-provider");
+    expect(configured.localModel).toBeUndefined();
+    expect(parse({ ...withoutModel, providerData: "configured-provider" }).digest).toBe(configured.digest);
+
+    // Exactly one of the two: a revision without either, or with both, names no reachable reasoner.
+    expect(() => parse({ ...withoutModel, providerData: "local-only" })).toThrow(reasoner);
+    expect(() => parse({ ...draft(web), providerData: "configured-provider" })).toThrow(reasoner);
+    expect(() => parse({ ...withoutModel, providerData: "any-provider" })).toThrow("provider data policy");
+
+    // Synthetic laboratory profiles never send their data to a configured provider.
+    expect(() => parse({ ...withoutModel, profile: "laboratory-fixture", fieldScope: undefined, fixtures: [LAB_PIN], allowedCapabilities: ["fixture.fetch"],
+      limits: { actions: 2, bytes: 1024, steps: 2, wallMs: 300000 }, providerData: "configured-provider" })).toThrow(reasoner);
   });
 });

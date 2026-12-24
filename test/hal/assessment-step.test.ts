@@ -1,8 +1,10 @@
 import { buildAssessmentMenuMessages } from "../../src/hal/provider/assessment-menu.ts";
 import { describe, expect, test } from "bun:test";
 import { hashCanonicalValue, sha256Digest } from "../../src/contracts/index.ts";
+import { ChandraSupervisor, createM1ProviderPolicy } from "../../src/chandra/index.ts";
 import { buildDomainReasoningMessages, HalRuntime, ProviderHalAdapter, resolveProviderProfile } from "../../src/hal/index.ts";
 import type { HalAdapterIdentity, HalDomainReasoningRequest, HalModelAdapter, HalUntrustedOutput, HalTransport } from "../../src/hal/index.ts";
+import { createProviderHalRuntime } from "../../src/harness/provider.ts";
 
 const identity: HalAdapterIdentity = { adapterId: "hal-mock", providerKind: "mock", modelIdentity: "test", syntheticMock: true };
 const scope = { missionId: "mission-a", runId: "run-a" };
@@ -172,13 +174,22 @@ describe("HAL assessment-step provider adapter", () => {
       expect(result.ok ? "accepted" : result.errorCode).toBe("malformed-adapter-output");
     });
   }
-  test("refuses a non-loopback provider before transport", async () => {
-    const seen: { body: unknown; operation: string }[] = [];
-    const profile = resolveProviderProfile({ profileId: "openai" });
-    const runtime = new HalRuntime(new ProviderHalAdapter({ profile, transport: transportFor("openai-compatible", wire, seen), env: { OPENAI_API_KEY: "synthetic-test" } }));
-    const result = await runtime.execute(request());
-    expect(result.ok ? "accepted" : result.errorCode).toBe("egress-denied");
-    expect(seen).toHaveLength(0);
+  // Egress is decided once, at the CHANDRA transport gate (ADR 0085); the adapter no longer refuses a
+  // remote profile itself. A laboratory policy names the loopback model server only.
+  test("refuses a provider endpoint the engagement policy did not authorize before transport", async () => {
+    const supervisor = new ChandraSupervisor(createM1ProviderPolicy({ missionId: scope.missionId, allowedFixtureRoots: [], allowedProviderHosts: ["127.0.0.1:11434"], allowedDataClasses: ["synthetic-evidence"] }));
+    const remote: { body: unknown; operation: string }[] = [];
+    const denied = await createProviderHalRuntime({ profile: resolveProviderProfile({ profileId: "openai" }), supervisor, env: { OPENAI_API_KEY: "synthetic-test" },
+      transport: transportFor("openai-compatible", wire, remote) }).runtime.execute(request());
+    expect(denied.ok ? "accepted" : denied.errorCode).toBe("egress-denied");
+    expect(denied.ok ? "" : denied.message).toContain("egress-host-not-allowed");
+    expect(remote).toHaveLength(0);
+    // The same request under the same policy does reach the loopback endpoint the policy names.
+    const local: { body: unknown; operation: string }[] = [];
+    const allowed = await createProviderHalRuntime({ profile: resolveProviderProfile({ profileId: "local-openai" }), supervisor, env: {},
+      transport: transportFor("openai-compatible", wire, local) }).runtime.execute(request());
+    expect(allowed.ok && allowed.output.assessmentIntent).toBe("continue");
+    expect(local).toHaveLength(1);
   });
 });
 

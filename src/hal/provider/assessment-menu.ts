@@ -331,7 +331,7 @@ export function unfencedSource(source: string): string {
 }
 
 /** Whether this menu belongs to a field web survey, whose small local models may attach a stray program to a web choice. */
-function fieldSurveyMenu(request: HalDomainReasoningRequest): boolean {
+export function fieldSurveyMenu(request: HalDomainReasoningRequest): boolean {
   try { return (JSON.parse(request.assessmentStep!.state) as { mode?: unknown }).mode === "field-web"; } catch { return false; }
 }
 
@@ -340,8 +340,10 @@ export function parseAssessmentMenuResponse(rawText: string, request: HalDomainR
   { readonly ok: true; readonly output: HalUntrustedOutput } | { readonly ok: false; readonly reason: string } {
   const reject = (reason: string) => ({ ok: false as const, reason });
   if (new TextEncoder().encode(rawText).byteLength > ASSESSMENT_REPLY_BYTES) return reject("Assessment menu reply exceeded the byte limit.");
+  // A hosted model may fence its JSON object; the survey menu accepts exactly one fenced object.
+  const text = fieldSurveyMenu(request) ? rawText.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/, "$1") : rawText;
   let parsed: unknown;
-  try { parsed = strictJson(rawText); } catch { return reject("Assessment menu reply must be strict JSON without duplicate fields."); }
+  try { parsed = strictJson(text); } catch { return reject("Assessment menu reply must be strict JSON without duplicate fields."); }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return reject("Invalid assessment menu reply.");
   const r = parsed as Record<string, unknown>;
   const initial = initialHypothesisMenu(request), mcpInterpretation = mcpInterpretationMenu(request), profilePin = profileInterpretationMenu(request);

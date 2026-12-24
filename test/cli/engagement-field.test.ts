@@ -55,10 +55,11 @@ test("field web creation requires an explicit live confirmation and a complete s
   expect(result.exitCode).toBe(1);
   expect(result.err).toContain("Laboratory options do not apply");
 
+  // The authorization text and the local model are optional; the objective is not.
   result = await run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
-    "--field-web", "https://target.example", "--objective", "Survey", "--local-model", "test-model"]);
+    "--field-web", "https://target.example", "--authorization", "Written authorization REF-1"]);
   expect(result.exitCode).toBe(1);
-  expect(result.err).toContain("requires --field-web origins, --objective, --authorization and --local-model");
+  expect(result.err).toContain("Field web creation requires --field-web origins and --objective");
 
   result = await run(create(["--confirm-live", "--max-actions", "0"]));
   expect(result.exitCode).toBe(1);
@@ -92,6 +93,55 @@ test("the local model is verified before a field engagement is created", async (
   expect(result.exitCode).toBe(1);
   expect(result.err).toContain("local Ollama server is unavailable");
   expect(existsSync(db)).toBe(false);
+});
+
+/** Names a hosted HAL profile on the command line; no configuration file is read for it. */
+const CONFIGURED_PROVIDER = ["--hal-profile", "custom", "--base-url", "https://provider.example/v1", "--model", "survey-model"];
+
+test("without --local-model a field engagement reasons on the HAL provider the operator configured", async () => {
+  const { dir, db } = workspace("configured");
+  try {
+    const calls: string[] = [];
+    const offline: HalTransport = async request => { calls.push(request.url); throw new Error("No model answered in this test."); };
+    const create = (extra: readonly string[]) => run(["engagement", "create", "--db", db, "--mission", "fm", "--operator", "op", "--confirm-live",
+      "--field-web", "https://target.example", "--objective", "Survey an owned origin", ...extra], offline);
+
+    // The mock profile is no reasoner for target-derived data; nothing is created for it.
+    let result = await create(["--hal-profile", "mock"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("requires a real provider profile");
+    expect(result.err).toContain("or on an installed --local-model");
+    expect(existsSync(db)).toBe(false);
+
+    // Creation records the configured provider as the reasoner. No local model is verified and no model is asked anything yet.
+    result = await create(CONFIGURED_PROVIDER);
+    expect(result.exitCode).toBe(0);
+    expect(calls).toEqual([]);
+    const created = JSON.parse(result.out);
+    expect(created.engagement.providerData).toBe("configured-provider");
+    expect(created.engagement.localModel).toBeUndefined();
+    expect(created.engagement.authorization.reference).toBe("Operator started this field mission for https://target.example.");
+    expect(result.err).not.toContain("Ollama");
+
+    // Every dispatch resolves the configured provider again, and refuses without a real profile.
+    const advance = (extra: readonly string[]) => run(["engagement", "advance", "--db", db, "--mission", "fm", "--engagement", "field", ...extra], offline);
+    result = await advance(["--hal-profile", "mock"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.err).toContain("requires a real provider profile");
+    expect(calls).toEqual([]);
+
+    // The step reaches exactly the named profile's endpoint under its model. With no answer the run ends
+    // partial after a bounded number of requests, and the target is never contacted.
+    result = await advance(CONFIGURED_PROVIDER);
+    expect(result.exitCode).toBe(0);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(new Set(calls)).toEqual(new Set(["https://provider.example/v1/chat/completions"]));
+    const advanced = JSON.parse(result.out);
+    expect(advanced.runs.map((run: { state: string }) => run.state)).toEqual(["partial"]);
+    expect(advanced.actions).toEqual([]);
+    expect(advanced.providerExecution.reservations.every((item: { decision: string; metadata: { model: string; operation: string } }) =>
+      item.decision === "allow" && item.metadata.model === "survey-model" && item.metadata.operation === "hal.assessment-step")).toBe(true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("a confirmed field engagement is created with its scope and reported through the normal commands", async () => {

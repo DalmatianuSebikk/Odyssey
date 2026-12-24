@@ -37,7 +37,9 @@ export interface EngagementRevision {
   readonly allowedCapabilities: readonly LabCapability[];
   readonly automation: "action" | "phase";
   readonly limits: { readonly actions: number; readonly bytes: number; readonly steps: number; readonly wallMs: number };
-  readonly providerData: "local-only";
+  /** Where model reasoning sends target-derived data: never beyond this machine, or to the HAL provider the
+   * operator configured (ADR 0085; field web only, with no local model). Originals always stay local. */
+  readonly providerData: "local-only" | "configured-provider";
   readonly workerEnvironmentDigest?: Sha256Digest;
   /** The operator requires one isolated Python analysis before a field survey can finish. */
   readonly requiredAnalysis?: boolean;
@@ -176,13 +178,14 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
   if (isFieldWeb(profile) !== Boolean(fieldScope)) throw new Error("A field web scope is required by, and valid only for, the field web profile.");
   if (fieldScope) {
     const entries = fieldScopeEntries(fieldScope);
-    // Live target data never reaches a remote provider: reasoning runs on a local model.
+    // The reasoner is named: an installed local model keeps target data on this machine, otherwise the
+    // configured HAL provider receives derived, redacted observations (ADR 0085).
     // Isolated Python analysis is an all-or-nothing addition; the worker pin above is part of the approved scope.
     const analysis = FIELD_WEB_PYTHON_CAPABILITIES.filter(cap => capabilities.includes(cap)).length;
-    if (!r.localModel || !capabilities.includes("web.fetch") || (analysis !== 0 && analysis !== FIELD_WEB_PYTHON_CAPABILITIES.length) ||
+    if (!capabilities.includes("web.fetch") || (analysis !== 0 && analysis !== FIELD_WEB_PYTHON_CAPABILITIES.length) ||
         capabilities.some(cap => cap !== "web.fetch" && cap !== "web.inspect" && !FIELD_WEB_PYTHON_CAPABILITIES.some(offered => offered === cap)) ||
         fixtures.length !== entries.length || !fixtures.every((fixture, index) => fixture.fixtureId === entries[index]!.fixtureId && fixture.contentHash === entries[index]!.contentHash))
-      throw new Error("Field web requires a local model, read-only web capabilities and scope entries pinned to the declared origins.");
+      throw new Error("Field web requires read-only web capabilities and scope entries pinned to the declared origins.");
   } else if (isWebLaboratory(profile)) {
     if (!workerEnvironmentDigest || !capabilities.includes("python.run") || !capabilities.includes("web.fetch") || capabilities.includes("fixture.fetch") ||
         !fixtures.every(f => { const resource = resolveWebResource(f.fixtureId, f.contentHash); return resource && capabilities.includes(resource.capabilityId); }) ||
@@ -223,6 +226,10 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
   const retestOf = rawRetest ? { remediationId: engagementId(rawRetest.remediationId, "remediation ID"), parentRunId: engagementId(rawRetest.parentRunId, "original run"), reportDigest: engagementHash(rawRetest.reportDigest, "original report digest") } : undefined;
   if ((retestOf && assessmentProfile !== "account-context-v1") || (accountGrant?.variant === "remediated" && !retestOf)) throw new Error("A changed account fixture requires an authorized linked retest.");
   if (r.localReviewer !== undefined && !isWebLaboratory(profile)) throw new Error("An independent local reviewer is available only in a web laboratory profile.");
+  const providerData = oneOf(r.providerData, ["local-only", "configured-provider"], "provider data policy");
+  if (providerData === "configured-provider" ? !isFieldWeb(profile) || r.localModel !== undefined :
+    isFieldWeb(profile) && r.localModel === undefined)
+    throw new Error("A field web revision names either an installed local model or the configured HAL provider as its reasoner; other profiles keep data local.");
   return pin({
     schemaVersion, missionId: engagementId(r.missionId, "mission ID"),
     engagementId: engagementId(r.engagementId, "engagement ID"), revision,
@@ -234,7 +241,7 @@ export function parseEngagementRevision(input: unknown): EngagementRevision {
     profile, ...(fieldScope ? { fieldScope } : {}), fixtures, allowedCapabilities: capabilities, automation: oneOf(r.automation, ["action", "phase"], "automation"),
     limits: { actions: engagementInteger(l.actions, 200, "action limit"), bytes: engagementInteger(l.bytes, 20 * 1024 * 1024, "byte limit"),
       steps: engagementInteger(l.steps, 60, "step limit"), wallMs: engagementInteger(l.wallMs, 3600000, "wall limit") },
-    providerData: oneOf(r.providerData, ["local-only"], "provider data policy"),
+    providerData,
     ...(workerEnvironmentDigest ? { workerEnvironmentDigest } : {}),
     ...(r.requiredAnalysis ? { requiredAnalysis: true } : {}),
     ...(toolManifestDigest ? { toolManifestDigest } : {}),

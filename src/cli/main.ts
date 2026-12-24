@@ -3,7 +3,7 @@ import { teamCommand } from "./team.ts";
 import { hasOfflineAssessmentOptions, isOfflineAssessmentCommand, runOfflineAssessmentCommand } from "./offline-assessment.ts";
 import { hasQualificationOptions, isQualificationCommand, runQualificationCommand } from "./assessment-qualification.ts";
 import { runEngagementDemo } from "./engagement.ts";
-import { EngagementDesk, FIELD_WEB_ENGAGEMENT_ID } from "../harness/engagement-desk.ts";
+import { EngagementDesk, FIELD_WEB_ENGAGEMENT_ID, type ConfiguredFieldProvider } from "../harness/engagement-desk.ts";
 import { fileFieldOriginalStore } from "../execution/field-web-originals.ts";
 import type { ProfileGovernanceKind } from "../contracts/assessment-profile.ts";
 import {utilityCapability,type UtilityDesk} from "../mcp/utilities.ts";
@@ -171,6 +171,20 @@ async function listHostOllamaModels(deps?: CliRuntimeDeps): Promise<readonly Hos
   });
 }
 
+/** The HAL profile the operator configured. A field survey without an installed local model sends derived,
+ * redacted target observations to it (ADR 0085); CHANDRA authorizes exactly that host at every dispatch. */
+function configuredFieldProvider(parsed: ParsedArgs, deps?: CliRuntimeDeps): ConfiguredFieldProvider {
+  let profile: ProviderProfile;
+  try {
+    const selection = resolveCliHalSelection(parsed, "provider-required");
+    if (selection.mode !== "provider") throw new Error("No HAL provider profile selected.");
+    profile = selection.profile;
+  } catch (error) {
+    throw new Error(`${error instanceof Error ? error.message : String(error)} A field web assessment reasons on that profile, or on an installed --local-model.`);
+  }
+  return { profile, env: deps?.env ?? process.env, ...(deps?.transport ? { transport: deps.transport } : {}) };
+}
+
 /** Concise operator view of a finished (or suspended/failed) run. */
 function formatRunOutcomeSummary(
   outcome: RunExecutionOutcome,
@@ -222,7 +236,7 @@ Usage:
   odyssey engagement offline-forecast|offline-recover-read|offline-review|offline-report|offline-retest|offline-purge|offline-retention-sweep|offline-recover-tool (see docs/milestones/ENG-09.md)
   odyssey engagement demo --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--json]
   odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--automation action|phase]
-  odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-live --field-web <origin>[,<origin>...] --objective <text> --authorization <text> --local-model <id> [--require-analysis] [--automation phase|action] [--exclude-path <path>]... [--ignore-robots] [--allow-private-addresses] [--max-actions <n>]
+  odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-live --field-web <origin>[,<origin>...] --objective <text> [--authorization <text>] [--local-model <id> | --hal-profile <id>] [--require-analysis] [--automation phase|action] [--exclude-path <path>]... [--ignore-robots] [--allow-private-addresses] [--max-actions <n>]
   odyssey engagement advance|pause|resume|stop --mission <id> --engagement <id> [--operator <name>]
   odyssey engagement approve --mission <id> --engagement <id> --concern <id> --operator <name>
   odyssey engagement status --db <path> --mission <id> --engagement <id> [--json]
@@ -1486,7 +1500,7 @@ export async function runCli(
         if (!parsed.booleans.has("confirm-live")) throw new Error("Field web creation of a live target requires explicit --confirm-live.");
         if (parsed.booleans.has("confirm-lab")) throw new Error("Choose --confirm-live for a field web assessment or --confirm-lab for a synthetic laboratory.");
         if (workerImage || localReviewer || webLab || accountLab || controlLab || kind !== undefined) throw new Error("Laboratory options do not apply to a field web assessment.");
-        if (fieldOrigins.length === 0 || !objective || !authorization || !localModel) throw new Error("Field web creation requires --field-web origins, --objective, --authorization and --local-model.");
+        if (fieldOrigins.length === 0 || !objective) throw new Error("Field web creation requires --field-web origins and --objective.");
         if (maxActions !== undefined && (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > 150)) throw new Error("--max-actions must be a whole number from 1 to 150.");
       }
       if (create ? !operator || !(parsed.booleans.has("confirm-lab") || parsed.booleans.has("confirm-live")) : !id) {
@@ -1499,13 +1513,16 @@ export async function runCli(
       if (variant !== undefined && (command !== "retest" || !["initial", "remediated"].includes(variant))) throw new Error("Choose an initial or remediated synthetic fixture only for a linked retest.");
       if (command === "retest" && !parsed.booleans.has("confirm-lab")) throw new Error("Retest creation requires fresh --confirm-lab.");
       if (["approve", "pause", "resume", "stop", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command!) && !operator) throw new Error("An operator identity is required.");
-      if (fieldWeb !== undefined) {
-        // Target-derived data only ever reaches an installed local model, so verify it before anything is created.
+      if (fieldWeb !== undefined && localModel !== undefined) {
+        // With an installed local model, target-derived data only ever reaches this machine, so verify it before anything is created.
         let installed: readonly string[] = [];
         try { installed = (await listHostOllamaModels(deps)).map(model => model.name); }
-        catch { throw new Error("The local Ollama server is unavailable. A field web assessment sends target-derived data only to an installed local model."); }
+        catch { throw new Error("The local Ollama server is unavailable, so the --local-model choice cannot be verified. Nothing was created; omit --local-model to reason on the configured HAL provider."); }
         if (!installed.includes(localModel ?? "")) throw new Error(`Model "${localModel}" is not installed in the local Ollama server. Nothing was created.`);
       }
+      // Without --local-model the survey reasons on the HAL profile the operator configured (ADR 0085).
+      // Creation resolves it before anything is stored; later commands resolve it when a step is dispatched.
+      const fieldProvider = create && fieldWeb !== undefined && localModel === undefined ? configuredFieldProvider(parsed, deps) : undefined;
       const store = new MonolithStore({ dbPath });
       try {
         // Isolated field Python joins the mission only when the reviewed local worker is present; nothing is installed for it.
@@ -1520,12 +1537,13 @@ export async function runCli(
           if (parsed.booleans.has("require-analysis")) io.stderr("Isolated Python analysis is required before this survey can finish.\n");
         }
         const desk = new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-          { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(fieldWorker ? { worker: fieldWorker } : {}) });
+          { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(fieldWorker ? { worker: fieldWorker } : {}),
+            provider: () => fieldProvider ?? configuredFieldProvider(parsed, deps) });
         let result: unknown;
         if (command === "demo" && !workerImage && !localModel && !webLab && !localReviewer && !accountLab && !controlLab) result = await runEngagementDemo(store, mission, operator!, registry);
         else if (create && fieldWeb !== undefined) {
-          result = await desk.createField({ missionId: mission, operator: operator!, objective: objective!, authorization: authorization!, fieldWeb: fieldOrigins,
-            localModel: localModel!, automation, excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
+          result = await desk.createField({ missionId: mission, operator: operator!, objective: objective!, fieldWeb: fieldOrigins,
+            ...(authorization ? { authorization } : {}), ...(localModel ? { localModel } : {}), automation, excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
             allowPrivateAddresses: parsed.booleans.has("allow-private-addresses"), requireAnalysis: parsed.booleans.has("require-analysis"), ...(maxActions !== undefined ? { maxActions } : {}) });
         }
         else if (create) {
@@ -1941,7 +1959,10 @@ export async function runCli(
     const server = await startOdysseyWeb({
       ...(workflowDesk?{workflowDesk}:{}),
       engagementDesk: new EngagementDesk(store, registry, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-        { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(configured?.options.worker ? { worker: configured.options.worker } : {}) }),
+        { originalStore: fileFieldOriginalStore(join(dirname(resolve(dbPath)), "field-evidence")), ...(configured?.options.worker ? { worker: configured.options.worker } : {}),
+          // A field survey without a local model reasons on the HAL connection active in this workstation.
+          provider: () => { const hal = connections.resolve().hal; return hal ? { profile: hal.profile, env: deps?.env ?? process.env,
+            ...(hal.credential ? { credential: hal.credential } : {}), ...(deps?.transport ? { transport: deps.transport } : {}) } : undefined; } }),
       ...(getOne(parsed,"hal-profile")==="mock"?{}:{caveman:new Caveman()}),
       mcpDesk,
       store,

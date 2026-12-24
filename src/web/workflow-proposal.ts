@@ -29,7 +29,8 @@ export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,bo
     const operator=text(body.operator,256),localModel=text(body.localModel,120),authorization=text(body.authorization,2000);
     if(isEngagement&&(!deps.engagementDesk||!operator))return fail(400,"A reviewed engagement requires an operator identity.");
     if(localModel&&!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(localModel))return fail(400,"Choose an installed local model ID.");
-    if(plan.workflow==="field-web"&&(!deps.engagementDesk?.createField||!authorization||!localModel||body.confirmLive!==true))return fail(400,"Confirm the written authorization, exact read-only origins and installed local model.");
+    // The reasoner is an installed local model, or the configured HAL provider when the field is blank (ADR 0085).
+    if(plan.workflow==="field-web"&&(!deps.engagementDesk?.createField||!authorization||body.confirmLive!==true))return fail(400,"Confirm the written authorization and the exact read-only origins.");
     if(body.allowPrivateAddresses!==undefined&&(typeof body.allowPrivateAddresses!=="boolean"||plan.workflow!=="field-web"))return fail(400,"Private addresses require approval for an exact field web scope.");
     const allowPrivateAddresses=body.allowPrivateAddresses===true;
     if(allowPrivateAddresses&&!plan.origins.every(origin=>new URL(origin).hostname==="127.0.0.1"))return fail(400,"The workstation loopback option requires literal 127.0.0.1 origins.");
@@ -48,7 +49,7 @@ export async function workflowProposalRequest(request:WebRequest,deps:WebDeps,bo
     desk.begin(proposal,target,{fixtureDir,operator,localModel,authorization,confirmLive:body.confirmLive===true,allowPrivateAddresses});started=true;
     if(isEngagement){
       const engagement=deps.engagementDesk!;
-      if(plan.workflow==="field-web")await engagement.createField!({missionId:target,operator:operator!,objective:plan.objective,authorization:authorization!,fieldWeb:plan.origins,localModel:localModel!,automation:"phase",respectRobots:true,allowPrivateAddresses,validMinutes:60,maxActions:20,maxSteps:30});
+      if(plan.workflow==="field-web")await engagement.createField!({missionId:target,operator:operator!,objective:plan.objective,authorization:authorization!,fieldWeb:plan.origins,...(localModel?{localModel}:{}),automation:"phase",respectRobots:true,allowPrivateAddresses,validMinutes:60,maxActions:20,maxSteps:30});
       else await engagement.create({missionId:target,operator:operator!,automation:"phase",...(localModel?{localModel}:{}),...(plan.workflow==="lab-python"||plan.workflow==="lab-web"?{workerImage:workerImage!}:{}),...(plan.workflow==="lab-web"?{webLab:true}:{})});
       result.engagementId=plan.workflow==="field-web"?"field":"laboratory";
       const runId=deps.store.listRuns(target).at(-1)?.runId;if(runId)result.runId=runId;

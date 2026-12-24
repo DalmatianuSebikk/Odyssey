@@ -704,11 +704,10 @@ export class ChandraSupervisor {
       };
     }
 
-    // Never permit non-synthetic or sensitive evidence egress to external model providers.
+    // Non-synthetic evidence and control aggregates stay on this machine; derived target
+    // observations may go to the provider endpoint the policy authorizes (ADR 0085).
     if (input.dataClass === "non-synthetic-evidence" || input.dataClass === "minimized-control-aggregate" ||
         (input.dataClass === "operator-tool-result" && (input.runId!==null || capability!==M1_PROVIDER_INFERENCE_CAPABILITY)) ||
-        // Target-derived evidence is processed by a local model endpoint only.
-        (input.dataClass === FIELD_WEB_DATA_CLASS && !isLoopbackEndpoint(input.endpoint)) ||
         (input.dataClass === "public-benchmark-local" &&
           (capability !== M1_PROVIDER_INFERENCE_CAPABILITY ||
            input.endpoint !== "http://127.0.0.1:11439/v1/chat/completions"))) {

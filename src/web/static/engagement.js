@@ -427,7 +427,7 @@ export function createEngagementPanel(api, onMissionCreated) {
     }
     const entries = [
       ["Run", text(run?.runId)], ["Run state", text(run?.state)], ["Python execution", text(data.pythonExecution)],
-      ["Assessment profile", text(engagement.assessmentProfile ?? engagement.profile)], ["Governance", text(engagement.kind)], ["HAL model", text(engagement.localModel, "Deterministic lab mock")], ["Automation", text(engagement.automation)], ["Authorized operator", text(engagement.operatorIdentity)],
+      ["Assessment profile", text(engagement.assessmentProfile ?? engagement.profile)], ["Governance", text(engagement.kind)], ["HAL model", text(engagement.localModel ?? (engagement.providerData === "configured-provider" ? "Configured HAL provider" : null), "Deterministic lab mock")], ["Automation", text(engagement.automation)], ["Authorized operator", text(engagement.operatorIdentity)],
       ["Open concerns", rows(data.concerns) === null ? "Unknown" : String(openConcerns().length)],
       ["Actions charged", data.resources ? String(data.resources.chargedActions) + " / " + String(data.resources.actionLimit) : "Unknown"],
       ["Steps", data.resources ? String(data.resources.steps) + " / " + String(data.resources.stepLimit) : "Unknown"],

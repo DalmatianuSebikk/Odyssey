@@ -4,6 +4,8 @@ import { canonicalJson, sha256Digest } from "../../src/contracts/canonical.ts";
 import { WEB_LAB_RESOURCES, WEB_LAB_SERVICE, type WebCookieState } from "../../src/contracts/web-assessment.ts";
 import { expectedMcpResult, MCP_TOOL_ID, MCP_TOOL_VERSION } from "../../src/contracts/assessment-mcp.ts";
 import { HalRuntime, ProviderHalAdapter, resolveProviderProfile, type HalDomainReasoningRequest, type HalEvidenceItem, type HalTransport } from "../../src/hal/index.ts";
+import { ChandraSupervisor, createM1ProviderPolicy } from "../../src/chandra/index.ts";
+import { createProviderHalRuntime } from "../../src/harness/provider.ts";
 import type { HalAssessmentChoice } from "../../src/hal/types.ts";
 import { assessmentMenuSchema, buildAssessmentMenuMessages, parseAssessmentMenuResponse } from "../../src/hal/provider/assessment-menu.ts";
 import { assessmentCritiqueSchema, buildAssessmentCritiqueMessages, parseAssessmentCritiqueResponse } from "../../src/hal/provider/prompt.ts";
@@ -51,14 +53,19 @@ function request(choices: readonly HalAssessmentChoice[],
 }
 const reply = { choice: "choose-conflicting", reason: "Provisional forecast given the limited observations", source: "", probability: 0.37 };
 
+// Egress is decided once, at the CHANDRA transport gate (ADR 0085). A remote profile runs behind the
+// laboratory reviewer policy, which names the loopback model server only.
 function provider(wire: unknown, seen: { body: unknown; operation: string }[], overrides: { remote?: boolean; rawText?: string } = {}) {
   const transport: HalTransport = async req => {
     seen.push({ body: JSON.parse(req.body!), operation: req.metadata.operation });
     const body = { choices: [{ message: { role: "assistant", content: overrides.rawText ?? JSON.stringify(wire) }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 10 } };
     return { ok: true, response: { status: 200, headers: { "content-type": "application/json" }, body: null, textBody: JSON.stringify(body) }, latencyMs: 1 };
   };
-  return new ProviderHalAdapter({ profile: resolveProviderProfile({ profileId: overrides.remote ? "openai" : "local-openai" }), transport,
-    env: { OPENAI_API_KEY: "synthetic-test" }, utilities: () => { throw new Error("Cognitive actions cannot offer report utilities"); } });
+  const profile = resolveProviderProfile({ profileId: overrides.remote ? "openai" : "local-openai" });
+  const utilities = () => { throw new Error("Cognitive actions cannot offer report utilities"); };
+  return overrides.remote ? createProviderHalRuntime({ profile, supervisor: new ChandraSupervisor(createM1ProviderPolicy({ missionId: pins.missionId, allowedFixtureRoots: [],
+    allowedProviderHosts: ["127.0.0.1:11434"], allowedDataClasses: ["synthetic-evidence"] })), transport, env: { OPENAI_API_KEY: "synthetic-test" }, utilities }).adapter
+    : new ProviderHalAdapter({ profile, transport, env: { OPENAI_API_KEY: "synthetic-test" }, utilities });
 }
 
 test("initial hypothesis selection binds exact host pins and requires a prospective event probability", async () => {
@@ -173,8 +180,10 @@ test("SAL rejects forged references, unsupported checks, actions, nonlocal provi
     expect((await runtime.execute({ ...salHal, ...overrides })).ok).toBe(false);
   }
   expect(seen).toHaveLength(0);
+  // The remote profile is stopped at the transport gate: the laboratory reviewer policy names the loopback model server only.
   const remote = await new HalRuntime(provider(criticism, seen, { remote: true })).execute(salHal);
   expect(remote.ok ? "accepted" : remote.errorCode).toBe("egress-denied");
+  expect(remote.ok ? "" : remote.message).toContain("egress-host-not-allowed");
   expect(seen).toHaveLength(0);
 });
 

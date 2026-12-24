@@ -29,7 +29,8 @@ import { createFieldWebAcquirer, type FieldWebAcquirerFactory } from "../executi
 import type { FieldWebOriginalStore } from "../execution/field-web-originals.ts";
 import type { WebFixtureAcquirer } from "./engagement-workflow.ts";
 import { DockerPythonWorker, type PythonWorker, type PythonWorkerQualification } from "../execution/python-worker.ts";
-import { BUILTIN_PROVIDER_PROFILES, HalRuntime, MockHalAdapter, readBoundedResponseText, type HalCapabilityProposal, type HalModelRequest, type HalModelAdapter, type HalTransport } from "../hal/index.ts";
+import { BUILTIN_PROVIDER_PROFILES, extractProviderHost, HalRuntime, MockHalAdapter, readBoundedResponseText, type HalCapabilityProposal, type HalModelRequest, type HalModelAdapter, type HalTransport } from "../hal/index.ts";
+import type { ProviderProfile } from "../hal/provider/profile.ts";
 import type { MonolithStore } from "../monolith/index.ts";
 import { OdysseyHarness } from "./runner.ts";
 import { createAdapterSalCritic } from "../sal/index.ts";
@@ -63,11 +64,12 @@ export interface CreateFieldWebInput {
   operator: string;
   objective: string;
   /** Written authorization reference recorded on the engagement (program, ticket, contract). */
-  authorization: string;
+  authorization?: string;
   /** Approved origins, one to four, as `https://host[:port]`. */
   fieldWeb: readonly string[];
-  /** Installed local Ollama model; target-derived data never leaves this machine. */
-  localModel: string;
+  /** Installed local Ollama model; target-derived data then never leaves this machine. Without it the
+   * HAL provider configured for this workstation or CLI reasons over the derived observations (ADR 0085). */
+  localModel?: string;
   automation?: "action" | "phase";
   excludePaths?: readonly string[];
   respectRobots?: boolean;
@@ -80,9 +82,17 @@ export interface CreateFieldWebInput {
 }
 
 export const FIELD_WEB_ENGAGEMENT_ID = "field";
+/** The HAL provider the operator configured for this workstation or CLI. `credential` (system credential store)
+ * and `transport` (offline tests; still CHANDRA-gated) are optional. */
+export interface ConfiguredFieldProvider {
+  readonly profile: ProviderProfile;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly credential?: () => Promise<string | null>;
+  readonly transport?: HalTransport;
+}
 const FIELD_WEB_DESK_LIMITATIONS = [
   "Live target: read-only GET and HEAD requests inside the approved origins only.",
-  "Only derived, redacted observations reach the local model; original responses stay on this machine.",
+  "Only derived, redacted observations reach the model; original responses stay on this machine.",
   "Checks and model review requests are observations for the operator, never confirmed vulnerabilities.",
 ] as const;
 const FIELD_WEB_PYTHON_LIMITATIONS = {
@@ -232,8 +242,10 @@ export class EngagementDesk {
     private readonly qualifyMcp: typeof qualifyAssessmentMcp = qualifyAssessmentMcp, private readonly mcpExecutor: typeof executeAssessmentMcp = executeAssessmentMcp,
     private readonly accountExecutor: typeof executeAccountRead = executeAccountRead,
     private readonly accountRecovery: typeof recoverAccountCredential = recoverAccountCredential,
-    /** `worker` is the reviewed qualified worker for isolated field Python and operator report verification. */
-    private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore; readonly worker?: PythonWorker } = {}) {}
+    /** `worker` is the reviewed qualified worker for isolated field Python and operator report verification.
+     * `provider` resolves the HAL provider the operator configured; it is read on every runtime construction. */
+    private readonly fieldOptions: { readonly acquirer?: FieldWebAcquirerFactory; readonly originalStore?: FieldWebOriginalStore;
+      readonly provider?: () => ConfiguredFieldProvider | undefined; readonly worker?: PythonWorker } = {}) {}
 
   private engagement(missionId: string, engagementId: string): EngagementRevision {
     const record = this.store.engagements.currentEngagement(missionId, engagementId);
@@ -399,9 +411,12 @@ export class EngagementDesk {
     const allowed = field ? ["network.fetch", "persistence.local"] : [isWebLaboratory(engagement.profile) ? "web.lab.read" : "fixture.read", "persistence.local", ...(worker ? ["python.run"] : []), ...(engagement.localReviewer ? ["sal.review"] : []), ...(engagement.toolManifestDigest && worker ? ["command.run"] : []), ...(engagement.mcpManifestDigest && worker ? ["mcp.invoke"] : []), ...(engagement.accountGrant ? ["account.read"] : []), ...(engagement.controlArtifactDigest ? ["control.inspect"] : [])];
     const limits = { softBudget: 6000, hardLimit: 16000, modelContextCapacity: 20000 };
     // A field engagement may contact exactly its approved origins and may send only
-    // synthetic or derived target data to the local model. CHANDRA grants python.run
+    // synthetic or derived target data to the model endpoint (local Ollama or the configured provider). CHANDRA grants python.run
     // only when the pinned qualified worker is loaded for this runtime.
-    const supervisor = field ? new ChandraSupervisor(createFieldWebPolicy({ missionId, providerHosts: ["127.0.0.1:11434"],
+    const configured = field && !engagement.localModel ? this.fieldOptions.provider?.() : undefined;
+    // A survey pinned to the configured provider never falls back to the laboratory mock.
+    if (field && !engagement.localModel && !configured) throw new Error("The configured HAL provider is unavailable for this field mission.");
+    const supervisor = field ? new ChandraSupervisor(createFieldWebPolicy({ missionId, providerHosts: configured ? [extractProviderHost(configured.profile.baseUrl)] : ["127.0.0.1:11434"],
       targetHosts: field.origins.map(origin => new URL(origin).host), allowPrivateAddresses: field.allowPrivateAddresses,
       allowedSchemes: [...new Set(field.origins.map(origin => new URL(origin).protocol.replace(/:$/, "")))] as ("http" | "https")[],
       allowedDataClasses: ["synthetic-evidence", FIELD_WEB_DATA_CLASS], limits, maxRetries: 0,
@@ -414,7 +429,10 @@ export class EngagementDesk {
       profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localModel, maxRetries: 0, extraBody: { temperature: 0, max_tokens: 1536 } },
       supervisor, env: {}, store: this.store,
     }) : null;
-    const halRuntime = provider && engagement.localModel ? this.assessmentRuntime(provider.adapter, provider.transport, engagement.localModel) : createLabAssessmentMock();
+    const configuredRuntime = configured ? createProviderHalRuntime({ profile: { ...configured.profile, maxRetries: 0, extraBody: { ...(configured.profile.extraBody ?? {}), temperature: 0, max_tokens: 1536 } },
+      supervisor, env: configured.env, store: this.store, ...(configured.credential ? { credential: configured.credential } : {}),
+      ...(configured.transport ? { transport: configured.transport } : {}) }) : null;
+    const halRuntime = configuredRuntime ? new HalRuntime(configuredRuntime.adapter) : provider && engagement.localModel ? this.assessmentRuntime(provider.adapter, provider.transport, engagement.localModel) : createLabAssessmentMock();
     const reviewerProvider = engagement.localReviewer ? createProviderHalRuntime({ profile: { ...BUILTIN_PROVIDER_PROFILES["local-openai"]!, model: engagement.localReviewer, maxRetries: 0, extraBody: {temperature:0,max_tokens:1536} }, supervisor, env: {}, store: this.store }) : null;
     const webReviewer = reviewerProvider && engagement.localReviewer ? createAdapterSalCritic(localAssessmentAdapter(reviewerProvider.adapter, reviewerProvider.transport, engagement.localReviewer, true)) : null;
     return new OdysseyHarness({ store: this.store, supervisor, registry: this.registry, halRuntime, ...(webReviewer ? { engagementWebReviewer: webReviewer } : {}), ...(worker ? { engagementWorker: worker } : {}), ...(isWebLaboratory(engagement.profile) ? { engagementWebAcquirer: this.webAcquirer } : {}),
@@ -424,11 +442,13 @@ export class EngagementDesk {
   }
 
   /** An authorized read-only survey of live web origins. Original responses stay in the
-   * local restricted store; only derived, redacted observations reach the local model. */
+   * local restricted store; only derived, redacted observations reach the reasoner. */
   async createField(input: CreateFieldWebInput) {
     const missionId = engagementId(input.missionId, "mission ID");
     if (this.store.getMission(missionId)) throw new Error("An engagement requires a fresh mission ID.");
     if (!this.fieldOptions.originalStore) throw new Error("Field web assessment requires local original storage.");
+    // The reasoner is fixed before anything is created: an installed local model, or the configured HAL provider.
+    if (!input.localModel && !this.fieldOptions.provider?.()) throw new Error("Field web assessment requires an installed local model or a configured HAL provider.");
     const scope = parseFieldWebScope({ origins: input.fieldWeb, excludePaths: input.excludePaths ?? [],
       respectRobots: input.respectRobots ?? true, allowPrivateAddresses: input.allowPrivateAddresses ?? false });
     const now = new Date().toISOString();
@@ -442,11 +462,11 @@ export class EngagementDesk {
     const revision = parseEngagementRevision({
       schemaVersion: "engagement-v1", missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, revision: 1, previousDigest: null,
       recordedAt: now, operatorIdentity: input.operator, kind: "penetration-testing", objective: input.objective,
-      authorization: { reference: input.authorization, validFrom: now, validUntil },
+      authorization: { reference: input.authorization ?? `Operator started this field mission for ${input.fieldWeb.join(", ")}.`, validFrom: now, validUntil },
       profile: "field-web", fixtures, allowedCapabilities: capabilities, ...(worker ? { workerEnvironmentDigest: worker.qualification.environmentDigest } : {}),
       automation: input.automation ?? "phase",
       limits: { actions, bytes: actions * FIELD_WEB_EVIDENCE_MAX_BYTES, steps: input.maxSteps ?? 60, wallMs: 3_600_000 },
-      providerData: "local-only", localModel: input.localModel, fieldScope: scope,
+      providerData: input.localModel ? "local-only" : "configured-provider", ...(input.localModel ? { localModel: input.localModel } : {}), fieldScope: scope,
       ...(input.requireAnalysis ? { requiredAnalysis: true } : {}),
     });
     this.store.createMission({ missionId, title: "ENG field web assessment", objective: revision.objective, createdAt: now, updatedAt: now });
