@@ -1,21 +1,22 @@
 # Status
 
-_2026-12-24 · Post-v0.3.0 stabilization (uncommitted local fixes above `79ec226`)_
+_2026-12-24 · Post-v0.3.0 Red-Team / 0-Day / Cognition / Odyssey MCP Upgrade (local commits above `79ec226`, not pushed)_
 
-**Milestone.** v0.3.0 (`79ec226`, local tag, not pushed; `origin/main` at `e77112d`) plus post-review stabilization fixes for multi-model/Qwen support, field surveys, Docker worker/proxy reliability, and Web UI/SSE bugs.
+**Milestone.** Local `main` advances from `v0.3.0` (`79ec226`) through stabilization (`c0d02c0`), live thinking/tool streaming + hardening + Cybermes unblock (`d4d1733`), AE-35 smart pipe + 0-day surface (`77dd3a1`), Cognition/SAL field-web reconnection (`df549ab`), and Odyssey MCP Server (`odyssey mcp-server`). `origin/main` stays at `e77112d` (unpushed).
 
-**Completed work (post-v0.3.0, uncommitted)**
-- Multi-model & Qwen: raised tool-call raw cap & transcript cap (256 KiB), relaxed tool-call ID/finish_reason handling, added OpenAI `max_completion_tokens` and trailing SSE usage tolerance, `<think>`/fence extraction in field menus, built-in presets (`anthropic`, `openrouter`, `google-gemini`, `deepseek`, `local-lmstudio`, `local-mlx`), non-Ollama loopback support (`localLoopbackProfile`), optional `data` on `odyssey_python`, fixed `connections.ts` thinking/effort mapping.
-- Field survey & MONOLITH: fixed `FIELD_WEB_JSON_PROBES` at `full` depth, in-scope redirect offers, refreshed `repair-1` inputs, removed `"standard library only"` prompt contradiction, lifted `revision > 3` cap for `field-web`, added `renewLease` with 60 s heartbeats, fixed `observeCommitted` $O(N^2)$ re-hashing.
-- Docker worker & egress proxy: raised proxy `pids-limit` to 256, fixed cancelled-job `dropNetwork` leak and `recover()` proxy cleanup, non-fatal UTF-8 on output truncation, aligned `TUNNEL_MAX` and `parseEgressAudit` to 600–700 s, hardened `excluded()` and chunked/CL+TE HTTP parsing.
-- Web UI & reports: fixed `app.js` missing `} else {` swallowing non-stall chat errors, server SSE `safeClose()`, `"step Unknown"`, multi-survey `continuing`, `<details>` persistence during polling, `tool-permissions.js` click drop, and depth-accurate report/UI text.
+**Completed work**
+- **Live UI & Streaming**: OpenAI SSE streams `reasoning_content`/`reasoning` and reconstructs streamed `tool_calls` even while tools are active; Anthropic streams `thinking_delta`; `/api/chat/stream` emits `thinking` frames + allow-listed tool metadata (`callId`, `detail`, `output`, `durationMs`); `turn-activity.js` renders OpenCode/Antigravity-style live phase indicator, collapsible Thinking pane (with inline `<think>` extraction), and per-call tool cards; `Bun.serve` `idleTimeout` raised to 255 s.
+- **Hardening & Custom Endpoints**: Docker `bridge` workers null-route `host.docker.internal`, `gateway.docker.internal`, `metadata.google.internal`; `egress-proxy.ts` adds DNS-rebinding/private-IP blocking on public origins; `ConnectionDesk` + Settings UI add `addCustom` for any custom OpenAI/Anthropic/local loopback `baseUrl`.
+- **Cybermes Unblock & MCP Tools**: Removed hardcoded `/cybermes/i` regex blocks and catalogue ban; added CHANDRA-audited `OperationalMcpClient` (`src/mcp/tool-client.ts`) supporting `tools/list` and `tools/call` over Streamable HTTP and local stdio.
+- **AE-35 Smart Pipe & 0-Day Hunting**: Added `smartPipeOutput` (`src/ae35/smart-pipe.ts`) wired into `odyssey_command`; non-destructive HTML/JS attack-surface extraction (`inlineEndpoints`, `jsSinks`, `htmlComments`, `hiddenInputs`) in `field-web-page.ts` + `field-web.ts`; multi-language 0-day sink-to-source scanner (`zero-day-scanner.ts`); tolerant real-world version parser (`parseRealWorldVersion`).
+- **Cognition Engine + SAL + Odyssey MCP Server**: Reconnected MONOLITH hypotheses, assessment revisions, mathematical `MEAN`, evidence dependencies, and independent SAL Red-Team Critic (`field-web-cognition.ts`) to `field-web` surveys; exposed `OdysseyMcpServer` (`src/mcp/odyssey-server.ts`, `odyssey mcp-server [--db <path>]`) with 6 differentiated tools.
 
-**Active task.** None (ready to commit fixes or discuss 0-day/novel vulnerability hunting & Cognition Engine integration).
+**Active task.** None (all 7 planned steps completed and verified).
 
-**Relevant files.** `src/hal/provider/{report-tools,adapter,openai-compatible,assessment-menu,field-web-menu,profile}.ts`, `src/cli/connections.ts`, `src/mcp/operational-tools.ts`, `src/harness/{field-web-workflow,engagement-workflow}.ts`, `src/monolith/engagement.ts`, `src/execution/{python-worker,egress-proxy}.ts`, `src/views/field-web-report.ts`, `src/web/{api.ts,static/{app,engagement,tool-permissions}.js}`, `test/integration/code-review-fixes.test.ts`.
+**Relevant files.** `src/hal/provider/{openai-compatible,anthropic,adapter,report-tools}.ts`, `src/web/{api,server}.ts`, `src/web/static/{turn-activity,app,settings,styles}.*`, `src/cli/{connections,main}.ts`, `src/execution/{python-worker,egress-proxy,field-web-page}.ts`, `src/ae35/smart-pipe.ts`, `src/discovery/source-code-review/zero-day-scanner.ts`, `src/discovery/cve-applicability/version.ts`, `src/harness/{field-web-cognition,field-web-workflow,engagement-workflow}.ts`, `src/mcp/{tool-client,odyssey-server}.ts`, `test/integration/{code-review-fixes,redteam-mcp-cognition}.test.ts`.
 
-**Validation.** `bun check`: 0 errors in 609 files. `bun test`: 2,224 pass, 0 fail across 224 files (plus `bun test test/web/`: 211 pass after final `app.js` edit). Python `unittest`: 6 + 11 pass. Offline only.
+**Validation.** `bun check`: 0 errors in 615 files. Full `bun test`: 2,233 pass, 0 fail (28,502 assertions, 225 files). Python `unittest`: 6 + 11 pass. Real stdio JSON-RPC round-trip verified between `OperationalMcpClient` and `bun run src/cli/index.ts mcp-server`.
 
-**Blockers / open items.** Changes uncommitted. Remaining architecture items: streaming when chat tools are offered, chat Docker bridge host-port scoping, Docker Linux/x86_64 portability, connecting Cognition Engine / SAL to `field-web`, scanner output compression & incremental mission report for small Qwen models, and novel/0-day vulnerability discovery design.
+**Blockers / open items.** Nothing pushed (`origin/main` at `e77112d`). Workstation must be restarted to load new UI/server code. Future enhancements: inspect Cybermes binary/tools directly for deeper integration, expand Docker security-worker image with `httpx`/`katana`/`subfinder`/`nuclei`/`semgrep` (multi-arch), and add persistent per-mission Docker sessions + authenticated cookie jars on `web.fetch`.
 
-**Next action.** Review/commit these fixes, restart the workstation, and design the 0-day / novel vulnerability hunting + Cognition Engine integration.
+**Next action.** Restart workstation (`odyssey serve`) to test the live Thinking/Tool UI and custom endpoints, or inspect Cybermes + expand the Docker security-worker image next.

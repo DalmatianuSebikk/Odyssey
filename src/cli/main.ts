@@ -69,6 +69,7 @@ import { MCP_INFORMATIONAL_CAPABILITY } from "../chandra/policy.ts";
 import { createCatalogueKnowledgeSource, type CatalogueKnowledgeSource } from "../knowledge/catalogue-source.ts";
 import { createMcpInformationalSource, type InformationalResponseSource } from "../knowledge/informational-source.ts";
 import { resolveExtensionSourceRoots } from "../extensions/catalogue.ts";
+import { serveOdysseyMcpStdio } from "../mcp/odyssey-server.ts";
 import { ODYSSEY_VERSION } from "../extensions/verify.ts";
 import { createInformationalMcpClient, resolveInformationalMcp } from "./informational.ts";
 import { runAddonsCommand } from "./addons.ts";
@@ -1192,6 +1193,12 @@ export async function runCli(
 
   if (parsed.booleans.has("help") || parsed.command === null) {
     io.stdout(USAGE_TEXT.trimEnd());
+    return { exitCode: 0 };
+  }
+
+  if (parsed.command === "mcp-server") {
+    const dbPath = parsed.flags.get("db")?.[0];
+    await serveOdysseyMcpStdio(dbPath ? { dbPath } : {});
     return { exitCode: 0 };
   }
 

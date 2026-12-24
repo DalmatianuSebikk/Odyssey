@@ -106,7 +106,7 @@ const RULES: readonly Rule[] = [
     cwe: "CWE-89",
     severity: "critical",
     languages: ["js", "ts", "py", "php", "go", "java", "rb"],
-    pattern: /(?:SELECT|INSERT|UPDATE|DELETE)\b[\s\S]{0,120}(?:\$\{[^}]+\}|%\s*\(|\+\s*[A-Za-z_$][A-Za-z0-9_$.]*|\.(?:format)\s*\(|f["'][^"']*(?:SELECT|INSERT|UPDATE|DELETE))/i,
+    pattern: /(?:f["'][^\n]*?(?:SELECT|INSERT|UPDATE|DELETE)\b[^\n]*?\{[^}]+\}|(?:SELECT|INSERT|UPDATE|DELETE)\b[\s\S]{0,120}(?:\$\{[^}]+\}|%\s*\(|\+\s*[A-Za-z_$][A-Za-z0-9_$.]*|\.(?:format)\s*\())/i,
     sink: "Dynamic SQL query string construction",
     verificationHint: "Confirm query is not parameterized and test differential SQLi PoC against reachable endpoint.",
   },

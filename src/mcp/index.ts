@@ -49,3 +49,10 @@ export {
   type OperationalMcpClientOptions,
   type OperationalMcpServerConfig,
 } from "./tool-client.ts";
+export {
+  OdysseyMcpServer,
+  ODYSSEY_MCP_PROTOCOL_VERSION,
+  ODYSSEY_MCP_TOOLS,
+  serveOdysseyMcpStdio,
+  type OdysseyMcpServerOptions,
+} from "./odyssey-server.ts";
