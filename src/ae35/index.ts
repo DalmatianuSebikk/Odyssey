@@ -47,3 +47,10 @@ export {
 } from "./budget.ts";
 
 export { planCollectionRead, type CollectionRead } from "./collection.ts";
+export {
+  detectSmartPipeProfile,
+  smartPipeOutput,
+  type SmartPipeOptions,
+  type SmartPipeProfile,
+  type SmartPipeResult,
+} from "./smart-pipe.ts";

@@ -10,6 +10,19 @@ export interface FieldWebPageContext {
   readonly headerTechnologies: readonly string[];
 }
 
+export interface FieldWebHiddenInput {
+  readonly name: string;
+  readonly hasValue: boolean;
+  readonly looksLikeCsrf: boolean;
+}
+
+export interface FieldWebAttackSurface {
+  readonly inlineEndpoints: readonly string[];
+  readonly htmlComments: readonly string[];
+  readonly hiddenInputs: readonly FieldWebHiddenInput[];
+  readonly jsSinks: readonly string[];
+}
+
 export interface FieldWebPage {
   readonly title: string | null;
   readonly text: string;
@@ -18,6 +31,7 @@ export interface FieldWebPage {
   readonly forms: readonly FieldWebForm[];
   readonly scripts: readonly string[];
   readonly technologies: readonly string[];
+  readonly surface?: FieldWebAttackSurface;
 }
 
 // Ordered: block secrets first, then key material and tokens, then assigned values.
@@ -178,6 +192,69 @@ export function parseFieldWebPage(body: Uint8Array, context: FieldWebPageContext
   const lowered = raw.toLowerCase();
   for (const [hint, technology] of TECHNOLOGY_HINTS) if (hint.test(lowered)) addTechnology(technology);
 
+  // Non-destructive attack-surface extraction for 0-day & bug-bounty hunting:
+  // mine inline <script> API endpoints & DOM sinks, HTML comments, and hidden form inputs
+  // without leaking private keys or breaking visible text extraction.
+  const inlineEndpoints: string[] = [];
+  const jsSinks: string[] = [];
+  const htmlComments: string[] = [];
+  const hiddenInputs: FieldWebHiddenInput[] = [];
+  const seenHidden = new Set<string>();
+
+  const JS_SINK_PATTERNS: readonly (readonly [RegExp, string])[] = [
+    [/\.innerHTML\s*[+]?=/, "innerHTML"],
+    [/\.outerHTML\s*[+]?=/, "outerHTML"],
+    [/\bdocument\.write(?:ln)?\s*\(/, "document.write"],
+    [/\beval\s*\(/, "eval"],
+    [/\bnew\s+Function\s*\(/, "Function"],
+    [/dangerouslySetInnerHTML/, "dangerouslySetInnerHTML"],
+    [/\.postMessage\s*\(|addEventListener\s*\(\s*["']message["']/, "postMessage"],
+    [/\blocation\.(?:hash|search|href)\b/, "location-source"],
+    [/\bwindow\.name\b/, "window.name"],
+  ];
+
+  for (const match of raw.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+    const bodyText = match[1] ?? "";
+    if (!bodyText.trim()) continue;
+    for (const [re, sinkName] of JS_SINK_PATTERNS) {
+      if (re.test(bodyText) && !jsSinks.includes(sinkName) && jsSinks.length < 16) jsSinks.push(sinkName);
+    }
+    for (const epMatch of bodyText.matchAll(/["'`](\/(?:api|v\d+|graphql|auth|admin|internal|oauth|rpc|webhook|upload|debug)[A-Za-z0-9_./:?=&%-]{0,160}|wss?:\/\/[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9_./:?=&%-]{0,160})?)["'`]/g)) {
+      const candidate = epMatch[1]?.trim();
+      if (!candidate) continue;
+      if (!inlineEndpoints.includes(candidate) && inlineEndpoints.length < 32) {
+        inlineEndpoints.push(candidate);
+        const resolved = candidate.startsWith("/") ? resolveFieldWebUrl(candidate, base) : null;
+        if (resolved && !seenLinks.has(resolved) && links.length < 64) {
+          seenLinks.add(resolved);
+          links.push({ target: resolved, ...inScope(resolved) });
+        }
+      }
+    }
+  }
+
+  for (const commentMatch of raw.matchAll(/<!--([\s\S]{1,400}?)-->/g)) {
+    if (htmlComments.length >= 16) break;
+    const cleanedComment = printable(collapse(commentMatch[1] ?? ""), 240);
+    if (cleanedComment && !cleanedComment.startsWith("[if ")) {
+      htmlComments.push(redactFieldWebText(cleanedComment).text);
+    }
+  }
+
+  for (const inputMatch of raw.matchAll(/<input\b([^<>]*)>/gi)) {
+    const tag = inputMatch[1] ?? "";
+    if ((attribute(tag, "type") ?? "").toLowerCase() !== "hidden") continue;
+    const name = printable(attribute(tag, "name") ?? "", 128);
+    if (!name || seenHidden.has(name) || hiddenInputs.length >= 32) continue;
+    seenHidden.add(name);
+    const val = attribute(tag, "value");
+    hiddenInputs.push({
+      name,
+      hasValue: val !== null && val.length > 0,
+      looksLikeCsrf: /(?:csrf|xsrf|_token|authenticity|nonce|__requestverification)/i.test(name),
+    });
+  }
+
   const titleMatch = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(raw);
   const titleText = titleMatch ? printable(collapse(decodeEntities(titleMatch[1]!.replace(/<[^>]*>/g, " "))), 512) : null;
   const title = titleText ? redactFieldWebText(titleText) : null;
@@ -189,5 +266,18 @@ export function parseFieldWebPage(body: Uint8Array, context: FieldWebPageContext
     .replace(/<\/(?:address|article|aside|blockquote|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)\s*>/gi, "\n")
     .replace(/<[^>]{0,2000}>/g, " ");
   const redacted = redactFieldWebText(truncate(collapse(decodeEntities(stripped))));
-  return { title: title ? title.text : null, text: redacted.text, redactions: redacted.redactions + (title ? title.redactions : 0), links, forms, scripts, technologies };
+  const surface: FieldWebAttackSurface | undefined =
+    inlineEndpoints.length > 0 || htmlComments.length > 0 || hiddenInputs.length > 0 || jsSinks.length > 0
+      ? { inlineEndpoints, htmlComments, hiddenInputs, jsSinks }
+      : undefined;
+  return {
+    title: title ? title.text : null,
+    text: redacted.text,
+    redactions: redacted.redactions + (title ? title.redactions : 0),
+    links,
+    forms,
+    scripts,
+    technologies,
+    ...(surface ? { surface } : {}),
+  };
 }

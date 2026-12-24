@@ -402,7 +402,7 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
       const html = isHtmlContentType(contentType) || (contentType === null && /^\s*(?:<!doctype\s+html|<html|<head|<body)/i.test(new TextDecoder().decode(bytes.subarray(0, 512))));
       const sensitive = isSensitiveFieldPath(target.path) && response.status === 200 && bytes.byteLength > 0 && !html;
       const page = bytes.byteLength === 0 || sensitive
-        ? { title: null, text: "", redactions: 0, links: [], forms: [], scripts: [], technologies: [] }
+        ? { title: null, text: "", redactions: 0, links: [], forms: [], scripts: [], technologies: [], surface: undefined }
         : parseFieldWebPage(bytes, { origin: target.origin, path: target.path, contentType, origins: scope.origins, excludePaths: scope.excludePaths, headerTechnologies });
       const digest = sha256Digest(bytes);
       const request = target.body === undefined && (target.headers ?? []).length === 0 ? undefined
@@ -410,6 +410,7 @@ export function createFieldWebAcquirer(scope: FieldWebScope, gate: FieldWebGate,
       return record("observed", {
         status: response.status, contentType, headers, cookies, redirectTarget, redirectInScope: redirectScope?.inScope ?? null, tls, addresses, addressClass,
         title: page.title, text: page.text, redactions: page.redactions, sensitive, links: page.links, forms: page.forms, scripts: page.scripts, technologies: page.technologies,
+        ...(page.surface ? { surface: page.surface } : {}),
         bodyBytes: bytes.byteLength, bodyTruncated: truncated, originalDigest: digest, originalBytes: bytes.byteLength, timingMs: Math.max(0, Math.round(now() - startedAt)), transport: sent, ...(request ? { request } : {}),
       }, { bytes, digest });
     } finally {

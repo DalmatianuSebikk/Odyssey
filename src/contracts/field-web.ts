@@ -406,6 +406,12 @@ export interface FieldWebAcquisition {
   readonly forms: readonly FieldWebForm[];
   readonly scripts: readonly string[];
   readonly technologies: readonly string[];
+  readonly surface?: {
+    readonly inlineEndpoints: readonly string[];
+    readonly htmlComments: readonly string[];
+    readonly hiddenInputs: readonly { readonly name: string; readonly hasValue: boolean; readonly looksLikeCsrf: boolean }[];
+    readonly jsSinks: readonly string[];
+  };
   readonly checks: readonly FieldWebCheck[];
   readonly bodyBytes: number;
   readonly bodyTruncated: boolean;
@@ -423,7 +429,7 @@ export interface FieldWebAcquisition {
 }
 
 const ACQUISITION_KEYS = ["schemaVersion", "serviceId", "scopeId", "origin", "path", "method", "operation", "outcome", "detail", "status", "contentType", "headers", "request", "cookies",
-  "redirectTarget", "redirectInScope", "tls", "addresses", "addressClass", "title", "text", "redactions", "sensitive", "links", "forms", "scripts", "technologies", "checks",
+  "redirectTarget", "redirectInScope", "tls", "addresses", "addressClass", "title", "text", "redactions", "sensitive", "links", "forms", "scripts", "technologies", "surface", "checks",
   "bodyBytes", "bodyTruncated", "originalDigest", "originalBytes", "timingMs", "transport", "textView"] as const;
 const printable = (value: string, max: number) => value.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
 
@@ -509,6 +515,17 @@ export function parseFieldWebAcquisition(input: unknown): FieldWebAcquisition {
   });
   const scripts = list(r.scripts, 32, item => { if (typeof item !== "string" || !printable(item, 2083) || /[\s\\]/.test(item)) throw new Error("Invalid field web script."); return item; });
   const technologies = list(r.technologies, 16, item => { if (typeof item !== "string" || !printable(item, 64)) throw new Error("Invalid field web technology."); return item; });
+  if (r.surface !== undefined) {
+    const s = strictRecord(r.surface, ["inlineEndpoints", "htmlComments", "hiddenInputs", "jsSinks"], "field web attack surface");
+    list(s.inlineEndpoints, 32, item => { if (typeof item !== "string" || !printable(item, 256)) throw new Error("Invalid inline endpoint."); return item; });
+    list(s.htmlComments, 16, item => { if (typeof item !== "string" || !printable(item, 256)) throw new Error("Invalid html comment."); return item; });
+    list(s.hiddenInputs, 32, item => {
+      const h = strictRecord(item, ["name", "hasValue", "looksLikeCsrf"], "field web hidden input");
+      if (typeof h.name !== "string" || !printable(h.name, 128) || typeof h.hasValue !== "boolean" || typeof h.looksLikeCsrf !== "boolean") throw new Error("Invalid hidden input.");
+      return h;
+    });
+    list(s.jsSinks, 16, item => { if (typeof item !== "string" || !printable(item, 64)) throw new Error("Invalid JS sink."); return item; });
+  }
   const checks = list(r.checks, 64, item => {
     const c = strictRecord(item, ["id", "status", "detail"], "field web check");
     if (typeof c.id !== "string" || !/^[a-z0-9-]{3,64}$/.test(c.id) || !(c.status === "pass" || c.status === "fail" || c.status === "info" || c.status === "unknown") ||

@@ -1,6 +1,7 @@
 import {Buffer} from "node:buffer";
 
 import {randomUUID} from "node:crypto";
+import {smartPipeOutput} from "../ae35/smart-pipe.ts";
 import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
 import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
@@ -299,7 +300,17 @@ export class OperationalTools {
         this.store.recordAudit({auditId:randomUUID(),missionId,runId:null,category:"validation",action:"chat.command-receipt",decision:"allow",reasonCode:"isolated-worker-receipt",reason:"Worker result and cleanup verified.",decidedAt:new Date().toISOString(),metadata:{jobId,commandDigest,command:command.slice(0,512),resultDigest,environmentDigest:worker.qualification.environmentDigest,status:reply.status,cleanupVerified:true,receiptDigest:hashCanonicalValue(fullReceipt)}});
         // A command reports through stdout and through stderr, and most security tools exit non-zero while doing so:
         // both return on every route as the command's result, bounded by the job's output limit (ADR 0093).
-        result={status:reply.status,exitCode:reply.exitCode,stdout:reply.stdout,stderr:reply.stderr,resultDigest};
+        // Large noisy scanner outputs pass through AE-35 smart_pipe so small models receive high-signal output.
+        const pipedOut=smartPipeOutput(reply.stdout,{command,minBytesToFilter:2048,maxChars:maxOutputBytes});
+        const pipedErr=smartPipeOutput(reply.stderr,{command,minBytesToFilter:2048,maxChars:maxOutputBytes});
+        result={
+          status:reply.status,
+          exitCode:reply.exitCode,
+          stdout:pipedOut.text,
+          stderr:pipedErr.text,
+          resultDigest,
+          ...(pipedOut.filtered||pipedErr.filtered?{ae35SmartPipe:{profile:pipedOut.profile,originalBytes:pipedOut.originalBytes+pipedErr.originalBytes,filteredBytes:pipedOut.filteredBytes+pipedErr.filteredBytes,savedPercent:pipedOut.savedPercent}}:{}),
+        };
         unverified=reply.status!=="succeeded";retry=reply.status!=="succeeded"&&authorized();
       }catch(error){this.store.finishChatPython(missionId,jobId,"unknown",null);throw error;}
       finally{clearInterval(timer);signal?.removeEventListener("abort",stop);}
