@@ -2587,8 +2587,8 @@ kbd {font:11px var(--font-mono);border:1px solid #394350;border-radius:5px;paddi
 .launch-link strong {font-weight:550;font-size:14px}
 .launch-link span {font-size:12.5px;color:var(--text-secondary)}
 .launch-link:hover,.launch-link:focus-visible {border-color:#fc795c96;background:linear-gradient(135deg,#35231f,#191c23)}
-.composer-wrap {background:transparent;padding:12px 4.5% 24px;border:0;max-height:50%;overflow:auto;flex:none}
-.composer-box {background:linear-gradient(115deg,#191f28,#141a22);box-shadow:0 14px 34px #0003,inset 0 1px #ffffff08;border:1px solid #38424f;border-radius:17px;padding:4px 6px}
+.composer-wrap {background:transparent;padding:12px 28px 24px;border:0;max-height:50%;overflow:auto;flex:none}
+.composer-box {width:min(100%,1040px);background:linear-gradient(115deg,#191f28,#141a22);box-shadow:0 14px 34px #0003,inset 0 1px #ffffff08;border:1px solid #38424f;border-radius:17px;padding:4px 6px}
 .composer-box:focus-within {border-color:#db785f;box-shadow:0 0 0 3px #e64b3c14}
 .composer-input {padding:13px;resize:vertical;field-sizing:content;min-height:60px;max-height:18dvh}
 .composer-bar {padding:6px 6px 8px;border:0;flex-wrap:nowrap}
@@ -2606,6 +2606,7 @@ kbd {font:11px var(--font-mono);border:1px solid #394350;border-radius:5px;paddi
   .launch-link {padding:13px}
   .launch-link span {font-size:11px}
   .chat-stream {padding:16px}
+  .composer-wrap {padding:8px 16px 16px}
 }
 @container chat (max-width:480px) {
   .chat-topbar .view-actions .mono,.launch-link span,.launch-link .icon:last-child {display:none}
@@ -2857,7 +2858,7 @@ button.metric-card:hover {border-color:#ad6053;background:#222731}
 .in-chat .context-window summary {padding-block:6px}
 .in-chat .chat-stream {padding-block:16px;gap:18px;scroll-padding-block:12px}
 .in-chat .msg-row,.in-chat .msg-system-event {flex:none;min-width:0}
-.in-chat .msg-body {font-size:15px;line-height:1.7;overflow-wrap:anywhere}
+.in-chat .msg-body {padding-left:0;font-size:15px;line-height:1.7;overflow-wrap:anywhere}
 .in-chat .msg-body:empty {display:none}
 .in-chat .msg-row-operator {align-items:flex-end;gap:4px}
 .in-chat .msg-row-operator .msg-head {justify-content:flex-end;color:var(--text-secondary)}
@@ -3156,9 +3157,9 @@ button.metric-card:hover {border-color:#ad6053;background:#222731}
 /* Conversation artifacts. Fit the pane to the available workspace, including when
    the operator brings the inspector back alongside a preview. */
 .conversation-view:has(.artifact-pane) {grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
-.artifact-card {max-width:680px;font-size:12px}
+.artifact-card {width:100%;max-width:100%;font-size:12px}
 .artifact-link {
-  display:flex;align-items:center;text-align:left;gap:14px;width:100%;padding:14px;
+  display:flex;align-items:center;text-align:left;gap:14px;width:100%;max-width:min(100%,580px);padding:14px;
   background:var(--bg-surface-primary);color:var(--text-primary);border:1px solid var(--border-strong);
   border-radius:12px;cursor:pointer;
 }
@@ -3169,7 +3170,7 @@ button.metric-card:hover {border-color:#ad6053;background:#222731}
 .artifact-link strong {font:550 14px/1.5 var(--font-brand)}
 .artifact-link small,.artifact-card summary {color:var(--text-secondary);font:12px/1.6 var(--font-sans)}
 .artifact-card summary {cursor:pointer;width:fit-content;padding-top:6px}
-.artifact-card details[open] {font-size:14px}
+.artifact-card details[open] {width:100%;font-size:15px;line-height:1.7;padding-top:8px}
 .artifact-pane {
   container:artifact / inline-size;min-width:0;min-height:0;
   display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
