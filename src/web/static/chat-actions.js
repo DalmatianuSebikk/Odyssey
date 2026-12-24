@@ -8,7 +8,7 @@ export function dismissConversationMenu() {
 
 function showActionDialog(kind, conversation, options) {
   const title = conversation.title || conversation.conversationId;
-  const headings = { rename: "Rename chat", delete: "Delete chat", "add-to-mission": "Add chat to mission" };
+  const headings = { rename: "Rename chat", delete: "Delete chat", "add-to-mission": "Add chat to mission", "save-evidence": "Save chat to MONOLITH evidence" };
   const dialog = node("dialog", null, "modal-dialog chat-action-dialog");
   dialog.setAttribute("aria-label", headings[kind]);
   const form = node("form", null, "dialog-form");
@@ -30,6 +30,27 @@ function showActionDialog(kind, conversation, options) {
   } else if (kind === "delete") {
     form.append(node("p", `Permanently delete “${title}” and its saved chat history?`),
       node("p", "Separately saved mission artifacts remain available.", "form-note"));
+  } else if (kind === "save-evidence") {
+    if (conversation.missionId !== "general") {
+      form.append(
+        node("p", `Save “${title}” history and any prior tool receipts into mission ${conversation.missionId} as MONOLITH evidence?`),
+        node("p", "Already saved records are skipped automatically (idempotent).", "form-note"),
+      );
+    } else {
+      form.append(node("p", "Save this General chat's history and prior tool receipts into a mission's MONOLITH evidence."));
+      input = node("select", null, "select-control");
+      const autoOpt = node("option", "Auto-detect mission from chat target (recommended)");
+      autoOpt.value = "";
+      input.append(autoOpt);
+      for (const mission of options.missions().filter(item => item.missionId !== "general")) {
+        const option = node("option", `${mission.title || mission.missionId} · ${mission.missionId}`);
+        option.value = mission.missionId;
+        input.append(option);
+      }
+      const label = node("label", "Destination mission", "field-label");
+      label.append(input);
+      form.append(label);
+    }
   } else {
     form.append(node("p", "Add a copy of this General chat to an existing mission. The original conversation remains in General."));
     input = node("select", null, "select-control");
@@ -50,10 +71,13 @@ function showActionDialog(kind, conversation, options) {
 
   const controls = node("div", null, "dialog-actions");
   const cancel = action("Cancel", () => dialog.close());
-  const submit = node("button", kind === "rename" ? "Save name" : kind === "delete" ? "Delete chat" : "Add to mission",
-    kind === "delete" ? "btn btn-danger" : "btn btn-primary");
+  const submit = node(
+    "button",
+    kind === "rename" ? "Save name" : kind === "delete" ? "Delete chat" : kind === "save-evidence" ? "Save evidence" : "Add to mission",
+    kind === "delete" ? "btn btn-danger" : "btn btn-primary",
+  );
   submit.type = "submit";
-  function sync() { submit.disabled = busy || (input !== null && !input.value.trim()); }
+  function sync() { submit.disabled = busy || (input !== null && kind !== "save-evidence" && !input.value.trim()); }
   input?.addEventListener("input", sync);
   input?.addEventListener("change", sync);
   controls.append(cancel, submit);
@@ -65,7 +89,13 @@ function showActionDialog(kind, conversation, options) {
     event.preventDefault();
     if (submit.disabled) return;
     if (options.busy()) { error.textContent = "Wait for the current response to finish."; return; }
-    const payload = kind === "rename" ? { title: input.value.trim() } : kind === "add-to-mission" ? { destinationMissionId: input.value } : {};
+    const payload = kind === "rename"
+      ? { title: input.value.trim() }
+      : kind === "add-to-mission"
+        ? { destinationMissionId: input.value }
+        : kind === "save-evidence" && input && input.value
+          ? { destinationMissionId: input.value }
+          : {};
     busy = true;
     cancel.disabled = true;
     if (input) input.disabled = true;
@@ -124,7 +154,7 @@ export function bindConversationActions(row, trigger, conversation, options) {
       items[next].focus();
     };
     closeOpenMenu = close;
-    for (const [kind, label] of [["rename", "Rename"], ["add-to-mission", "Add to mission…"], ["delete", "Delete"]]) {
+    for (const [kind, label] of [["rename", "Rename"], ["save-evidence", "Save to evidence…"], ["add-to-mission", "Add to mission…"], ["delete", "Delete"]]) {
       const button = action(label, () => { close(); showActionDialog(kind, conversation, options); });
       button.setAttribute("role", "menuitem");
       button.className = `chat-menu-item${kind === "delete" ? " tone-text-error" : ""}`;

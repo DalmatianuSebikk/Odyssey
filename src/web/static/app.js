@@ -1417,6 +1417,15 @@ async function changeConversation(conv, action, payload) {
     if (matches({ conversationId: state.activeConversationId, missionId: state.activeConversationMissionId ?? "general" })) resetConversation();
   } else if (action === "rename") {
     state.conversations = state.conversations.map(item => matches(item) ? result.conversation : item);
+  } else if (action === "save-evidence") {
+    const savedMsg = result.savedCount > 0
+      ? `Saved ${result.savedCount} evidence record(s) into ${result.missionId} (total: ${result.totalEvidence} in MONOLITH).`
+      : `All chat history & tool receipts are already saved in ${result.missionId} (total: ${result.totalEvidence} in MONOLITH).`;
+    state.systemEvents.push({
+      component: "MONOLITH",
+      title: result.createdMission ? `Created ${result.missionId} & saved chat evidence` : `Saved chat evidence (${result.missionId})`,
+      detail: savedMsg,
+    });
   } else {
     state.conversations = [...state.conversations, result.conversation];
   }
@@ -1428,6 +1437,7 @@ async function changeConversation(conv, action, payload) {
     renderInspector();
   }
   await loadMissions().catch(() => undefined);
+  if (action === "save-evidence") await refreshSystemAndTelemetry().catch(() => undefined);
 }
 
 let pendingWorkflowKickoff = null;
@@ -1470,6 +1480,44 @@ async function sendChatMessage() {
       renderConversationView();
       await pending;
       if (state.activeView === "conversation" && !state.streaming) renderConversationView();
+      return;
+    }
+    if (/^\/(?:save-evidence|capture)\b/i.test(text)) {
+      composerInputEl.value = "";
+      const parts = text.trim().split(/\s+/);
+      const destArg = parts[1] || "";
+      if (!state.activeConversationId) {
+        state.systemEvents.push({ component: "MONOLITH", title: "No active chat to save", detail: "Send at least one message first before running /save-evidence." });
+        renderConversationView();
+        return;
+      }
+      try {
+        const res = await apiFetch(`/api/conversations/${encodeURIComponent(state.activeConversationId)}/save-evidence`, {
+          method: "POST",
+          body: JSON.stringify({
+            missionId: state.activeConversationMissionId || "general",
+            confirm: true,
+            ...(destArg ? { destinationMissionId: destArg } : {}),
+          }),
+        });
+        const savedMsg = res.savedCount > 0
+          ? `Saved ${res.savedCount} evidence record(s) into ${res.missionId} (total: ${res.totalEvidence} in MONOLITH).`
+          : `All chat history & prior tool receipts are already saved in ${res.missionId} (total: ${res.totalEvidence} in MONOLITH).`;
+        state.systemEvents.push({
+          component: "MONOLITH",
+          title: res.createdMission ? `Created ${res.missionId} & saved chat evidence` : `Saved chat evidence (${res.missionId})`,
+          detail: savedMsg,
+        });
+        await loadMissions().catch(() => undefined);
+        await refreshSystemAndTelemetry().catch(() => undefined);
+      } catch (err) {
+        state.systemEvents.push({
+          component: "MONOLITH",
+          title: "Could not save chat evidence",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+      renderConversationView();
       return;
     }
   }

@@ -2,10 +2,11 @@ import {Buffer} from "node:buffer";
 
 import {randomUUID} from "node:crypto";
 import {smartPipeOutput} from "../ae35/smart-pipe.ts";
-import {sha256Digest,hashCanonicalValue,type AcquisitionMethod,type EvidenceId,type MissionId,type RunId} from "../contracts/index.ts";
+import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
 import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
-import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY,M0_DEFAULT_LIMITS,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
+import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
+import {persistChatToolEvidence} from "../harness/chat-evidence.ts";
 import type {OperationalMcpRegistry} from "./operational-registry.ts";
 import type {ChandraSupervisor} from "../chandra/index.ts";
 import type {MonolithStore} from "../monolith/index.ts";
@@ -210,85 +211,6 @@ export function summarizeToolOutput(res:unknown):string|undefined{
   if(typeof r.stderr==="string"&&r.stderr.trim())chunks.push(`[stderr]\n${r.stderr.trim()}`);
   if(chunks.length>0)return chunks.join("\n").slice(0,1400);
   try{return JSON.stringify(res,null,2).slice(0,1400);}catch{return undefined;}
-}
-
-const MAX_CHAT_EVIDENCE_BYTES=65536;
-
-/** Persist a verified interactive chat tool output into MONOLITH mission evidence
- * so inventory.evidenceRecords and the Evidence view reflect real pentest progress. */
-function persistChatToolEvidence(
-  store:MonolithStore,
-  missionId:string,
-  entry:{
-    readonly artifactKind:"chat-command-output"|"chat-python-output"|"chat-mcp-output";
-    readonly acquisitionMethod:AcquisitionMethod;
-    readonly sourceId:string;
-    readonly payload:Record<string,unknown>;
-  },
-):string|null{
-  if(!missionId||missionId==="general"||store.replayOnly(missionId))return null;
-  const mission=store.getMission(missionId as MissionId);
-  if(!mission)return null;
-  try{
-    const now=new Date().toISOString();
-    const runId=`chat-ops-${sha256Digest(missionId).slice(0,12)}` as RunId;
-    if(!store.getRun(missionId as MissionId,runId)){
-      const pinned={
-        objective:mission.objective,
-        domainId:"interactive-chat-ops",
-        domainRevision:"1.0.0",
-        dcsVersion:"1.0.0",
-        questionId:"interactive-operational-evidence",
-        limits:M0_DEFAULT_LIMITS,
-        allowedCapabilities:[CHAT_COMMAND_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_MCP_CAPABILITY],
-        effectiveSettingsHash:hashCanonicalValue({missionId,runId,domainId:"interactive-chat-ops"}),
-      };
-      store.createRun({
-        runId,
-        missionId:missionId as MissionId,
-        parentRunId:null,
-        state:"pending",
-        pinned,
-        createdAt:now,
-        updatedAt:now,
-        completedAt:null,
-        failure:null,
-        cancellationRequestedAt:null,
-        cancellationReason:null,
-      });
-    }
-    let rawContent=JSON.stringify(entry.payload,null,2);
-    if(Buffer.byteLength(rawContent)>MAX_CHAT_EVIDENCE_BYTES){
-      rawContent=JSON.stringify({...entry.payload,truncatedForEvidenceStore:true,excerpt:rawContent.slice(0,MAX_CHAT_EVIDENCE_BYTES-512)},null,2).slice(0,MAX_CHAT_EVIDENCE_BYTES);
-    }
-    const evidenceId=`ev-chat-${randomUUID().slice(0,12)}` as EvidenceId;
-    store.ingestEvidence(missionId as MissionId,runId,{
-      evidenceId,
-      missionId:missionId as MissionId,
-      runId,
-      artifactKind:entry.artifactKind,
-      mediaType:"application/json",
-      basis:"observed",
-      synthetic:false,
-      trustClass:"untrusted-artifact",
-      contentHash:sha256Digest(rawContent),
-      byteLength:Buffer.byteLength(rawContent),
-      rawContent,
-      provenance:{
-        sourceId:entry.sourceId.slice(0,160),
-        sourcePath:null,
-        sourceRevision:null,
-        acquisitionMethod:entry.acquisitionMethod,
-        capturedAt:now,
-        ingestedAt:now,
-        derivationLinks:[],
-        relationships:[],
-      },
-    });
-    return evidenceId;
-  }catch{
-    return null;
-  }
 }
 
 export class OperationalTools {

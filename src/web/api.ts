@@ -1,4 +1,5 @@
 import { detectAutoMission, type DetectedAutoMission } from "../harness/auto-mission.ts";
+import { saveConversationToEvidence } from "../harness/chat-evidence.ts";
 import { workflowProposalRequest, type WorkflowStreamKickoff } from "./workflow-proposal.ts";
 import { fieldStartRequest } from "./field-start.ts";
 import type {WorkflowProposalDesk,SkillPin} from "../harness/workflow-proposals.ts";
@@ -2057,11 +2058,11 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
       }
 
       if (request.method === "POST" && segments[0] === "conversations" && segments.length === 3 &&
-          ["rename", "delete", "add-to-mission"].includes(segments[2]!)) {
+          ["rename", "delete", "add-to-mission", "save-evidence"].includes(segments[2]!)) {
         const action = segments[2]!;
         const conversationId = decodeSegment(segments[1] ?? "");
         const missionId = body.missionId;
-        const fields = ["missionId", "confirm", ...(action === "rename" ? ["title"] : action === "add-to-mission" ? ["destinationMissionId"] : [])];
+        const fields = ["missionId", "confirm", ...(action === "rename" ? ["title"] : action === "add-to-mission" || action === "save-evidence" ? ["destinationMissionId"] : [])];
         if (!conversationId || typeof missionId !== "string" || !ID_PATTERN.test(missionId) || body.confirm !== true ||
             Object.keys(request.query).length || Object.keys(body).some(key => !fields.includes(key))) {
           return fail(400, "invalid-conversation-request", "Choose an exact chat and confirm the requested action.");
@@ -2080,6 +2081,19 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
             if (typeof destination !== "string" || !ID_PATTERN.test(destination) || destination === "general") return fail(400, "invalid-id", "Choose a destination mission.");
             const newId = `conv-${Date.now().toString(36)}-${randomBytes(8).toString("hex")}`;
             return json(201, { ok: true, conversation: deps.store.addConversationToMission(missionId, conversationId, destination, newId, now) });
+          }
+          if (action === "save-evidence") {
+            const rawDest = body.destinationMissionId;
+            if (rawDest !== undefined && rawDest !== null && rawDest !== "" && (typeof rawDest !== "string" || !ID_PATTERN.test(rawDest) || rawDest === "general")) {
+              return fail(400, "invalid-id", "Choose a valid destination mission.");
+            }
+            const saved = saveConversationToEvidence(deps.store, {
+              sourceMissionId: missionId,
+              conversationId,
+              destinationMissionId: typeof rawDest === "string" && rawDest ? rawDest : null,
+              now,
+            });
+            return json(200, { ok: true, ...saved });
           }
           deps.store.deleteConversation(missionId, conversationId, now);
           for (const [ticket, preview] of previews) {

@@ -8,6 +8,7 @@ import { CHAT_MCP_CAPABILITY } from "../../src/chandra/policy.ts";
 import { createDefaultDomainRegistry } from "../../src/discovery/index.ts";
 import { HalRuntime } from "../../src/hal/index.ts";
 import { detectAutoMission } from "../../src/harness/auto-mission.ts";
+import { saveConversationToEvidence } from "../../src/harness/chat-evidence.ts";
 import {
   GENERAL_CONVERSATION_SYSTEM_PROMPT,
   MISSION_FAMILY_SYSTEM_PROMPTS,
@@ -576,6 +577,89 @@ describe("Cybermes integration, local MCP auto-discovery, and automatic mission 
     } finally {
       store.close();
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("saveConversationToEvidence backfills chat history and prior tool audit receipts idempotently into MONOLITH evidence", () => {
+    const store = new MonolithStore({ dbPath: ":memory:" });
+    try {
+      const now = new Date().toISOString();
+      store.createMission({
+        missionId: "general",
+        title: "General",
+        objective: "General chat",
+        createdAt: now,
+        updatedAt: now,
+      });
+      store.createConversation({
+        missionId: "general",
+        conversationId: "conv-old-millowi",
+        title: "Millowi pentest",
+        linkedRunId: null,
+        createdAt: now,
+      });
+      store.commitConversationTurn({
+        missionId: "general",
+        conversationId: "conv-old-millowi",
+        expectedLastSequence: 0,
+        operatorMessage: {
+          messageId: "msg-1",
+          content: "Start a penetration testing mission on https://millowi.com and map its endpoints.",
+          createdAt: now,
+        },
+        assistantMessage: {
+          messageId: "msg-2",
+          content: "## Confirmed findings\n- Exposed /api/debug endpoint returning stack trace.",
+          attribution: { adapterId: "test", modelIdentity: "glm-5.4", syntheticMock: false },
+          usageId: null,
+          createdAt: now,
+        },
+      });
+      // Simulate a historical chat.command-receipt audit from before auto-evidence persistence
+      store.recordAudit({
+        auditId: "audit-hist-1",
+        missionId: "general",
+        runId: null,
+        category: "validation",
+        action: "chat.command-receipt",
+        decision: "allow",
+        reasonCode: "isolated-worker-receipt",
+        reason: "Worker result and cleanup verified.",
+        decidedAt: now,
+        metadata: {
+          jobId: "job-historical-123456",
+          command: "curl -sI https://millowi.com",
+          status: "succeeded",
+          resultDigest: "sha256:" + "a".repeat(64),
+          receiptDigest: "sha256:" + "b".repeat(64),
+        },
+      });
+
+      const first = saveConversationToEvidence(store, {
+        sourceMissionId: "general",
+        conversationId: "conv-old-millowi",
+        now,
+      });
+      expect(first.createdMission).toBe(true);
+      expect(first.missionId).toMatch(/^mission-millowi-com-/);
+      expect(first.savedCount).toBe(2);
+      expect(first.totalEvidence).toBe(2);
+      const records = store.listEvidence(first.missionId);
+      expect(records.map((r) => r.artifactKind).sort()).toEqual(["chat-command-output", "chat-conversation-history"]);
+
+      // Re-running is idempotent: skips already-persisted records without duplicating
+      const second = saveConversationToEvidence(store, {
+        sourceMissionId: "general",
+        conversationId: "conv-old-millowi",
+        destinationMissionId: first.missionId,
+        now,
+      });
+      expect(second.createdMission).toBe(false);
+      expect(second.savedCount).toBe(0);
+      expect(second.skippedCount).toBe(2);
+      expect(second.totalEvidence).toBe(2);
+    } finally {
+      store.close();
     }
   });
 });
