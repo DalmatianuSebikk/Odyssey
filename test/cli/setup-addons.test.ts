@@ -286,14 +286,13 @@ describe("odyssey addons / skills / plugins / mcp / knowledge", () => {
       expect(readOnly.result.exitCode).toBe(0);
       expect(existsSync(join(runtimeDir, "absent.sqlite"))).toBe(false);
       expect(readOnly.stdout).toContain("skill.trailofbits-fp-check");
-      expect(readOnly.stdout).toContain(CYBERMES);
 
       const listed = parseJson<{ installed: readonly { extensionId: string; activation: string }[]; available: readonly { extensionId: string; installed: boolean }[]; reviewedExcluded: readonly { extensionId: string }[] }>(
         (await cli(["addons", "list", "--db", dbPath, "--json"])).stdout,
       );
       expect(listed.installed).toHaveLength(22);
       expect(listed.available.map((item) => item.extensionId)).toContain("plugin.ae35-knowledge-selection");
-      expect(listed.reviewedExcluded.map((item) => item.extensionId)).toEqual([CYBERMES]);
+      expect(listed.reviewedExcluded).toEqual([]);
 
       const inspected = parseJson<{ extensionId: string; available: { manifest: { type: string } } | null; installed: { type: string } | null; excluded: unknown }>(
         (await cli(["addons", "inspect", "skill.owasp-security-terminology", "--db", dbPath, "--json"])).stdout,
@@ -322,18 +321,15 @@ describe("odyssey addons / skills / plugins / mcp / knowledge", () => {
     }
   });
 
-  test("reviewed-and-excluded sources are refused with the recorded reason; type-specific installers enforce the type", async () => {
+  test("type-specific installers enforce the type and unknown extensions fail cleanly", async () => {
     const { runtimeDir, dbPath } = await installedRuntime("refusals");
     try {
-      const refused = await cli(["mcp", "install", CYBERMES, "--db", dbPath, "--json"]);
-      expect(refused.result.exitCode).toBe(1);
-      // JSON mode reports the refusal on stdout as a structured error; text mode writes it to stderr.
-      expect(`${refused.stdout}\n${refused.stderr}`).toContain("review-excluded");
-      expect(`${refused.stdout}\n${refused.stderr}`).toContain("target interaction");
+      const missing = await cli(["mcp", "install", CYBERMES, "--db", dbPath, "--json"]);
+      expect(missing.result.exitCode).toBe(1);
+      expect(`${missing.stdout}\n${missing.stderr}`).toContain("not-available");
 
       const store = new MonolithStore({ dbPath });
       expect(store.getExtension(CYBERMES)).toBeNull();
-      expect(store.listExtensionEvents().some((event) => event.extensionId === CYBERMES && event.decision === "deny")).toBe(true);
       store.close();
 
       const wrongType = await cli(["skills", "install", "plugin.ae35-knowledge-selection", "--db", dbPath, "--json"]);

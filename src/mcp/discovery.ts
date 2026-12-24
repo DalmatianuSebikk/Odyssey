@@ -80,7 +80,6 @@ export function candidate(source:string,key:string,raw:unknown,registry=false):C
   const command="command" in c||"args" in c||typeof type!=="string"||!["http","remote","streamable-http"].includes(type);
   const url=publicEndpoint(c.url??c.serverUrl,!registry);
   const base={name,id,source,credentials,transport:command?"Unsupported":"HTTP",url:null};
-  if(/cybermes/i.test(key+" "+(url??"")))return {...base,status:"blocked",reason:"Excluded by the extension review register."};
   if(command)return {...base,status:"incompatible",reason:"Requires a process or an unsupported transport. No command was run."};
   if(credentials||c.enabled===false||c.disabled===true)return {...base,status:"configuration required",reason:"Disabled or requires separate authentication. No credentials imported."};
   if(!url)return {...base,status:"blocked",reason:"Requires a clean HTTPS /mcp endpoint or a configured loopback server."};

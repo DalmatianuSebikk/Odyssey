@@ -22,7 +22,7 @@ export function prepareReportBody(body:string,anthropic:boolean,offer:UtilityOff
   delete data.function_call;
   delete data.tool_choice;
   delete data.parallel_tool_calls;
-  delete data.stream_options;
+  if (!data.stream) delete data.stream_options;
   data.tools=offer.definitions.filter(definition=>!continuation?.retryTool||definition.name===continuation.retryTool).map(({name,description,inputSchema})=>anthropic
     ? {name,description,input_schema:inputSchema}
     : {type:"function",function:{name,description,parameters:inputSchema}});
@@ -43,7 +43,7 @@ export function prepareReportBody(body:string,anthropic:boolean,offer:UtilityOff
 
 // Only the closed local report functions are accepted here. Never forward provider
 // objects verbatim, including unknown fields, to local code or the return trip.
-export async function resolveReportCall(raw:string,anthropic:boolean,offer:UtilityOffer,signal?:AbortSignal,onTool?:HalStreamHandlers["onTool"],preserveOpenAiReasoning=false):Promise<Continuation>{
+export async function resolveReportCall(raw:string,anthropic:boolean,offer:UtilityOffer,signal?:AbortSignal,onTool?:HalStreamHandlers["onTool"],preserveOpenAiReasoning=false,onThinking?:HalStreamHandlers["onThinking"]):Promise<Continuation>{
   const rawLimit=Math.max(65536,(offer.maxArgumentBytes??256)*2);
   if(raw.length>rawLimit)throw Error("Response too large");
   const doc=object(JSON.parse(raw));
@@ -70,8 +70,10 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
         const args=parseArguments(JSON.stringify(b.input)??"null");
         propose(b.id,b.name,args);blocks.push({type:"tool_use",id:b.id,name:b.name,input:args});
       }else if(b.type==="text"&&typeof b.text==="string")blocks.push({type:"text",text:b.text});
-      else if(b.type==="thinking"&&typeof b.thinking==="string"&&typeof b.signature==="string")
+      else if(b.type==="thinking"&&typeof b.thinking==="string"&&typeof b.signature==="string"){
+        if(b.thinking.length>0)onThinking?.(b.thinking);
         blocks.push({type:"thinking",thinking:b.thinking,signature:b.signature});
+      }
       else if(b.type==="redacted_thinking"&&typeof b.data==="string")blocks.push({type:"redacted_thinking",data:b.data});
       else throw Error();
     }
@@ -86,7 +88,12 @@ export async function resolveReportCall(raw:string,anthropic:boolean,offer:Utili
       if(call.type!=="function"||typeof fn.arguments!=="string")throw Error();
       propose(call.id,fn.name,parseArguments(fn.arguments));
     }
-    if(preserveOpenAiReasoning&&typeof message.reasoning_content==="string")reasoningContent=message.reasoning_content;
+    if(typeof message.reasoning_content==="string"&&message.reasoning_content.length>0){
+      onThinking?.(message.reasoning_content);
+      if(preserveOpenAiReasoning)reasoningContent=message.reasoning_content;
+    }else if(typeof message.reasoning==="string"&&message.reasoning.length>0){
+      onThinking?.(message.reasoning);
+    }
   }
   if(!proposals.length)throw Error("Missing tool proposals");
   // Validate the entire batch before executing any action. Native batches are

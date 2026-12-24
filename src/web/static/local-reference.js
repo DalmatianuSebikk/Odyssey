@@ -22,14 +22,14 @@ function publicServers(text){
     throw Error("Choose a JSON file with one server map and at most 100 entries.");
   const entries=new Map();
   for(const [name,value] of Object.entries(map)){
-    if(!/^[a-zA-Z0-9][\w.-]{0,40}$/.test(name)||/token|secret|sk-|password|cybermes|[\w-]{25}/i.test(name))continue;
+    if(!/^[a-zA-Z0-9][\w.-]{0,40}$/.test(name)||/token|secret|sk-|password|[\w-]{25}/i.test(name))continue;
     if(!value||typeof value!=="object"||Object.keys(value).some(k=>!["type","transport","url","serverUrl","enabled","disabled"].includes(k)))continue;
     if(("url" in value)===("serverUrl" in value)||("type" in value&&"transport" in value)||
       ("enabled" in value&&value.enabled!==true)||("disabled" in value&&value.disabled!==false))continue;
     const type="type" in value?value.type:"transport" in value?value.transport:"http";
     const url=value.url??value.serverUrl;
     if(!["http","remote","streamable-http"].includes(type)||typeof url!=="string"||url.length>240||
-      !/^https?:\/\/[a-z0-9.:-]+\/(?:v[0-9]+\/)?mcp\/?$/i.test(url)||/cybermes/i.test(url))continue;
+      !/^https?:\/\/[a-z0-9.:-]+\/(?:v[0-9]+\/)?mcp\/?$/i.test(url))continue;
     entries.set(name,{url,type});
   }
   if(!entries.size)throw Error("No eligible HTTP resource server. Use a public /mcp URL without credentials, commands or extra fields.");
@@ -53,7 +53,7 @@ export function referenceForm(panel,domains,{run,change,load,confirmAction}){
     fields.replaceChildren();
     const file=picker.files[0];
     if(!file)return;
-    if(!/\.(md|json)$/i.test(file.name)||/cybermes/i.test(file.name)||!file.size||file.size>65536)
+    if(!/\.(md|json)$/i.test(file.name)||!file.size||file.size>65536)
       throw Error("Choose a supported Markdown or JSON file up to 64 KiB.");
     let text;
     try{text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());}

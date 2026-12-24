@@ -193,15 +193,54 @@ export class OperationalTools {
       const plan=this.plan(request);const turn=new OperationalTurn(plan.steps);
       const definitions=plan.definitions.map(({name,description,inputSchema})=>({name,description,inputSchema}));
       if(!definitions.length)return null;
+      let callSeq=0;
+      const summarizeToolInput=(name:string,args:Record<string,unknown>):string|undefined=>{
+        if(name==="odyssey_command"&&typeof args.command==="string")return `$ ${args.command.trim().slice(0,220)}`;
+        if(name==="odyssey_python"&&typeof args.source==="string"){
+          const firstLine=args.source.split("\n").map(l=>l.trim()).find(l=>l&&!l.startsWith("#"))??"python script";
+          return `${args.entrypoint==="script"?"python (script)":"python (analyze)"} · ${firstLine.slice(0,180)}`;
+        }
+        if(name==="odyssey_advisory_search"){
+          const parts=[args.keyword?`keyword=${String(args.keyword)}`:"",args.package?`pkg=${String(args.package)}`:"",args.ecosystem?`(${String(args.ecosystem)})`:""].filter(Boolean);
+          return parts.join(" ").slice(0,180)||undefined;
+        }
+        if(name==="odyssey_cve_lookup"&&typeof args.cveId==="string")return args.cveId;
+        if(name===HARNESS_STATUS_TOOL&&typeof args.topic==="string")return `topic=${args.topic}`;
+        return undefined;
+      };
+      const summarizeToolOutput=(res:unknown):string|undefined=>{
+        if(!res||typeof res!=="object")return undefined;
+        const r=res as Record<string,unknown>;
+        const chunks:string[]=[];
+        if(typeof r.exitCode==="number")chunks.push(`exit ${r.exitCode}`);
+        if(typeof r.stdout==="string"&&r.stdout.trim())chunks.push(r.stdout.trim());
+        if(typeof r.stderr==="string"&&r.stderr.trim())chunks.push(`[stderr]\n${r.stderr.trim()}`);
+        if(chunks.length>0)return chunks.join("\n").slice(0,1400);
+        try{return JSON.stringify(res,null,2).slice(0,1400);}catch{return undefined;}
+      };
       return {definitions,operational:true,maxToolSteps:turn.steps,remainingToolSteps:()=>turn.remaining(),maxArgumentBytes:262144,preflight:async signal=>{pin=await this.pinProvider(profile,supervisor,mission,signal);},call:async(name,input,signal,onTool)=>{
         requireTool(definitions.some(tool=>tool.name===name),"Tool not offered.");turn.begin(name);
+        const callId=`${name}#${++callSeq}`;
+        const startedAt=Date.now();
         const current=()=>!signal?.aborted&&this.permitted(request,profile,"hal")&&this.store.getMission(mission)!==null;
         requireTool(pin&&current(),"Model route changed.");
         let args:Record<string,unknown>;
-        try{args=this.validate(name,input);}catch{onTool?.({kind:"tool",name,state:"blocked"});return turn.finish(name,{result:{status:"invalid-arguments",message:"Repair the tool call using the exact schema. For Python, choose analyze(data) or a script reading JSON stdin."},current,retry:true,unverified:true});}
-        onTool?.({kind:"tool",name,state:"running"});
-        try{const response=await this.call(name,args,request,profile,supervisor,current,signal,pin);onTool?.({kind:"tool",name,state:"completed"});return turn.finish(name,response);}
-        catch(error){onTool?.({kind:"tool",name,state:"blocked"});throw error;}
+        try{args=this.validate(name,input);}catch{onTool?.({kind:"tool",name,state:"blocked",callId,detail:"Invalid arguments"});return turn.finish(name,{result:{status:"invalid-arguments",message:"Repair the tool call using the exact schema. For Python, choose analyze(data) or a script reading JSON stdin."},current,retry:true,unverified:true});}
+        const detail=summarizeToolInput(name,args);
+        onTool?.({kind:"tool",name,state:"running",callId,...(detail?{detail}:{})});
+        try{
+          const response=await this.call(name,args,request,profile,supervisor,current,signal,pin);
+          const durationMs=Date.now()-startedAt;
+          const output=summarizeToolOutput(response.result);
+          onTool?.({kind:"tool",name,state:response.unverified?"blocked":"completed",callId,durationMs,...(detail?{detail}:{}),...(output?{output}:{})});
+          return turn.finish(name,response);
+        }
+        catch(error){
+          const durationMs=Date.now()-startedAt;
+          const errOut=error instanceof Error?error.message.slice(0,400):undefined;
+          onTool?.({kind:"tool",name,state:"blocked",callId,durationMs,...(detail?{detail}:{}),...(errOut?{output:errOut}:{})});
+          throw error;
+        }
       }};
     };
   }

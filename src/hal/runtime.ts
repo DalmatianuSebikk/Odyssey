@@ -586,6 +586,7 @@ export class HalRuntime {
         result = await this.adapter.stream(request, {
           ...handlers,
           onDelta: text => { if (!handlers.signal?.aborted) handlers.onDelta(text); },
+          ...(handlers.onThinking ? { onThinking: text => { if (!handlers.signal?.aborted) handlers.onThinking?.(text); } } : {}),
         });
       } else {
         result = await this.adapter.invoke(request,handlers?.signal,handlers?.onTool);

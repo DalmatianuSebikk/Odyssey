@@ -351,6 +351,7 @@ export interface ChatTurnInput {
   readonly systemPrompt?: string;
   readonly limits?: ContextLimits;
   readonly onDelta?: (delta: string) => void;
+  readonly onThinking?: (delta: string) => void;
   readonly signal?: AbortSignal;
 }
 
@@ -1705,9 +1706,10 @@ export class OdysseyHarness {
         ...generationOptions(chatBudget),
         allowedCapabilities: input.learningSnapshot||log?[]:this.supervisor.getPolicy().allowedCapabilities.filter(capability=>!capability.startsWith("chat.")||!(working.restricted||choice||approved||focused||input.inlineRecords!==undefined||conversation.linkedRunId!==null||(checkpoint&&checkpoint.profile.observation!=="none"))),
       },
-      input.onDelta || input.signal || input.onActivity
+      input.onDelta || input.onThinking || input.signal || input.onActivity
         ? {
             ...(input.onActivity ? {onTool:activity} : {}),
+            ...(input.onThinking ? {onThinking: (delta: string) => { try { input.onThinking?.(delta); } catch { /* Display only. */ } }} : {}),
             onDelta: publishCommitted ? ()=>{} : contextPin && input.onDelta ? (delta: string) => { buffered.push(delta); } : input.onDelta ?? (() => {}),
             ...(input.signal !== undefined ? { signal: input.signal } : {}),
           }

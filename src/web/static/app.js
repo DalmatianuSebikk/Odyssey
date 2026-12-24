@@ -1480,6 +1480,51 @@ async function sendChatMessage() {
     }
 
 
+    let inlineThinkBuf="";
+    let inInlineThink=false;
+    const routeTextChunk=(chunk)=>{
+      // Extract inline <think>...</think> tags (e.g. Qwen/DeepSeek) into the collapsible Thinking pane.
+      inlineThinkBuf+=chunk;
+      let visible="";
+      while(inlineThinkBuf.length>0){
+        if(!inInlineThink){
+          const open=inlineThinkBuf.indexOf("<think>");
+          if(open===-1){
+            // Hold back a potential partial "<think>" prefix at the very end.
+            const partial=inlineThinkBuf.lastIndexOf("<");
+            if(partial!==-1&&"<think>".startsWith(inlineThinkBuf.slice(partial))){
+              visible+=inlineThinkBuf.slice(0,partial);
+              inlineThinkBuf=inlineThinkBuf.slice(partial);
+            }else{
+              visible+=inlineThinkBuf;
+              inlineThinkBuf="";
+            }
+            break;
+          }
+          visible+=inlineThinkBuf.slice(0,open);
+          inlineThinkBuf=inlineThinkBuf.slice(open+7);
+          inInlineThink=true;
+        }else{
+          const close=inlineThinkBuf.indexOf("</think>");
+          if(close===-1){
+            const partial=inlineThinkBuf.lastIndexOf("<");
+            if(partial!==-1&&"</think>".startsWith(inlineThinkBuf.slice(partial))){
+              turn.think(inlineThinkBuf.slice(0,partial));
+              inlineThinkBuf=inlineThinkBuf.slice(partial);
+            }else{
+              turn.think(inlineThinkBuf);
+              inlineThinkBuf="";
+            }
+            break;
+          }
+          turn.think(inlineThinkBuf.slice(0,close));
+          inlineThinkBuf=inlineThinkBuf.slice(close+8).replace(/^\s*\n/,"");
+          inInlineThink=false;
+        }
+      }
+      return visible;
+    };
+
     const handleEvent = (eventType, rawData) => {
       if (!rawData) return;
       let payload = null;
@@ -1491,15 +1536,22 @@ async function sendChatMessage() {
       if (!payload || typeof payload!=="object") return;
       if (eventType === "start" && typeof payload.requestId === "string") {
         state.activeRequestId = payload.requestId;
+      } else if (eventType === "thinking" && typeof payload.text === "string" && payload.text) {
+        const stream=streamBodyEl?.closest(".chat-stream");
+        const follow=stream && following(stream);
+        turn.think(payload.text);
+        if(follow) stream.scrollTop=stream.scrollHeight;
       } else if (eventType === "activity") {
         const stream=streamBodyEl?.closest(".chat-stream");
         const follow=stream && following(stream);
         turn.record(payload);
         if(follow) stream.scrollTop=stream.scrollHeight;
       } else if (eventType === "delta" && typeof payload.text === "string" && payload.text) {
+        const visibleText=routeTextChunk(payload.text);
+        if(!visibleText) return;
         const previousLength=state.streamingDraft.length;
         if(!previousLength) turn.respond();
-        state.streamingDraft += payload.text;
+        state.streamingDraft += visibleText;
         if((previousLength>>6)!==(state.streamingDraft.length>>6)){
           const warning=document.getElementById("repetition-warning");
           if(warning)warning.hidden=!repeatingTail(state.streamingDraft);

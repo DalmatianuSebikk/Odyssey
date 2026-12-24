@@ -9,6 +9,8 @@ export const OPENAI_COMPATIBLE_OVERLAP_SEMANTICS =
 
 export interface ParsedProviderTextResponse {
   readonly text: string;
+  readonly thinking?: string;
+  readonly toolCallPayload?: string;
   readonly providerRequestId: string | null;
   readonly providerUsage: Partial<ProviderTokenUsage> | null;
   readonly rawUsage: unknown | null;
@@ -146,10 +148,10 @@ export function extractOpenAiUsage(rawUsage: unknown): {
   };
 }
 
-function extractMessageText(message: Record<string, unknown>, allowEmpty: boolean): string | null {
+function extractMessageText(message: Record<string, unknown>, allowEmpty: boolean, allowToolCalls = false): string | null {
   const calls = message["tool_calls"];
   if ((message["role"] !== undefined && message["role"] !== "assistant") ||
-      (calls != null && (!Array.isArray(calls) || calls.length > 0)) ||
+      (!allowToolCalls && calls != null && (!Array.isArray(calls) || calls.length > 0)) ||
       message["function_call"] != null || message["refusal"] != null) return null;
   const content = message["content"];
   if (allowEmpty && content == null) return "";
@@ -217,6 +219,12 @@ export function parseOpenAiChatResponse(
   }
 
   const notes: string[] = [];
+  const thinkingText =
+    typeof message["reasoning_content"] === "string" && message["reasoning_content"].trim().length > 0
+      ? message["reasoning_content"]
+      : typeof message["reasoning"] === "string" && message["reasoning"].trim().length > 0
+        ? message["reasoning"]
+        : undefined;
   if (
     typeof message["reasoning_content"] === "string" &&
     message["reasoning_content"].trim().length > 0
@@ -231,6 +239,7 @@ export function parseOpenAiChatResponse(
     ok: true,
     parsed: {
       text,
+      ...(thinkingText !== undefined ? { thinking: thinkingText } : {}),
       providerRequestId,
       providerUsage: usage,
       rawUsage: raw,
@@ -244,12 +253,16 @@ export async function parseOpenAiChatStream(input: {
   readonly stream: ReadableStream<Uint8Array>;
   readonly responseHeaders: Readonly<Record<string, string>>;
   readonly onDelta: (delta: string) => void;
+  readonly onThinking?: (delta: string) => void;
+  readonly allowToolCalls?: boolean;
   readonly maxBytes?: number;
 }): Promise<
   | { readonly ok: true; readonly parsed: ParsedProviderTextResponse }
   | ProviderParseFailure
 > {
   const chunks: string[] = [];
+  const reasoningChunks: string[] = [];
+  const toolCalls = new Map<number, { id: string; type: string; name: string; arguments: string }>();
   let providerRequestId: string | null = input.responseHeaders["x-request-id"] ?? null;
   const usageEvents: Record<string, unknown>[] = [];
   let finishReason: string | null = null;
@@ -314,7 +327,7 @@ export async function parseOpenAiChatStream(input: {
             // usage chunk with an empty choice delta after finish_reason. Reject any replaced finish
             // reason or additional text.
             const delta = choice["delta"];
-            const emptyDelta = delta == null || (isPlainObject(delta) && extractMessageText(delta, true) === "");
+            const emptyDelta = delta == null || (isPlainObject(delta) && extractMessageText(delta, true, input.allowToolCalls) === "");
             if (choice["finish_reason"] != null || !emptyDelta || "message" in choice) {
               throw new Error("Expected one OpenAI-compatible choice at index 0 with a single finish reason.");
             }
@@ -331,17 +344,37 @@ export async function parseOpenAiChatStream(input: {
           }
           const delta = choice["delta"];
           if (isPlainObject(delta)) {
-            const text = extractMessageText(delta, true);
+            const reasoning =
+              typeof delta["reasoning_content"] === "string" && delta["reasoning_content"].length > 0
+                ? delta["reasoning_content"]
+                : typeof delta["reasoning"] === "string" && delta["reasoning"].length > 0
+                  ? delta["reasoning"]
+                  : null;
+            if (reasoning !== null) {
+              sawReasoningContent = true;
+              reasoningChunks.push(reasoning);
+              input.onThinking?.(reasoning);
+            }
+            if (input.allowToolCalls && Array.isArray(delta["tool_calls"])) {
+              for (const rawCall of delta["tool_calls"]) {
+                if (!isPlainObject(rawCall)) throw new Error("Malformed streamed tool call.");
+                const idx = typeof rawCall["index"] === "number" && Number.isSafeInteger(rawCall["index"]) && rawCall["index"] >= 0
+                  ? rawCall["index"] : toolCalls.size;
+                const entry = toolCalls.get(idx) ?? { id: "", type: "function", name: "", arguments: "" };
+                if (typeof rawCall["id"] === "string" && rawCall["id"]) entry.id = rawCall["id"];
+                if (typeof rawCall["type"] === "string" && rawCall["type"]) entry.type = rawCall["type"];
+                if (isPlainObject(rawCall["function"])) {
+                  if (typeof rawCall["function"]["name"] === "string") entry.name += rawCall["function"]["name"];
+                  if (typeof rawCall["function"]["arguments"] === "string") entry.arguments += rawCall["function"]["arguments"];
+                }
+                toolCalls.set(idx, entry);
+              }
+            }
+            const text = extractMessageText(delta, true, input.allowToolCalls);
             if (text === null) throw new Error("Expected an assistant text delta.");
             if (text.length > 0) {
               chunks.push(text);
-              input.onDelta(text);
-            }
-            if (
-              typeof delta["reasoning_content"] === "string" &&
-              delta["reasoning_content"].length > 0
-            ) {
-              sawReasoningContent = true;
+              if (toolCalls.size === 0) input.onDelta(text);
             }
           } else if (delta != null || finishReason === null) {
             throw new Error("Missing OpenAI-compatible delta.");
@@ -357,10 +390,38 @@ export async function parseOpenAiChatStream(input: {
     };
   }
 
+  const thinking = reasoningChunks.length > 0 ? reasoningChunks.join("") : undefined;
+  let toolCallPayload: string | undefined;
+  if (input.allowToolCalls && toolCalls.size > 0) {
+    const ordered = [...toolCalls.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, call], idx) => ({
+        id: call.id || `call_${idx + 1}`,
+        type: call.type || "function",
+        function: { name: call.name, arguments: call.arguments || "{}" },
+      }));
+    toolCallPayload = JSON.stringify({
+      id: providerRequestId ?? undefined,
+      choices: [{
+        index: 0,
+        finish_reason: finishReason ?? "tool_calls",
+        message: {
+          role: "assistant",
+          content: chunks.length > 0 ? chunks.join("") : null,
+          ...(thinking !== undefined ? { reasoning_content: thinking } : {}),
+          tool_calls: ordered,
+        },
+      }],
+      usage: mergeUsageEvents(usageEvents),
+    });
+  }
+
   return {
     ok: true,
     parsed: {
       text: chunks.join(""),
+      ...(thinking !== undefined ? { thinking } : {}),
+      ...(toolCallPayload !== undefined ? { toolCallPayload } : {}),
       ...observed(),
       finishReason,
       notes: sawReasoningContent

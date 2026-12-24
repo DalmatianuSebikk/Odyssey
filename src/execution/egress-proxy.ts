@@ -94,7 +94,7 @@ export const EGRESS_CHILD_ENVIRONMENT: Readonly<Record<string, string>> = Object
 });
 
 /** Guest source of the egress proxy (Python standard library only). */
-export const EGRESS_PROXY_SOURCE = String.raw`import json,os,posixpath,re,socket,sys,threading,time,traceback,urllib.parse
+export const EGRESS_PROXY_SOURCE = String.raw`import ipaddress,json,os,posixpath,re,socket,sys,threading,time,traceback,urllib.parse
 
 START=time.monotonic()
 CFG=json.loads(sys.stdin.buffer.readline(65537))
@@ -129,15 +129,51 @@ def split_host_port(text,default_port):
         return host,int(port)
     return text,default_port
 
-# Declared origin -> (connect host, port). Loopback origins name services on the operator's machine.
+def is_non_public_ip(text):
+    try:
+        addr=ipaddress.ip_address(text.strip("[]"))
+    except ValueError:
+        return False
+    if isinstance(addr,ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr=addr.ipv4_mapped
+    return not addr.is_global
+
+def connect_safe(target_host,port,allow_private):
+    if allow_private:
+        return socket.create_connection((target_host,port),CONNECT_TIMEOUT)
+    infos=socket.getaddrinfo(target_host,port,type=socket.SOCK_STREAM)
+    if not infos:
+        raise OSError("dns-empty")
+    for family,socktype,proto,_,sockaddr in infos:
+        if is_non_public_ip(sockaddr[0]):
+            raise PermissionError("dns-private-address")
+    last_err=None
+    for family,socktype,proto,_,sockaddr in infos:
+        sock=None
+        try:
+            sock=socket.socket(family,socktype,proto)
+            sock.settimeout(CONNECT_TIMEOUT)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as err:
+            last_err=err
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    raise last_err or OSError("connect-failed")
+
+# Declared origin -> (connect host, port, allow_private). Loopback origins name services on the operator's machine.
 for origin in CFG["origins"]:
     scheme,_,rest=origin.partition("://")
     host,port=split_host_port(rest,443 if scheme=="https" else 80)
     host=host.lower()
-    TABLE[(scheme,host,port)]=(GATEWAY if host in LOOPBACK else host,port)
+    allow_priv=(host in LOOPBACK) or is_non_public_ip(host)
+    TABLE[(scheme,host,port)]=(GATEWAY if host in LOOPBACK else host,port,allow_priv)
 # Package sources serve tool installation inside the job; pip tunnels to them under the same per-origin budget.
 for name in CFG.get("packages",[]):
-    TABLE[("https",name,443)]=(name,443)
+    TABLE[("https",name,443)]=(name,443,False)
 
 def log(row):
     row["at"]=round(time.monotonic()-START,3)
@@ -147,7 +183,7 @@ def log(row):
 
 def route(scheme,host,port):
     target=TABLE.get((scheme,host.lower(),port))
-    return None if target is None else (host.lower(),target[0],port)
+    return None if target is None else (host.lower(),target[0],port,target[2])
 
 def admit(key):
     now=time.monotonic()
@@ -260,7 +296,7 @@ def forward(conn,method,target,headers,rest):
     routed=route("http",host,port)
     if routed is None:
         return refuse(conn,403,"origin-not-declared",method=method,origin="http://"+authority[:MAX_FIELD],path=path[:MAX_FIELD])
-    name,target_host,port=routed
+    name,target_host,port,allow_priv=routed
     origin="http://"+name+":"+str(port)
     if not ANY_METHOD and method.upper() not in METHODS:
         return refuse(conn,403,"method-not-allowed",method=method,origin=origin,path=path[:MAX_FIELD])
@@ -275,7 +311,9 @@ def forward(conn,method,target,headers,rest):
     except OverflowError:
         return refuse(conn,413,"body-too-large",method=method,origin=origin,path=path[:MAX_FIELD])
     try:
-        upstream=socket.create_connection((target_host,port),CONNECT_TIMEOUT)
+        upstream=connect_safe(target_host,port,allow_priv)
+    except PermissionError:
+        return refuse(conn,403,"dns-private-address",method=method,origin=origin,path=path[:MAX_FIELD])
     except OSError:
         return refuse(conn,502,"target-unreachable",method=method,origin=origin,path=path[:MAX_FIELD])
     status=None
@@ -324,12 +362,14 @@ def tunnel(conn,authority,rest=b""):
         scheme="http"
     if routed is None:
         return refuse(conn,403,"origin-not-declared",origin="https://"+authority[:MAX_FIELD])
-    name,target_host,port=routed
+    name,target_host,port,allow_priv=routed
     origin=scheme+"://"+name+":"+str(port)
     if not admit((scheme,name,port)):
         return refuse(conn,429,"rate-limited",origin=origin)
     try:
-        upstream=socket.create_connection((target_host,port),CONNECT_TIMEOUT)
+        upstream=connect_safe(target_host,port,allow_priv)
+    except PermissionError:
+        return refuse(conn,403,"dns-private-address",origin=origin)
     except OSError:
         return refuse(conn,502,"target-unreachable",origin=origin)
     sent=[0]

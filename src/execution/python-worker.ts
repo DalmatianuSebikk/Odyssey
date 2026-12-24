@@ -282,8 +282,11 @@ export function pythonWorkerContainerArguments(imageId: Sha256Digest,jobId: stri
   const {name,pin}=containerIdentity(jobId);
   const labels={ [WORKER_LABEL]:"v1",[JOB_LABEL]:pin,[OWNER_LABEL]:ownerToken };
   const command=["-I","-S","-B","-u","-c",watchdogSource(network)];
+  const bridgeGuards = network === "bridge"
+    ? ["--add-host=host.docker.internal:0.0.0.0", "--add-host=gateway.docker.internal:0.0.0.0", "--add-host=metadata.google.internal:0.0.0.0"]
+    : [];
   const argv=["container","create","-i","--rm",`--name=${name}`,
-    ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network??"none"}`,"--read-only",
+    ...Object.entries(labels).map(([key,value])=>`--label=${key}=${value}`),"--pull=never",`--network=${network??"none"}`,...bridgeGuards,"--read-only",
     "--cap-drop=ALL","--security-opt=no-new-privileges=true","--pids-limit=512","--memory=2g","--memory-swap=2g","--cpus=4",
     "--user=65534:65534",`--tmpfs=/tmp:${TMPFS}`,`--tmpfs=/odyssey-tools:${TOOLS_TMPFS}`,"--ipc=none","--cgroupns=private","--ulimit=nofile=1024:1024","--ulimit=core=0:0",
     "--log-driver=none","--no-healthcheck","--workdir=/tmp","--env=HOME=/tmp",`--entrypoint=${PYTHON}`,imageId,...command];

@@ -307,11 +307,15 @@ export class ProviderHalAdapter implements HalModelAdapter {
     if(offer?.preflight&&!follow){
       try{await offer.preflight(signal);}catch{return {ok:false,adapterIdentity:this.identity,errorCode:"egress-denied",message:"Operational tools require a verified configured model route.",retryable:false,providerUsage:null};}
     }
-    // Buffer tool-enabled replies. Never stream a provisional message or partial arguments.
+    // Stream SSE live on OpenAI-compatible routes even when tools are offered (and on Anthropic once tools finish),
+    // so reasoning_content / thinking tokens stream immediately and keep long turns alive.
     const structuredConversation = request.mode === "conversation" && request.responseFormat === "json-object" && !offer;
-    const isStreaming = !assessmentStep && !assessmentCritique && !structuredConversation && streamHandlers !== null && !offer;
+    const toolRound = Boolean(offer && (!follow || follow.step.retryTool || follow.step.continueTools));
+    const exactPythonProposal=!!offer?.preflight&&localOpenAi&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
+    const canStreamToolRound = this.profile.protocol === "openai-compatible" && !exactPythonProposal;
+    const isStreaming = !assessmentStep && !assessmentCritique && !structuredConversation && streamHandlers !== null && (!toolRound || canStreamToolRound);
     // Buffered replies still travel as SSE so every chunk proves the provider is alive (ADR 0083).
-    const wireStream = this.profile.protocol === "openai-compatible" && !offer && (streamHandlers !== null || this.profile.includeStreamUsage === true);
+    const wireStream = this.profile.protocol === "openai-compatible" && !exactPythonProposal && (streamHandlers !== null || (!offer && this.profile.includeStreamUsage === true));
     const messages =
       request.mode === "conversation"
         ? request.messages
@@ -343,7 +347,6 @@ export class ProviderHalAdapter implements HalModelAdapter {
           });
 
     // Granted tools are always offered; this path replaces them with a schema-bound proposal.
-    const exactPythonProposal=!!offer?.preflight&&localOpenAi&&request.mode==="conversation"&&request.responseFormat==="json-object"&&(!follow||follow.step.retryTool==="odyssey_python")&&offer.definitions.some(definition=>definition.name==="odyssey_python")&&/(?:actual|exact|verified) (?:python|tool) (?:stdout|output|result)/i.test(request.messages.findLast(message=>message.role==="operator")?.content??"");
     if(offer)body=prepareReportBody(body,this.profile.protocol==="anthropic",offer,follow?.step);
     if(exactPythonProposal){
       const payload=JSON.parse(body);delete payload.tools;delete payload.tool_choice;
@@ -483,6 +486,9 @@ export class ProviderHalAdapter implements HalModelAdapter {
     const onDelta = (text: string) => {
       if (!signal?.aborted) streamHandlers?.onDelta(text);
     };
+    const onThinking = (text: string) => {
+      if (!signal?.aborted && text.length > 0) streamHandlers?.onThinking?.(text);
+    };
     let candidate="";
     const parsedOutcome = isSseResponse
       ? this.profile.protocol === "anthropic"
@@ -490,11 +496,14 @@ export class ProviderHalAdapter implements HalModelAdapter {
             stream: response.body!,
             responseHeaders: response.headers,
             onDelta,
+            onThinking,
           })
         : await parseOpenAiChatStream({
             stream: response.body!,
             responseHeaders: response.headers,
             onDelta,
+            onThinking,
+            allowToolCalls: toolRound,
           })
       : await (async () => {
           let rawText: string;
@@ -512,15 +521,19 @@ export class ProviderHalAdapter implements HalModelAdapter {
             this.profile.protocol === "anthropic"
               ? parseAnthropicMessagesResponse(rawText, response.headers)
               : parseOpenAiChatResponse(rawText, response.headers);
+          if (parsed.ok && parsed.parsed.thinking) onThinking(parsed.parsed.thinking);
           return parsed;
         })();
 
-    if (!parsedOutcome.ok || exactPythonProposal || follow?.step.retryTool) {
+    const streamedToolPayload = parsedOutcome.ok ? parsedOutcome.parsed.toolCallPayload : undefined;
+    if (streamedToolPayload) candidate = streamedToolPayload;
+
+    if (!parsedOutcome.ok || Boolean(streamedToolPayload) || exactPythonProposal || follow?.step.retryTool) {
       const observed=parsedOutcome.ok?parsedOutcome.parsed:parsedOutcome.observed;
       if(offer&&(!follow||follow.step.retryTool||follow.step.continueTools)&&candidate&&!signal?.aborted){
         try{
           const activeOffer=follow?.step.retryTool?{...offer,definitions:offer.definitions.filter(definition=>definition.name===follow.step.retryTool),call:async(name:string,args:unknown,abort?:AbortSignal,notify?:HalStreamHandlers["onTool"])=>{if(name!==follow.step.retryTool)throw Error("Only the failed tool may retry.");return offer.call(name,args,abort,notify);}}:offer;
-          const next=exactPythonProposal&&parsedOutcome.ok&&parsedOutcome.parsed.finishReason==="stop"?await resolvePythonProposal(parsedOutcome.parsed.text,activeOffer,signal,onTool):await resolveReportCall(candidate,this.profile.protocol==="anthropic",activeOffer,signal,onTool,glmOperational&&(JSON.parse(body).thinking?.clear_thinking===false));
+          const next=exactPythonProposal&&parsedOutcome.ok&&parsedOutcome.parsed.finishReason==="stop"?await resolvePythonProposal(parsedOutcome.parsed.text,activeOffer,signal,onTool):await resolveReportCall(candidate,this.profile.protocol==="anthropic",activeOffer,signal,onTool,glmOperational&&(JSON.parse(body).thinking?.clear_thinking===false),streamedToolPayload ? undefined : onThinking);
           if(next.directReply&&next.current()){
             streamHandlers?.onDelta(next.directReply);
             return {ok:true,adapterIdentity:this.identity,output:{syntheticMock:false,message:next.directReply,draftClaim:null,capabilityProposals:[],expansionRequests:[],notes:[next.directNote??"Exact isolated Python output returned from a verified execution receipt. Semantic correctness depends on the authored script and input."]},providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};

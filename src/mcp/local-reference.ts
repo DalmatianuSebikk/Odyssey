@@ -119,7 +119,6 @@ export function prepareReference(kind:unknown, name:unknown, text:unknown, domai
     !/(?:token|secret|sk-|password)/i.test(name),"Use a short public reference name.");
   requireDesk(typeof text==="string" && text.length>0 && new TextEncoder().encode(text).length<=65536,
     "Choose a nonempty UTF-8 file up to 64 KiB.");
-  requireDesk(!/cybermes/i.test(name) && !(kind==="skill" && /cybermes/i.test(text)), "Excluded source.");
   if(kind==="skill"){
     requireDesk(typeof domain==="string" && Array.isArray(uris) && !uris.length);
     return skillReference(name,text,domain);

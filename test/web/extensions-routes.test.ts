@@ -124,7 +124,7 @@ describe("extension catalogue routes", () => {
       // Coverage is derived from installed content only: nothing installed, nothing claimed.
       expect(extensions.knowledgeCoverage.references).toEqual([]);
       expect(extensions.knowledgeCoverage.knownGaps.length).toBeGreaterThan(0);
-      expect(extensions.excluded.map((item: { extensionId: string }) => item.extensionId)).toEqual([CYBERMES]);
+      expect(extensions.excluded).toEqual([]);
       expect(extensions.reviewedSources.length).toBeGreaterThanOrEqual(7);
       expect(JSON.stringify(extensions)).not.toContain(process.cwd());
       expect(JSON.stringify(extensions)).not.toContain(runtimeDir);
@@ -142,11 +142,6 @@ describe("extension catalogue routes", () => {
       expect(coverage.references).toHaveLength(3);
       expect(coverage.references.every((reference: { verified: boolean; topics: string[] }) => reference.verified && reference.topics.length > 0)).toBe(true);
       expect(coverage.scope.enabledOnly).toBe(true);
-
-      const refused = await call(handle, { path: "/api/extensions/install", method: "POST", body: { extensionId: CYBERMES } });
-      expect(refused.status).toBe(403);
-      expect(refused.body.code).toBe("review-excluded");
-      expect(refused.body.error).toContain("target interaction");
 
       const unknown = await call(handle, { path: "/api/extensions/enable", method: "POST", body: { extensionId: "skill.does-not-exist" } });
       expect(unknown.status).toBe(404);
@@ -455,7 +450,8 @@ test("Settings file imports bind preview, review and activation to one version a
     expect((await post({...preview,...skill,confirm:false})).status).toBe(400);
     expect((await post({...preview,...skill,text:"x".repeat(65537)})).status).toBe(400);
     expect((await post({...preview,...mcp,text:'{"servers":{"terms":{"command":"forbidden"}}}'})).status).toBe(400);
-    expect((await post({...preview,...mcp,text:'{"servers":{"terms":{"url":"https://cybermes.example.org/mcp"}}}'})).status).toBe(400);
+    // Cybermes endpoints are no longer arbitrarily blocked by name regex.
+    expect((await post({...preview,...mcp,text:'{"servers":{"terms":{"url":"https://cybermes.example.org/mcp"}}}'})).status).toBe(200);
     const pins=[];
     for (const ref of [skill,mcp]) {
       const plan=await post({...preview,...ref});

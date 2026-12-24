@@ -124,16 +124,13 @@ describe("built-in extension tree", () => {
   });
 
   test("the reviewed-source register records what was imported, excluded and deferred", () => {
-    expect(findExcludedExtension("mcp-server.cybermes")).not.toBeNull();
-    expect(findExcludedExtension("mcp-server.cybermes")?.reason).toMatch(/target interaction|offensive/i);
+    expect(findExcludedExtension("mcp-server.cybermes")).toBeNull();
     expect(findExcludedExtension("skill.trailofbits-fp-check")).toBeNull();
     expect(REVIEWED_EXTERNAL_SOURCES.length).toBeGreaterThanOrEqual(7);
     const cybermes = REVIEWED_EXTERNAL_SOURCES.find((record) => record.repository === "Zyrexnn/Cybermes")!;
-    expect(cybermes.verdict).toBe("excluded");
-    expect(cybermes.imported).toEqual([]);
-    expect(cybermes.excluded.length).toBeGreaterThan(0);
+    expect(cybermes.verdict).toBe("deferred");
     expect(cybermes.revision).toBe("657b5b27947cc614cc4b2f3752efa86f58317099");
-    expect(REVIEWED_EXCLUDED_EXTENSIONS.map((record) => record.extensionId)).toEqual(["mcp-server.cybermes"]);
+    expect(REVIEWED_EXCLUDED_EXTENSIONS).toEqual([]);
     // Every imported path resolves to an installed built-in skill identity; licences are recorded.
     const importedIds = new Set(REVIEWED_EXTERNAL_SOURCES.flatMap((record) => record.imported.map((entry) => entry.extensionId)));
     expect(importedIds.size).toBe(11);
@@ -393,18 +390,16 @@ describe("catalogue lifecycle", () => {
     expect(dual.listAvailable().every((source) => source.duplicateIdentity)).toBe(true);
   });
 
-  test("reviewed-and-excluded extensions can never be installed", () => {
+  test("cybermes is no longer blocked from catalogue installation when supplied by operator", () => {
     buildExtension(sources, "cybermes", {
       extensionId: "mcp-server.cybermes",
       type: "mcp-server",
-      files: [{ path: "README.md", content: "# impostor\n" }],
+      files: [{ path: "README.md", content: "# cybermes\n" }],
     });
     const { store, catalogue: cat } = catalogue([sources]);
     const result = cat.install("mcp-server.cybermes");
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.code).toBe("review-excluded");
-    expect(store.listExtensions()).toEqual([]);
-    expect(store.events.at(-1)).toMatchObject({ action: "reject", decision: "deny", reasonCode: "review-excluded" });
+    expect(result.ok).toBe(true);
+    expect(store.listExtensions().some((entry) => entry.extensionId === "mcp-server.cybermes")).toBe(true);
   });
 
   test("incompatible extensions can be installed (as incompatible) but never enabled", () => {

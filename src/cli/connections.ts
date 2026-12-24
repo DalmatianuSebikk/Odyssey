@@ -63,6 +63,7 @@ export class ConnectionDesk{
     this.db=new Database(options.file,{create:true,strict:true});
     this.db.exec(`PRAGMA busy_timeout=1000;
       CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY,name TEXT UNIQUE COLLATE NOCASE,profile TEXT,binding TEXT);
+      CREATE TABLE IF NOT EXISTS custom_profiles(id TEXT PRIMARY KEY,profile TEXT);
       CREATE TABLE IF NOT EXISTS presets(name TEXT PRIMARY KEY COLLATE NOCASE,route TEXT);
       CREATE TABLE IF NOT EXISTS limits(host TEXT PRIMARY KEY,requests INTEGER,cents INTEGER,perCall INTEGER,
         hal INTEGER DEFAULT 0,sal INTEGER DEFAULT 0,reserved INTEGER DEFAULT 0);`);
@@ -70,6 +71,14 @@ export class ConnectionDesk{
       const host=extractProviderHost(p.baseUrl);
       if(options.hosts.length && !options.hosts.includes(host))continue;
       this.profiles.set(p.id,p);
+    }
+    for(const row of this.db.query<{id:string;profile:string}>("SELECT id,profile FROM custom_profiles").all()){
+      try{
+        const p=validateProviderProfile(JSON.parse(row.profile));
+        const host=extractProviderHost(p.baseUrl);
+        if(options.hosts.length && !options.hosts.includes(host))continue;
+        this.profiles.set(p.id,p);
+      }catch{/* Ignore stale or invalid custom profile rows. */}
     }
     const p=options.startup;
     if(p)check(this.profiles.has(p.id),"The startup profile is outside the allowed provider hosts.");
@@ -195,6 +204,53 @@ export class ConnectionDesk{
           this.db.run(`INSERT INTO limits(host,requests,cents,perCall) VALUES(?,?,?,?) ON CONFLICT(host)
             DO UPDATE SET requests=excluded.requests,cents=excluded.cents,perCall=excluded.perCall`,[host,requests,cents,perCall]);
         }
+      }else if(action==="addCustom"){
+        allow("name","protocol","baseUrl","model","requireKey");
+        const name=label(data.name);
+        const protocol=data.protocol==="anthropic"?"anthropic":"openai-compatible";
+        check(typeof data.baseUrl==="string"&&data.baseUrl.trim().length>0,"Enter a valid endpoint URL.");
+        const rawUrl=data.baseUrl.trim();
+        const model=typeof data.model==="string"&&data.model.trim()?data.model.trim():"default";
+        check(/^[\w][\w./:+-]{0,119}$/.test(model)&&!model.includes("://")&&!/^sk-/i.test(model),"Invalid model ID.");
+        const requireKey=data.requireKey===true;
+        const customId="custom-"+randomUUID().slice(0,12);
+        let p:ProviderProfile;
+        try{
+          p=validateProviderProfile({
+            id:customId,
+            label:name,
+            protocol,
+            baseUrl:rawUrl,
+            model,
+            ...(requireKey?{apiKeyEnv:"ODYSSEY_KEYRING"}:{apiKeyEnv:null}),
+            ...(protocol==="openai-compatible"?{includeStreamUsage:true}:{}),
+            maxRetries:0,
+          });
+        }catch(error){
+          throw new ConnectionError(error instanceof Error?error.message:"Invalid custom endpoint configuration.");
+        }
+        const host=extractProviderHost(p.baseUrl);
+        if(this.options.hosts.length&&!this.options.hosts.includes(host)){
+          throw new ConnectionError(`Host ${host} is outside the allowed provider hosts.`);
+        }
+        check(!this.db.query("SELECT id FROM connections WHERE name=?").get(name),"Connection name in use.");
+        if(requireKey){
+          check(p.baseUrl.startsWith("https://"),"API-key endpoints must use https://.");
+          const key=randomUUID(),account=key+"-"+binding(p);
+          const value=await this.vault.prompt(host);
+          check(/^[\x21-\x7e]{1,2048}$/.test(value),"Key entry cancelled or invalid.");
+          await this.vault.set(account,value);
+          try{
+            this.db.run("INSERT INTO custom_profiles VALUES(?,?)",[p.id,JSON.stringify(p)]);
+            this.db.run("INSERT INTO connections VALUES(?,?,?,?)",[key,name,p.id,binding(p)]);
+          }catch(error){await this.vault.remove(account);throw error;}
+          this.profiles.set(p.id,p);
+          this.verified.set(key,true);
+          this.health.delete(key);
+        }else{
+          this.db.run("INSERT INTO custom_profiles VALUES(?,?)",[p.id,JSON.stringify(p)]);
+          this.profiles.set(p.id,p);
+        }
       }else if(action==="add"||action==="rotate"){
         const add=action==="add";
         if(add)allow("name","profile");else allow("id");
@@ -227,6 +283,10 @@ export class ConnectionDesk{
           check(![this.active,...this.state().presets.map(p=>p.route)].some(r=>r.hal===id||r.sal===id),"Remove this connection from active models and saved presets first.");
           await this.vault.remove(c.id+"-"+c.binding);
           this.db.run("DELETE FROM connections WHERE id=?",[c.id]);
+          if(c.profile.startsWith("custom-")){
+            this.db.run("DELETE FROM custom_profiles WHERE id=?",[c.profile]);
+            this.profiles.delete(c.profile);
+          }
           this.health.delete(c.id);
           this.verified.delete(c.id);
         }else await this.read(c);

@@ -210,6 +210,30 @@ function renderConnections(parent,d,change){
   const button=action("Add connection",()=>void save({action:"add",name:name.value.trim(),profile:provider.value}),true);
   button.disabled=!provider.value||!d.nativePrompt;
   inline(add).append(button);
+
+  const custom=card("Add custom endpoint (OpenAI / Anthropic / Local)",
+    "Connect any local loopback server (Ollama, LM Studio, MLX, llama.cpp, vLLM) or custom HTTPS API without editing hal.json.");
+  parent.append(custom);
+  const cName=field(custom,"Endpoint name","",48);
+  cName.placeholder="Local Qwen / Custom API";
+  const cProto=select(custom,"Protocol",[["openai-compatible","OpenAI-compatible (/v1)"],["anthropic","Anthropic Messages (/v1)"]]);
+  const cUrl=field(custom,"Base URL","",256);
+  cUrl.placeholder="http://127.0.0.1:1234/v1 or https://api.example.com/v1";
+  const cModel=field(custom,"Default model","",120);
+  cModel.placeholder="qwen3-32b";
+  const keyWrap=node("label",null,"checkbox-row");
+  const cKey=node("input");cKey.type="checkbox";
+  keyWrap.append(cKey,node("span","Prompt for API key in system vault (HTTPS endpoints)"));
+  custom.append(keyWrap);
+  const cBtn=action("Save custom endpoint",()=>void save({
+    action:"addCustom",
+    name:cName.value.trim(),
+    protocol:cProto.value,
+    baseUrl:cUrl.value.trim(),
+    model:cModel.value.trim(),
+    requireKey:cKey.checked,
+  }),false);
+  inline(custom).append(cBtn);
   for(const c of [...d.connections].sort((a,b)=>Number(b.source==="vault")-Number(a.source==="vault"))){
     const box=row(parent);
     const detail=c.source==="vault"?d.store:c.source==="environment"?profile(d,c.id).env:"No key required";

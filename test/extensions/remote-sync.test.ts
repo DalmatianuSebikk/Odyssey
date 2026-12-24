@@ -529,17 +529,14 @@ describe("version-pinned remote informational synchronization (M3.2B-3)", () => 
     expect(() => readRemotePinFile(link)).toThrow(RemotePinError);
   });
 
-  test("an extension excluded by reviewed sources is refused before any request", async () => {
+  test("a pin whose extensionId mismatches the upstream manifest is refused", async () => {
     const source = upstream();
     const pin: RemotePin = { ...source.pin, extensionId: "mcp-server.cybermes" };
     const transport = serving(source.files, source.pin.baseUrl);
     const world = createWorld();
     const report = await world.run(pin, transport.fetch);
     expect(report.ok).toBe(false);
-    expect(failureCode(report)).toBe("excluded-by-review");
-    expect(transport.calls.length).toBe(0);
-    expect(world.store.listAudit(MISSION)).toEqual([]);
-    expect(lastEvent(world)).toMatchObject({ action: "reject", decision: "deny", reasonCode: "excluded-by-review" });
+    expect(failureCode(report)).toBe("manifest-identity-mismatch");
   });
 
   test("the manifest must agree with the pin and describe informational content only", async () => {

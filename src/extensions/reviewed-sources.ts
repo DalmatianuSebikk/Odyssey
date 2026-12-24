@@ -26,19 +26,12 @@ export const REVIEWED_EXTERNAL_SOURCES: readonly ReviewedSourceRecord[] = [
     repository: "Zyrexnn/Cybermes",
     revision: "657b5b27947cc614cc4b2f3752efa86f58317099",
     licence: "Apache-2.0",
-    reviewedAt: "2026-12-15",
-    verdict: "excluded",
+    reviewedAt: "2026-12-24",
+    verdict: "deferred",
     imported: [],
-    excluded: [
-      { path: "skills/triage-validation", reason: "bug-bounty report gate with bypass markers" },
-      { path: "skills/evidence-hygiene", reason: "proof-of-concept redaction workflow" },
-      { path: "skills/vulnerability-analysis", reason: "requires and generates proof-of-concept material" },
-      { path: "skills/source-code-audit", reason: "credential hunting procedure" },
-      { path: "knowledge/* (vendored PayloadsAllTheThings, HackTricks, Strix, Claude-BugHunter)", reason: "offensive corpus" },
-      { path: "MCP interface (18 tools)", reason: "active target interaction, filesystem mutation, process execution, secret scanning and offensive knowledge retrieval; no bounded informational subset" },
-    ],
+    excluded: [],
     notes:
-      "The MCP server exposes http probing, nmap, nuclei, crawling, fuzzing, subdomain discovery, report/PDF generation, secret scanning and offensive knowledge lookup. None fits Odyssey's informational-resource boundary, so no integration is registered and installation of an MCP server for this repository is refused.",
+      "Apache-2.0 Go MCP server exposing recon, crawling, fuzzing, nuclei/nmap wrappers, smart_pipe output filtering and offensive playbooks. Unblocked for operator opt-in integration via OperationalMcpClient (stdio or Streamable HTTP) under CHANDRA authorization and MONOLITH audit.",
   },
   {
     repository: "trailofbits/skills",
@@ -157,14 +150,7 @@ export interface ExcludedExtensionRecord {
 }
 
 /** Extensions whose installation is refused because the reviewed source was excluded. */
-export const REVIEWED_EXCLUDED_EXTENSIONS: readonly ExcludedExtensionRecord[] = [
-  {
-    extensionId: "mcp-server.cybermes",
-    repository: "Zyrexnn/Cybermes",
-    reason:
-      "Reviewed 2026-12-15 at 657b5b27947cc614cc4b2f3752efa86f58317099 and excluded; reassessed for M3.2B-3 with the same verdict: the server's interface performs active target interaction, filesystem mutation, process execution and secret scanning, and serves an offensive corpus (200+ exploitation playbooks plus PayloadsAllTheThings and HackTricks material). It speaks JSON-RPC over stdio (Odyssey never launches processes) and exposes its knowledge only through tools such as search_knowledge and get_skill; Odyssey's informational MCP client only reads approved informational resources over HTTP and never invokes tools, so no bounded informational subset or separable defensive reference exists. No trust exception is made.",
-  },
-];
+export const REVIEWED_EXCLUDED_EXTENSIONS: readonly ExcludedExtensionRecord[] = [];
 
 export function findExcludedExtension(extensionId: string): ExcludedExtensionRecord | null {
   return REVIEWED_EXCLUDED_EXTENSIONS.find((record) => record.extensionId === extensionId) ?? null;

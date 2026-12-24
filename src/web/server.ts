@@ -96,7 +96,7 @@ export async function startOdysseyWeb(options: OdysseyWebOptions): Promise<Odyss
     hostname: "127.0.0.1",
     port: deps.port,
     development: false,
-    idleTimeout: 120,
+    idleTimeout: 255,
     async fetch(request) {
       const url = new URL(request.url);
       const query: Record<string, string> = {};

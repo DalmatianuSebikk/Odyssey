@@ -38,3 +38,14 @@ export {
   type FixtureMcpFailureMode,
   type FixtureMcpState,
 } from "./fixture.ts";
+export {
+  OperationalMcpClient,
+  MCP_TOOL_DEFAULT_TIMEOUT_MS,
+  MCP_TOOL_MAX_RESPONSE_BYTES,
+  MCP_TOOL_PROTOCOL_VERSION,
+  type McpToolCallResult,
+  type McpToolDefinition,
+  type McpToolListResult,
+  type OperationalMcpClientOptions,
+  type OperationalMcpServerConfig,
+} from "./tool-client.ts";

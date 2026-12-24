@@ -15,7 +15,6 @@ export function localReference(parsed: ParsedArgs, dbPath: string) {
   const path = parsed.operand;
   const name = parsed.flags.get("name")?.[0];
   requireDesk(path && (skill ? /\.md$/i : /\.json$/i).test(path),"Provide one local reference file and --name.");
-  requireDesk(!/cybermes/i.test(path),"Excluded source.");
   const ref = prepareReference(skill ? "skill" : "mcp",name,readInput(path),parsed.flags.get("domain")?.[0],parsed.flags.get("uri")??[]);
   const database = resolve(dbPath);
   const digest = hashCanonicalValue({schema:"odyssey-reference-v1",database,selection:ref.preview});

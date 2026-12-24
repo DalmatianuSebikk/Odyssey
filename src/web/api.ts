@@ -2308,7 +2308,17 @@ export function createWebHandler(deps: WebDeps): (request: WebRequest) => Promis
                 linkedRunId, ...(commandOutput?{commandOutput}:{}), ...(independent===undefined?{}:{independent}), ...(reuse?{reuse}:{}), ...(taskUpdate?{taskUpdate}:{}), ...(conversationId === null ? {} : { conversationId }), ...(focus?{focus}:{}), ...(handoff ? { handoff } : {}), ...(sources ? {sources}:{}),
                 message,
                 signal: controller.signal,
-                onActivity: ({kind,name,state}) => safeEnqueue("activity",{kind,name,state}),
+                onActivity: (event) => {
+                  const payload: Record<string, unknown> = { kind: event.kind, name: event.name, state: event.state };
+                  if (event.kind === "tool") {
+                    if (typeof event.callId === "string") payload["callId"] = event.callId;
+                    if (typeof event.detail === "string") payload["detail"] = event.detail;
+                    if (typeof event.output === "string") payload["output"] = event.output;
+                    if (typeof event.durationMs === "number") payload["durationMs"] = event.durationMs;
+                  }
+                  safeEnqueue("activity", payload);
+                },
+                onThinking: (delta) => safeEnqueue("thinking", { text: delta, elapsedMs: Date.now() - startedAtMs }),
                 onDelta: (delta) => {
                   if (ttftMs === null) ttftMs = Date.now() - startedAtMs;
                   outputChars += delta.length;

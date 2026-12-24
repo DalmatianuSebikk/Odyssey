@@ -217,10 +217,15 @@ export type ToolActivity = {
   readonly kind: "tool";
   readonly name: string;
   readonly state: "approval" | "running" | "completed" | "blocked";
+  readonly callId?: string;
+  readonly detail?: string;
+  readonly output?: string;
+  readonly durationMs?: number;
 };
 
 export interface HalStreamHandlers {
   readonly onTool?: (event: ToolActivity) => void;
+  readonly onThinking?: (delta: string) => void;
   readonly onDelta: (delta: string) => void;
   readonly signal?: AbortSignal;
 }

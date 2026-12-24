@@ -1117,7 +1117,7 @@ export function buildDoctorReport(params: {
 function hostChecks(inventory: HostInventory): DoctorCheck[] {
   const found = inventory.tools.filter((entry) => entry.path !== null);
   let detail = `found on PATH: ${found.length > 0 ? found.map((entry) => `${entry.name} (${entry.path})`).join(", ") : "none"}; not found: ${inventory.tools.length - found.length}; nothing was executed`;
-  if (inventory.cybermesBinaries.length > 0) detail += `; ${inventory.cybermesBinaries.length} Cybermes binary file(s) in ~/.cybermes/bin (detected only; import stays refused)`;
+  if (inventory.cybermesBinaries.length > 0) detail += `; ${inventory.cybermesBinaries.length} Cybermes binary file(s) in ~/.cybermes/bin (available for operator-configured operational MCP)`;
   const checks: DoctorCheck[] = [{ name: "host tools (optional)", status: "ok", detail }];
   const probes = inventory.probes;
   if (probes !== null) {

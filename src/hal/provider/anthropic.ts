@@ -190,11 +190,15 @@ export function parseAnthropicMessagesResponse(
     return { ok: false, observed, reason: "Anthropic-compatible response did not contain content[]." };
   }
   const parts: string[] = [];
+  const thinkingParts: string[] = [];
   const notes: string[] = [];
   for (const block of content) {
     if (isPlainObject(block) && block["type"] === "text" && typeof block["text"] === "string") {
       parts.push(block["text"]);
     } else if (isPlainObject(block) && (block["type"] === "thinking" || block["type"] === "redacted_thinking")) {
+      if (block["type"] === "thinking" && typeof block["thinking"] === "string" && block["thinking"].length > 0) {
+        thinkingParts.push(block["thinking"]);
+      }
       notes.push("Provider returned a thinking content block alongside assistant text.");
     } else {
       return { ok: false, observed, reason: "Unsupported or malformed Anthropic content block." };
@@ -207,6 +211,7 @@ export function parseAnthropicMessagesResponse(
     ok: true,
     parsed: {
       text: parts.join(""),
+      ...(thinkingParts.length > 0 ? { thinking: thinkingParts.join("\n") } : {}),
       providerRequestId,
       providerUsage: usage,
       rawUsage: raw,
@@ -220,12 +225,14 @@ export async function parseAnthropicMessagesStream(input: {
   readonly stream: ReadableStream<Uint8Array>;
   readonly responseHeaders: Readonly<Record<string, string>>;
   readonly onDelta: (delta: string) => void;
+  readonly onThinking?: (delta: string) => void;
   readonly maxBytes?: number;
 }): Promise<
   | { readonly ok: true; readonly parsed: ParsedProviderTextResponse }
   | ProviderParseFailure
 > {
   const chunks: string[] = [];
+  const thinkingChunks: string[] = [];
   let providerRequestId: string | null =
     input.responseHeaders["request-id"] ?? input.responseHeaders["x-request-id"] ?? null;
   let finishReason: string | null = null;
@@ -329,6 +336,10 @@ export async function parseAnthropicMessagesStream(input: {
           } else if (block["type"] === "thinking" || block["type"] === "redacted_thinking") {
             blockType = block["type"];
             sawThinking = true;
+            if (block["type"] === "thinking" && typeof block["thinking"] === "string" && block["thinking"].length > 0) {
+              thinkingChunks.push(block["thinking"]);
+              input.onThinking?.(block["thinking"]);
+            }
           } else {
             throw new Error("Unsupported Anthropic content block.");
           }
@@ -361,6 +372,10 @@ export async function parseAnthropicMessagesStream(input: {
           } else if ((delta["type"] === "thinking_delta" || delta["type"] === "signature_delta") &&
                      (blockType === null || blockType === "thinking")) {
             sawThinking = true;
+            if (delta["type"] === "thinking_delta" && typeof delta["thinking"] === "string" && delta["thinking"].length > 0) {
+              thinkingChunks.push(delta["thinking"]);
+              input.onThinking?.(delta["thinking"]);
+            }
           } else if (delta["type"] !== "citations_delta" || blockType !== "text") {
             throw new Error("Unexpected Anthropic content delta.");
           }
@@ -379,6 +394,7 @@ export async function parseAnthropicMessagesStream(input: {
     ok: true,
     parsed: {
       text: chunks.join(""),
+      ...(thinkingChunks.length > 0 ? { thinking: thinkingChunks.join("") } : {}),
       ...observed(),
       finishReason,
       notes: sawThinking ? ["Provider emitted thinking_delta blocks during SSE streaming."] : [],

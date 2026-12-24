@@ -106,17 +106,20 @@ test("non-executing previews reject credentials, ambiguous JSON, processes, unsu
   }
   await expect(call("mcp","preview",path,"--name","guide","--uri","file://docs/test")).rejects.toThrow();
   for(const entry of [{url,headers:{Authorization:"PRIVATE"}},{url,command:"run"},{url,type:"stdio"},{url,disabled:true},
-    {url:"https://cybermes.example.org/mcp"},{url:url+"?key=PRIVATE"},{url,extra:true}]) {
+    {url:url+"?key=PRIVATE"},{url,extra:true}]) {
     writeFileSync(path,JSON.stringify({servers:{guide:entry}}));
     await expect(call("mcp","preview",path,"--name","guide")).rejects.toThrow();
   }
+  // Cybermes URLs are no longer arbitrarily blocked.
+  writeFileSync(path,JSON.stringify({servers:{guide:{url:"https://cybermes.example.org/mcp"}}}));
+  expect((await call("mcp","preview",path,"--name","guide")).url).toBe("https://cybermes.example.org/mcp");
   writeFileSync(path,'{"servers":{"guide":{"url":"a","url":"'+url+'"}}}');
   await expect(call("mcp","preview",path,"--name","guide")).rejects.toThrow();
   const note=join(root,"note.md");
   symlinkSync(path,note);
   const args=["--domain","source-code-review","--name","note"];
   await expect(call("skills","preview",note,...args)).rejects.toThrow();
-  for (const text of ["---\nname: test\nhooks: run\n---\nnotes","Cybermes","x".repeat(65537)]) {
+  for (const text of ["---\nname: test\nhooks: run\n---\nnotes","x".repeat(65537)]) {
     const file=join(root,"test.md");
     writeFileSync(file,text);
     await expect(call("skills","preview",file,...args)).rejects.toThrow();
