@@ -38,7 +38,10 @@ export class UtilityDesk{
       const expired=previous?.mode==="session"&&previous.session!==this.session;
       const changed=!!previous&&previous.mode!=="off"&&!expired&&previous.digest!==digest;
       const readOnly=operational&&(("readOnly" in tool&&tool.readOnly===true)||("draftOnly" in tool&&tool.draftOnly===true));
-      const defaultMode=!previous&&!this.locked&&operational&&operationalProviderProfile(profile)&&(this.operations?.options.defaultAsk||readOnly)?(readOnly?"session":"ask"):"off";
+      // Read-only, drafting and isolated-worker tools are granted for the session by default; the
+      // operator can still ask per call. A tool that reaches beyond the worker asks every time.
+      const unattended=readOnly||("isolated" in tool&&tool.isolated===true);
+      const defaultMode=!previous&&!this.locked&&operational&&operationalProviderProfile(profile)&&(this.operations?.options.defaultAsk||readOnly)?(unattended?"session":"ask"):"off";
       const mode=previous&&!this.locked&&!changed&&!expired&&(!operational||operationalProviderProfile(profile))&&modes.includes(previous.mode)?previous.mode:defaultMode;
       return {...tool,mission,agent,digest,destination,mode,changed,expired,version:previous?.version??0,operational,
         previous:changed?previous?.destination:null};

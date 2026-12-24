@@ -220,6 +220,30 @@ test("new workstation local tools wait for explicit per-call permission",async()
   }finally{s.store.close();}
 });
 
+test("isolated Python on a qualified worker is granted for the session; the panel can restore the per-call question",async()=>{
+  const s=fixture();let calls=0;const environment=sha256Digest("environment");
+  const worker:PythonWorker={qualification:{schemaVersion:"python-worker-v1",imageId:environment,runtimeDigest:environment,environmentDigest:environment,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true}},
+    async execute(){calls++;return {status:"succeeded",stdout:"6\n",stderr:"",exitCode:0,durationMs:3,cleanupVerified:true};}};
+  try{
+    const ops=new OperationalTools(s.store,{worker,online:false,defaultAsk:true,fetchImpl:s.fetchImpl});
+    const desk=new UtilityDesk(s.store,false,()=>({hal:profile,sal:null}),ops);
+    const rule=desk.view(mission).rules.find(x=>x.name==="odyssey_python")!;
+    expect(rule.mode).toBe("session");
+    // Tools that leave the machine or change records still ask.
+    expect(desk.view(mission).rules.find(x=>x.name==="odyssey_verify_detection")!.mode).toBe("ask");
+    const r=s.runtime(undefined,desk);
+    const harness=new OdysseyHarness({store:s.store,supervisor:r.supervisor,halRuntime:r.halRuntime!,operationalStatus:r.operationalStatus,registry:createDefaultDomainRegistry()});
+    s.replies.push(s.call("odyssey_python",{source:"print(6)",data:"[1,2,3]"}),s.reply("6"));
+    expect((await harness.chat({missionId:mission,message:"Use Python to sum [1,2,3]."})).ok).toBe(true);
+    expect(calls).toBe(1);expect(s.store.listAudit(mission).filter(row=>row.action==="chat.python-receipt")).toHaveLength(1);
+    // Nothing waited for the operator.
+    expect(desk.inbox()).toEqual([]);
+    // The panel can restore the question.
+    desk.change({action:"permission",confirm:true,mission,agent:"hal",name:rule.name,digest:rule.digest,version:rule.version,mode:"ask"});
+    expect(desk.view(mission).rules.find(x=>x.name==="odyssey_python")!.mode).toBe("ask");
+  }finally{s.store.close();}
+});
+
 const glm=BUILTIN_PROVIDER_PROFILES["zai-coding"]!;
 const digest=sha256Digest("remote-model-worker-fixture");
 const qualification:PythonWorker["qualification"]={schemaVersion:"python-worker-v1",imageId:digest,runtimeDigest:digest,environmentDigest:digest,qualifiedAt:new Date().toISOString(),pythonVersion:"3.12.0",checks:{noNetwork:true,noHostFiles:true}};

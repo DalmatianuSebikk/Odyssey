@@ -164,8 +164,9 @@ export function fieldMenu(input: {
 }): { readonly choices: readonly HalAssessmentChoice[]; readonly completionVerified: boolean; readonly reviewOffered: boolean } {
   const { python, offers, verified } = input;
   const choices: HalAssessmentChoice[] = [];
-  // Script choices stay available for the whole survey: each revision runs once and
-  // repairs stop at the third, so the branch is bounded without hiding the analysis.
+  // Script choices stay available for the whole survey: each revision runs once and a revision
+  // that ran is repaired, never rerun. Repairs have no cap of their own; the survey's step and
+  // action budgets bound the branch (ADR 0087).
   if (python) {
     if (python.evidence.length > 0 && python.scripts.length === 0) {
       choices.push({ id: "create", capabilityId: "script.create", parameters: { scriptId: "response-analysis", revision: 1, previousDigest: null,
@@ -175,7 +176,7 @@ export function fieldMenu(input: {
       // Each saved revision runs once; a revision that ran is repaired, never rerun.
       if (script.runs === 0) {
         choices.push({ id: `run-${index + 1}`, capabilityId: "python.run", parameters: { scriptId: script.scriptId, scriptDigest: script.digest, environmentDigest: python.workerEnvironmentDigest } });
-      } else if (script.revision < 3) {
+      } else {
         choices.push({ id: `repair-${index + 1}`, capabilityId: "script.revise", parameters: { scriptId: script.scriptId, revision: script.revision + 1, previousDigest: script.digest, inputs: script.inputs } });
       }
     });

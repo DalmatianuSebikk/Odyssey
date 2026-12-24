@@ -293,6 +293,30 @@ test("field HAL analyses committed acquisitions with isolated Python inside the 
   } finally { store.close(); }
 });
 
+test("a started survey approves its plan and one phase at start: every action runs at once under that approval", async () => {
+  const worker = reviewedWorker(sha256Digest("field-python-worker"), async () => SUCCEEDED());
+  const { store, desk } = rig(PYTHON_STEPS, worker);
+  try {
+    const started = await desk.startField({ origins: ["https://target.example"], localModel: "test-model" });
+    const approvals = store.engagements.listApprovals(started.missionId, "field");
+    expect(approvals.map(approval => approval.kind)).toEqual(["plan", "phase"]);
+    const phase = approvals.find(approval => approval.kind === "phase")!;
+    expect(phase.operatorIdentity).toBe("Operator");
+    // The fetch and the script's run both happened in the one advance, each reserved under the phase approved at start.
+    const actions = store.engagements.listActions(started.missionId, "field");
+    expect(actions.map(action => action.action.capabilityId)).toEqual(["web.inspect", "python.run"]);
+    expect(actions.every(action => action.approvalId === phase.approvalId)).toBe(true);
+    expect(actions.every(action => action.status === "succeeded")).toBe(true);
+    // Each reservation, and the script revision it runs, is audited as an allowed capability check; none waited for a later approval.
+    const audits = store.listAudit(started.missionId).filter(audit => audit.action.startsWith("assessment:"));
+    for (const action of actions) {
+      expect(audits.some(audit => audit.action === `assessment:${action.action.capabilityId}` && audit.decision === "allow")).toBe(true);
+    }
+    expect(audits.some(audit => audit.action === "assessment:script.create" && audit.decision === "allow")).toBe(true);
+    expect(audits.every(audit => audit.decision === "allow")).toBe(true);
+  } finally { store.close(); }
+});
+
 test("a worker qualified for egress receives the survey's network rules and every proxied request is audited", async () => {
   const environment = sha256Digest("field-python-worker-egress");
   const jobs: PythonWorkerJob[] = [];

@@ -108,8 +108,6 @@ export interface StartFieldInput {
   requireAnalysis?: boolean;
   maxActions?: number;
   maxSteps?: number;
-  /** Whether the first plan is approved per action or as one phase; a survey starts at once either way. */
-  automation?: "action" | "phase";
 }
 /** The HAL provider the operator configured for this workstation or CLI. `credential` (system credential store)
  * and `transport` (offline tests; still CHANDRA-gated) are optional. */
@@ -531,7 +529,7 @@ export class EngagementDesk {
       ...(input.localModel ? { localModel: input.localModel } : {}), ...(input.objective ? { objective: input.objective } : {}),
       excludePaths: scope.excludePaths, respectRobots: scope.respectRobots,
       ...(input.requireAnalysis ? { requireAnalysis: true } : {}), ...(input.maxActions !== undefined ? { maxActions: input.maxActions } : {}),
-      ...(input.maxSteps !== undefined ? { maxSteps: input.maxSteps } : {}), ...(input.automation ? { automation: input.automation } : {}) });
+      ...(input.maxSteps !== undefined ? { maxSteps: input.maxSteps } : {}) });
     const status = await this.advance(missionId, FIELD_WEB_ENGAGEMENT_ID);
     return { ...status, missionId, engagementId: FIELD_WEB_ENGAGEMENT_ID, origins: scope.origins, depth: scope.depth };
   }

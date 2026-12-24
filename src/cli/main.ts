@@ -236,7 +236,7 @@ Usage:
   odyssey engagement offline-forecast|offline-recover-read|offline-review|offline-report|offline-retest|offline-purge|offline-retention-sweep|offline-recover-tool (see docs/milestones/ENG-09.md)
   odyssey engagement demo --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--json]
   odyssey engagement create --db <path> --mission <newId> --operator <name> --confirm-lab [--worker-image <sha256>] [--local-model <id>] [--web-lab] [--terminal-lab] [--cognitive-lab] [--mcp-lab] [--account-lab|--control-lab] [--kind <governance>] [--local-reviewer <id>] [--automation action|phase]
-  odyssey engagement start --db <path> <origin>[,<origin>...] [--depth read-only|active|full] [--mission <newId>] [--objective <text>] [--local-model <id> | --hal-profile <id>] [--automation phase|action] [--require-analysis] [--exclude-path <path>]... [--ignore-robots] [--max-actions <n>]
+  odyssey engagement start --db <path> <origin>[,<origin>...] [--depth read-only|active|full] [--mission <newId>] [--objective <text>] [--local-model <id> | --hal-profile <id>] [--require-analysis] [--exclude-path <path>]... [--ignore-robots] [--max-actions <n>]
   (naming the origin starts the survey at once on the configured model; later commands take --engagement field)
   odyssey engagement advance|pause|resume|stop --mission <id> --engagement <id> [--operator <name>]
   odyssey engagement approve --mission <id> --engagement <id> --concern <id> --operator <name>
@@ -1482,6 +1482,9 @@ export async function runCli(
     const start = command === "start";
     const depthText = getOne(parsed, "depth");
     try {
+      // A survey runs on the phase its start approves. Exact-action approval has no operator path in
+      // the CLI or the workstation, so offering it here would suspend the survey at its first action.
+      if (start && selectedAutomation !== undefined) throw new Error("A survey runs on the phase approved at start: --automation does not apply to odyssey engagement start, and no operator path grants an exact-action approval.");
       if ((!missionFlag && !start) || (automation !== "action" && automation !== "phase") ||
           !["start", "demo", "create", "status", "advance", "approve", "pause", "resume", "stop", "report", "review-report", "revoke-tool", "revoke-account", "recover-account", "remediate", "retest", "verify-report"].includes(command ?? "")) {
         throw new Error("Provide an engagement subcommand and explicit mission ID.");
@@ -1548,7 +1551,7 @@ export async function runCli(
         let result: unknown;
         if (start) {
           result = await desk.startField({ origins, depth, ...(missionFlag ? { missionId: missionFlag } : {}), ...(localModel ? { localModel } : {}),
-            ...(objective ? { objective } : {}), automation, excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
+            ...(objective ? { objective } : {}), excludePaths: getAll(parsed, "exclude-path"), respectRobots: !parsed.booleans.has("ignore-robots"),
             requireAnalysis: parsed.booleans.has("require-analysis"), ...(maxActions !== undefined ? { maxActions } : {}) });
         }
         else if (command === "demo" && !workerImage && !localModel && !webLab && !localReviewer && !accountLab && !controlLab) result = await runEngagementDemo(store, mission, operator!, registry);

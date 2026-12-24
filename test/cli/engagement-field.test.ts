@@ -222,18 +222,24 @@ test("a survey is created with its scope and reported through the normal command
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("scope flags are explicit: robots policy can be ignored, the depth chosen, and a mission ID generated", async () => {
+test("scope flags are explicit: robots policy can be ignored, the depth chosen, a mission ID generated, and per-action automation refused", async () => {
   const { dir, db } = workspace("flags");
   try {
-    const result = await run(start(db, ORIGINS, ["--local-model", "test-model", "--ignore-robots", "--automation", "action", "--depth", "read-only"]), inventoryTransport(["test-model"]));
+    // A survey runs on the phase approved at start: nothing can grant a later exact-action approval.
+    const refused = await run(start(db, ORIGINS, ["--local-model", "test-model", "--automation", "action"]), inventoryTransport(["test-model"]));
+    expect(refused.exitCode).toBe(1);
+    expect(refused.err).toContain("--automation does not apply to odyssey engagement start");
+    expect(existsSync(db)).toBe(false);
+
+    const result = await run(start(db, ORIGINS, ["--local-model", "test-model", "--ignore-robots", "--depth", "read-only"]), inventoryTransport(["test-model"]));
     expect(result.exitCode).toBe(0);
     const created = JSON.parse(result.out);
     expect(created.missionId).toMatch(/^field-[0-9a-f]{12}$/);
     expect(created.engagement.fieldScope).toEqual({ origins: ["https://target.example", "http://second.example"], excludePaths: [], respectRobots: false,
       allowPrivateAddresses: true, depth: "read-only" });
-    expect(created.engagement.automation).toBe("action");
-    // With per-action automation the phase is not pre-approved.
-    expect(created.approvals.map((approval: { kind: string }) => approval.kind)).toEqual(["plan"]);
+    expect(created.engagement.automation).toBe("phase");
+    // The plan and its one phase are approved at start, so no command waits for an approval.
+    expect(created.approvals.map((approval: { kind: string }) => approval.kind)).toEqual(["plan", "phase"]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

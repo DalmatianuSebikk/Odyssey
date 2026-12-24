@@ -331,7 +331,9 @@ describe("field step menu", () => {
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved()]), verified: true }).completionVerified).toBe(false);
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([]), verified: true }).completionVerified).toBe(true);
 
-    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 3, runs: 1 })]), verified: false }).choices.map(choice => choice.id)).not.toContain("repair-1");
+    // Revisions are not capped: the step and action budgets bound a script that keeps failing.
+    expect(fieldMenu({ runId: "r", offers: freshOffers(), python: python([saved({ revision: 3, runs: 1 })]), verified: false }).choices[0])
+      .toEqual({ id: "repair-1", capabilityId: "script.revise", parameters: { scriptId: "response-analysis", revision: 4, previousDigest: sha256Digest("script"), inputs: [pin] } });
     expect(fieldMenu({ runId: "r", offers: freshOffers(), python: null, verified: false }).choices.every(choice => choice.id.startsWith("offer-"))).toBe(true);
   });
 
