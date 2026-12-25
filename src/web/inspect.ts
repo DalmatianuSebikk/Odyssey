@@ -8,14 +8,16 @@
  */
 
 import { M0_DEFAULT_LIMITS } from "../chandra/index.ts";
-import type {
-  AuditRecord,
-  ContextLimits,
-  ContextProvenanceRecord,
-  MissionId,
-  RunCheckpoint,
-  SalReviewRecord,
-  UsageRecord,
+import {
+  summarizeSalQueueItems,
+  type AuditRecord,
+  type ContextLimits,
+  type ContextProvenanceRecord,
+  type MissionId,
+  type RunCheckpoint,
+  type SalQueueItemRecord,
+  type SalReviewRecord,
+  type UsageRecord,
 } from "../contracts/index.ts";
 import type { StaticDomainRegistry } from "../discovery/index.ts";
 import type { DiscoveredOperationalMcp } from "../mcp/operational-registry.ts";
@@ -153,6 +155,7 @@ export function buildSystemInspection(input: SystemInspectionInput) {
   const allCheckpoints: RunCheckpoint[] = [];
   const allSnapshots: ContextProvenanceRecord[] = [];
   const allSalReviews: SalReviewRecord[] = [];
+  const allSalQueueItems: SalQueueItemRecord[] = [];
   const runLifecycleCounts: Record<string, number> = {
     created: 0,
     running: 0,
@@ -177,6 +180,7 @@ export function buildSystemInspection(input: SystemInspectionInput) {
     allUsage.push(...input.store.listUsage(missionId));
     allAudit.push(...input.store.listAudit(missionId));
     allSalReviews.push(...input.store.listSalReviews(missionId));
+    allSalQueueItems.push(...input.store.listSalReviewQueue(missionId));
     for (const run of input.store.listRuns(missionId)) {
       allCheckpoints.push(...input.store.listCheckpoints(missionId, run.runId));
       allSnapshots.push(...input.store.listContextSnapshots(missionId, run.runId));
@@ -203,11 +207,17 @@ export function buildSystemInspection(input: SystemInspectionInput) {
             ? "not-configured"
             : "ready";
 
+  const salQueueSummary = summarizeSalQueueItems(
+    scopedMissionIds.length === 1 ? scopedMissionIds[0]! : "all",
+    allSalQueueItems,
+  );
   const salStatus: ComponentStatusValue = !input.probe.salAvailable
     ? "not-configured"
-    : input.defaultSal || allSalReviews.length > 0
-      ? "ready"
-      : "standby";
+    : salQueueSummary.running > 0
+      ? "active"
+      : input.defaultSal || allSalReviews.length > 0 || salQueueSummary.completed > 0
+        ? "ready"
+        : "standby";
 
   const latestSnapshot = allSnapshots[0] ?? null;
   const latestContextUsage =
@@ -280,6 +290,7 @@ export function buildSystemInspection(input: SystemInspectionInput) {
         model: input.probe.salModel ?? null,
         provider: input.probe.salProvider ?? null,
         sharedWithHal: input.probe.salSharedWithHal ?? false,
+        queue: salQueueSummary,
         reviewCount: allSalReviews.length,
         disagreementCount: allSalReviews.filter((r) => r.agreement === "differs").length,
         recentReviews: allSalReviews.slice(0, 8).map((r) => ({

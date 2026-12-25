@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {validateSkillPins,type workflowGuidance} from "./workflow-proposals.ts";
 import {resolveConversationSystemPrompt} from "./mission-methodology.ts";
 import {awarenessQuestion,localMissionReport,localWorkflowReport,scopeFrame,LOCAL_MISSION_STATUS_ADAPTER} from "./runtime-awareness.ts";
@@ -130,7 +131,14 @@ import {
   type KnowledgeRequest,
 } from "./knowledge-workflow.ts";
 import type { HeuristicRegistry } from "../reasoning/index.ts";
-import { deriveEvidenceDependencies, summarizeEvidenceDependencies } from "../reasoning/index.ts";
+import {
+  deriveEvidenceDependencies,
+  extractMarkdownUnconfirmedHypotheses,
+  stripForgedTriageBlock,
+  summarizeEvidenceDependencies,
+  triageMarkdownReport,
+} from "../reasoning/index.ts";
+import { extractOperatorExclusions } from "../contracts/surface-ledger.ts";
 import {
   HalRuntime,
   buildDomainReasoningMessages,
@@ -147,7 +155,7 @@ import {
   type InformationalResponseSource,
 } from "../knowledge/index.ts";
 import { InformationalMcpClient, type McpListOutcome, type McpReadResult } from "../mcp/index.ts";
-import { collectReview, type SalCritic } from "../sal/index.ts";
+import { collectReview, type SalCritic, type SalReviewQueueWorker } from "../sal/index.ts";
 import {
   MonolithPersistenceError,
   type MonolithStore,
@@ -172,6 +180,8 @@ export interface OdysseyHarnessOptions {
   readonly engagementFieldOriginalStore?: import("../execution/field-web-originals.ts").FieldWebOriginalStore;
   /** Optional independent critic (SAL). Used only when the run pins the `sal.review` capability. */
   readonly salCritic?: SalCritic | null;
+  /** Optional asynchronous background SAL verification queue worker. */
+  readonly salQueueWorker?: SalReviewQueueWorker | null;
   /**
    * Reasoning registry for the domains' integrated reasoning producers (M3.1E). Defaults to
    * the registry composed from the domain registry: producer heuristics, then the offline
@@ -733,6 +743,7 @@ export class OdysseyHarness {
   private readonly operationalStatus: (() => string) | undefined;
   private readonly now: () => IsoTimestamp;
   private readonly salCritic: SalCritic | null;
+  private readonly salQueueWorker: SalReviewQueueWorker | null;
   private readonly heuristicRegistry: HeuristicRegistry;
   private readonly knowledgeSource: KnowledgeReferenceSourceProvider | null;
   private readonly informationalSource: InformationalResponseSource | null;
@@ -762,6 +773,7 @@ export class OdysseyHarness {
     this.now = options.now ?? defaultNow;
     this.engagement = new EngagementWorkflow(this.store, this.supervisor, this.now, this.halRuntime, options.engagementWorker, options.engagementWebAcquirer, options.engagementWebReviewer, options.engagementCommandExecutor, options.engagementMcpExecutor, options.engagementAccountExecutor, options.engagementAccountRecovery, options.engagementFieldWebAcquirer, options.engagementFieldOriginalStore);
     this.salCritic = options.salCritic ?? null;
+    this.salQueueWorker = options.salQueueWorker ?? null;
     this.heuristicRegistry = options.heuristicRegistry ?? createReasoningRegistry(options.registry);
     this.knowledgeSource = options.knowledgeSource ?? null;
     this.informationalSource = options.informationalSource ?? null;
@@ -1347,6 +1359,24 @@ export class OdysseyHarness {
       try{if(input.sources||input.inlineRecords||input.handoff||input.focus||log||conversation.linkedRunId!==null)throw Error("Workflow method guidance requires a standalone chat.");validateSkillPins(this.store,input.workflowGuidance.pins);}
       catch{return {ok:false,missionId,conversation,operatorMessage:null,assistantMessage:null,result:null,omissions:[],usage:[],errorCode:"stale-mission",errorMessage:"Approved workflow skills changed or are unavailable."};}
     }
+    if (missionId !== "general" && conversation.linkedRunId === null && !this.store.replayOnly(missionId)) {
+      const extractedExclusions = extractOperatorExclusions(trimmedMessage);
+      for (const excl of extractedExclusions) {
+        const savedExcl = this.store.recordMissionExclusion(missionId, excl, startTime);
+        this.store.recordAudit({
+          auditId: randomUUID(),
+          missionId,
+          runId: null,
+          category: "access",
+          action: "chat.exclusion-recorded",
+          decision: "allow",
+          reasonCode: "operator-exclusion-captured",
+          reason: savedExcl.reason,
+          decidedAt: startTime,
+          metadata: { exclusionId: savedExcl.exclusionId, kind: savedExcl.kind, pattern: savedExcl.pattern },
+        });
+      }
+    }
     const basePrompt = resolveConversationSystemPrompt({
       missionId,
       missionFamily: this.store.getMission(missionId)?.missionFamily ?? null,
@@ -1354,9 +1384,14 @@ export class OdysseyHarness {
       explicitSystemPrompt: input.systemPrompt,
       linkedRun: conversation.linkedRunId !== null,
     }).prompt;
+    const dynamicScopeNote =
+      this.operationalStatus && !input.systemPrompt && !input.learningSnapshot && !log
+        ? scopeFrame(this.store, missionId, conversation.linkedRunId)
+        : "";
+    // Keep systemPrompt 100% static across turns so provider KV prompt caching stays hot;
+    // append dynamic per-turn scope/surface/SAL state to the volatile current operator turn.
     const systemPrompt = basePrompt +
       (input.workflowGuidance?.text??"") +
-      (this.operationalStatus&&!input.systemPrompt&&!input.learningSnapshot&&!log?scopeFrame(this.store,missionId,conversation.linkedRunId):"") +
       (artifactPlan?.instruction??"") +
       (input.workstationDiagnostics && !log && !input.sources && !input.handoff && !input.focus && !input.inlineRecords && !conversation.linkedRunId
         ? diagnosticHint(trimmedMessage):"") +
@@ -1439,7 +1474,10 @@ export class OdysseyHarness {
       return result;
     };
     let storedQuestion = trimmedMessage;
-    let compiled = compileTurn(log?trimmedMessage+"\n\nCommand output JSON\n"+logText:(focused?.text??"")+trimmedMessage);
+    let compiled = compileTurn(
+      (log ? trimmedMessage + "\n\nCommand output JSON\n" + logText : (focused?.text ?? "") + trimmedMessage) +
+        (dynamicScopeNote ? `\n\n${dynamicScopeNote.trim()}` : ""),
+    );
     const choice = input.sources;
     let trace: SourceTrace | undefined=input.workflowGuidance?.trace;
     let sourceReview: SourceReview | undefined;
@@ -1698,28 +1736,34 @@ export class OdysseyHarness {
     const correction=!working.restricted && isCorrection(trimmedMessage);
     const publishCommitted=checkedValue!==undefined || correction || !!update;
     const buffered: string[] = [];
-    const halResult = await this.halRuntime.execute(
-      {
-        mode: "conversation",
-        missionId,
-        runId: conversation.linkedRunId,
-        proposalScope:{conversationId:conversation.conversationId,operatorMessageId:deriveStableId("msg",[missionId,conversation.conversationId,String(previousSequence+1),"operator",startTime])},
-        messages: compiled.messages,
-        ...(!spec && (sourceReview?.investigation || ((sourceReview || this.supervisor.getPolicy().allowedCapabilities.some(cap=>cap.startsWith("chat.")&&cap!=="chat.harness-status")) && explicitJsonObjectRequest(trimmedMessage))) ? { responseFormat: "json-object" as const } : {}),
-        ...(cache.prefix?{prefixScope:cache.prefix}:{}),
-        ...generationOptions(chatBudget),
-        allowedCapabilities: input.learningSnapshot||log?[]:this.supervisor.getPolicy().allowedCapabilities.filter(capability=>!capability.startsWith("chat.")||!(working.restricted||choice||approved||focused||input.inlineRecords!==undefined||conversation.linkedRunId!==null||(checkpoint&&checkpoint.profile.observation!=="none"))),
-      },
-      input.onDelta || input.onThinking || input.onProgress || input.signal || input.onActivity
-        ? {
-            ...(input.onActivity ? {onTool:activity} : {}),
-            ...(input.onThinking ? {onThinking: (delta: string) => { try { input.onThinking?.(delta); } catch { /* Display only. */ } }} : {}),
-            ...(input.onProgress ? {onProgress: (progress) => { try { input.onProgress?.(progress); } catch { /* Display only. */ } }} : {}),
-            onDelta: publishCommitted ? ()=>{} : contextPin && input.onDelta ? (delta: string) => { buffered.push(delta); } : input.onDelta ?? (() => {}),
-            ...(input.signal !== undefined ? { signal: input.signal } : {}),
-          }
-        : undefined,
-    );
+    this.salQueueWorker?.setHalBusy(true, missionId);
+    let halResult;
+    try {
+      halResult = await this.halRuntime.execute(
+        {
+          mode: "conversation",
+          missionId,
+          runId: conversation.linkedRunId,
+          proposalScope:{conversationId:conversation.conversationId,operatorMessageId:deriveStableId("msg",[missionId,conversation.conversationId,String(previousSequence+1),"operator",startTime])},
+          messages: compiled.messages,
+          ...(!spec && (sourceReview?.investigation || ((sourceReview || this.supervisor.getPolicy().allowedCapabilities.some(cap=>cap.startsWith("chat.")&&cap!=="chat.harness-status")) && explicitJsonObjectRequest(trimmedMessage))) ? { responseFormat: "json-object" as const } : {}),
+          ...(cache.prefix?{prefixScope:cache.prefix}:{}),
+          ...generationOptions(chatBudget),
+          allowedCapabilities: input.learningSnapshot||log?[]:this.supervisor.getPolicy().allowedCapabilities.filter(capability=>!capability.startsWith("chat.")||!(working.restricted||choice||approved||focused||input.inlineRecords!==undefined||conversation.linkedRunId!==null||(checkpoint&&checkpoint.profile.observation!=="none"))),
+        },
+        input.onDelta || input.onThinking || input.onProgress || input.signal || input.onActivity
+          ? {
+              ...(input.onActivity ? {onTool:activity} : {}),
+              ...(input.onThinking ? {onThinking: (delta: string) => { try { input.onThinking?.(delta); } catch { /* Display only. */ } }} : {}),
+              ...(input.onProgress ? {onProgress: (progress) => { try { input.onProgress?.(progress); } catch { /* Display only. */ } }} : {}),
+              onDelta: publishCommitted ? ()=>{} : contextPin && input.onDelta ? (delta: string) => { buffered.push(delta); } : input.onDelta ?? (() => {}),
+              ...(input.signal !== undefined ? { signal: input.signal } : {}),
+            }
+          : undefined,
+      );
+    } finally {
+      this.salQueueWorker?.setHalBusy(false, missionId);
+    }
     const postHalTime = this.now();
 
     const estimatedOutputUnits = halResult.ok
@@ -1859,6 +1903,138 @@ export class OdysseyHarness {
         now: postHalTime,
       });
       proposalAudits.push(capDecision.audit);
+    }
+
+    // Tier-1 deterministic mathematical finding triage + CVSS v3.1 (< 2 ms, zero extra LLM calls)
+    // and asynchronous SAL queue enqueueing for unverified/borderline items & hypotheses.
+    const activeMissionFamily = this.store.getMission(missionId)?.missionFamily ?? null;
+    if (
+      checkedValue === undefined &&
+      missionId !== "general" &&
+      conversation.linkedRunId === null &&
+      activeMissionFamily !== null &&
+      !spec &&
+      !sourceReview
+    ) {
+      // Never allow HAL to forge Odyssey's host-owned deterministic triage block.
+      acceptedMessage = stripForgedTriageBlock(acceptedMessage);
+
+      const missionEvidence = this.store.listEvidence(missionId);
+      const committedIds = new Set<string>(missionEvidence.map((e) => e.evidenceId));
+      const verifiedToolCount = missionEvidence.filter(
+        (e) =>
+          e.artifactKind === "chat-command-output" ||
+          e.artifactKind === "chat-python-output" ||
+          e.artifactKind === "chat-mcp-output",
+      ).length;
+      const triage = triageMarkdownReport(acceptedMessage, {
+        verifiedToolExecutionsCount: verifiedToolCount,
+        committedEvidenceIds: committedIds,
+        missionFamily: activeMissionFamily,
+      });
+      const hypotheses = extractMarkdownUnconfirmedHypotheses(acceptedMessage);
+
+      let queuedForSal = 0;
+      if (!this.store.replayOnly(missionId)) {
+        for (const f of triage.findings) {
+          if (
+            f.needsSalReview ||
+            f.verdict === "needs-poc-verification" ||
+            f.verdict === "business-context-required"
+          ) {
+            const enq = this.store.enqueueSalReviewItem(
+              missionId,
+              {
+                itemKey: `finding:${f.title.toLowerCase().slice(0, 96)}`,
+                kind: f.verdict === "business-context-required" ? "business-context" : "finding",
+                title: `${f.id} — ${f.title}`,
+                claimedSeverity: f.claimedSeverity,
+                evidenceSummary: f.reasons.join(" ") || f.title,
+                evidenceIds: [...committedIds].slice(-3),
+                triageReason: f.reasons[0] ?? f.verdict,
+                triagePosterior: f.posteriorProbability,
+                cvssVector: f.cvss.vector,
+                cvssScore: f.cvss.baseScore,
+              },
+              postHalTime,
+            );
+            if (enq.enqueued) queuedForSal++;
+          }
+        }
+        for (const h of hypotheses) {
+          const enq = this.store.enqueueSalReviewItem(
+            missionId,
+            {
+              itemKey: `hypothesis:${h.id.toLowerCase()}:${h.title.toLowerCase().slice(0, 72)}`,
+              kind: "hypothesis",
+              title: `${h.id} — ${h.title}`,
+              claimedSeverity: null,
+              evidenceSummary: h.detail,
+              evidenceIds: h.evidenceIds.length > 0 ? h.evidenceIds : [...committedIds].slice(-2),
+              triageReason: "Unconfirmed hypothesis queued for independent SAL review.",
+              triagePosterior: null,
+              cvssVector: null,
+              cvssScore: null,
+            },
+            postHalTime,
+          );
+          if (enq.enqueued) queuedForSal++;
+        }
+      }
+
+      if (triage.evaluatedCount > 0 || queuedForSal > 0) {
+        proposalAudits.push({
+          auditId: randomUUID(),
+          missionId,
+          runId: null,
+          category: "validation",
+          action: "chat.finding-triage",
+          decision: "allow",
+          reasonCode: triage.downgradedCount > 0 ? "finding-triage-downgraded" : "finding-triage-corroborated",
+          reason: `Triaged ${triage.evaluatedCount} finding(s) in ${triage.durationMs}ms: ${triage.corroboratedCount} corroborated, ${triage.downgradedCount} downgraded, ${triage.rejectedPublicContentCount} public-content/business-context flagged, ${queuedForSal} queued for SAL.`,
+          decidedAt: postHalTime,
+          metadata: {
+            evaluatedCount: triage.evaluatedCount,
+            corroboratedCount: triage.corroboratedCount,
+            downgradedCount: triage.downgradedCount,
+            rejectedPublicContentCount: triage.rejectedPublicContentCount,
+            needsPocCount: triage.needsPocCount,
+            needsSalReviewCount: triage.needsSalReviewCount,
+            queuedForSal,
+            meanBrierLoss: triage.meanBrierLoss,
+            durationMs: triage.durationMs,
+          },
+        });
+        const flagged = triage.findings.filter(
+          (f) => f.severityChanged || f.verdict !== "corroborated",
+        );
+        if (flagged.length > 0 || queuedForSal > 0) {
+          const lines = [
+            "",
+            "---",
+            `> **Odyssey Mathematical Triage & False-Positive Gate** (${triage.durationMs.toFixed(2)} ms · Bayes + CVSS v3.1${triage.meanBrierLoss !== null ? ` · Brier ${triage.meanBrierLoss}` : ""})`,
+            ...flagged.map(
+              (f) =>
+                `> - **${f.id} — ${f.title}**: \`${f.claimedSeverity}\` → \`${f.recommendedSeverity}\` · **CVSS ${f.cvss.baseScore.toFixed(1)}** (\`${f.cvss.vector}\`) · ${f.verdict}, P=${f.posteriorProbability} — ${f.reasons[0] ?? "Flagged by triage rubric."}`,
+            ),
+            ...(queuedForSal > 0
+              ? [`> - **SAL Async Queue**: ${queuedForSal} unverified/uncertain item(s) queued for background SAL review.`]
+              : []),
+          ];
+          const addendum = lines.join("\n");
+          acceptedMessage += addendum;
+          if (!publishCommitted && !contextPin && input.onDelta) {
+            try {
+              input.onDelta(addendum);
+            } catch {
+              /* Display only. */
+            }
+          }
+        }
+      }
+      if (queuedForSal > 0) {
+        this.salQueueWorker?.trigger(missionId);
+      }
     }
 
     const opMessageId = deriveStableId("msg", [

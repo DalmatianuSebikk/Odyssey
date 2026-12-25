@@ -2,7 +2,7 @@ import {Buffer} from "node:buffer";
 
 import {randomUUID} from "node:crypto";
 import {smartPipeOutput} from "../ae35/smart-pipe.ts";
-import {sha256Digest,hashCanonicalValue} from "../contracts/index.ts";
+import {sha256Digest,hashCanonicalValue,checkActionTextAgainstExclusions,extractSurfaceFromToolOutput} from "../contracts/index.ts";
 import {workerToolSummary} from "../contracts/worker-tools.ts";
 import {strictJson} from "../extensions/defensive-import.ts";
 import {CHAT_ADVISORY_CAPABILITY,CHAT_ADVISORY_SEARCH_CAPABILITY,CHAT_DETECTION_CAPABILITY,CHAT_PYTHON_CAPABILITY,CHAT_COMMAND_CAPABILITY,CHAT_HARNESS_STATUS_CAPABILITY,CHAT_WORKFLOW_PROPOSAL_CAPABILITY,CHAT_MCP_CAPABILITY,PUBLIC_ADVISORY_CAPABILITY,PUBLIC_ADVISORY_DATA_CLASS,PUBLIC_ADVISORY_SEARCH_DATA_CLASS,PUBLIC_ADVISORY_HOSTS} from "../chandra/policy.ts";
@@ -140,7 +140,8 @@ export function operationalCapabilityReport(profile:ProviderProfile|null,operati
 }
 
 const DEFAULT_EXPLORATION_STEPS=8;
-const MAX_EXPLORATION_STEPS=16;
+const ASSESSMENT_MISSION_STEPS=12;
+const MAX_EXPLORATION_STEPS=24;
 const DEFAULT_MAX_REPAIRS=3;
 const MAX_REPAIRS_LIMIT=5;
 
@@ -247,7 +248,9 @@ export class OperationalTools {
       if((tool.name==="odyssey_command"||tool.name==="odyssey_python")&&workerHint)return {...tool,description:tool.description+workerHint};
       return tool;
     });
-    return {definitions,steps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS};
+    const missionFamily=this.store.getMission(request.missionId)?.missionFamily??null;
+    const defaultSteps=missionFamily==="penetration-testing"||missionFamily==="red-teaming"||missionFamily==="purple-teaming"?ASSESSMENT_MISSION_STEPS:DEFAULT_EXPLORATION_STEPS;
+    return {definitions,steps:this.options.maxSteps??defaultSteps};
   }
   select(request:HalModelRequest){return this.plan(request).definitions;}
   fingerprint(name:string){return {revision:2,maxSteps:this.options.maxSteps??DEFAULT_EXPLORATION_STEPS,online:(name==="odyssey_cve_lookup"||name==="odyssey_advisory_search")&&this.options.online,worker:(name==="odyssey_python"||name==="odyssey_command")?this.options.worker?.qualification.environmentDigest:null};}
@@ -339,6 +342,13 @@ export class OperationalTools {
     }else if(name==="odyssey_mcp_call"){
       const reg=this.options.mcpRegistry;requireTool(reg,"Operational MCP registry unavailable.");
       const serverId=String(args.server),toolName=String(args.tool),toolArgs=object(args.arguments)?args.arguments:{};
+      const exclusions=missionId!=="general"?this.store.listMissionExclusions(missionId):[];
+      const blockedExcl=checkActionTextAgainstExclusions(`${toolName} ${JSON.stringify(toolArgs)}`,exclusions);
+      if(blockedExcl){
+        this.store.recordAudit({auditId:randomUUID(),missionId,runId:null,category:"access",action:"chat.exclusion-blocked",decision:"deny",reasonCode:"operator-exclusion-enforced",reason:`Blocked ${serverId}.${toolName} by operator exclusion ${blockedExcl.kind}:${blockedExcl.pattern}.`,decidedAt:new Date().toISOString(),metadata:{tool:name,server:serverId,mcpTool:toolName,exclusionKind:blockedExcl.kind,exclusionPattern:blockedExcl.pattern}});
+        result={status:"blocked-by-exclusion",server:serverId,tool:toolName,exclusion:`${blockedExcl.kind}:${blockedExcl.pattern}`,message:`Blocked by operator exclusion (${blockedExcl.kind}:${blockedExcl.pattern} — ${blockedExcl.reason}). Do not touch this excluded target; continue testing all non-excluded URLs, forms, and inputs.`};
+        unverified=true;retry=current()&&!signal?.aborted;
+      }else{
       const called=await reg.callTool(serverId,toolName,toolArgs,{missionId,runId:null,supervisor,capability:CHAT_MCP_CAPABILITY,...(signal?{signal}:{})});
       const rawText=called.text||(called.error??"");
       const piped=smartPipeOutput(rawText,{command:`${serverId} ${toolName}`,minBytesToFilter:4096,maxChars:24576});
@@ -349,6 +359,17 @@ export class OperationalTools {
         sourceId:`mcp:${serverId}/${toolName}`,
         payload:{tool:"odyssey_mcp_call",server:serverId,mcpTool:toolName,arguments:toolArgs,durationMs:called.durationMs,output:piped.text},
       }):null;
+      let surfaceDelta:string|undefined;
+      if(mcpOk&&missionId!=="general"&&!this.store.replayOnly(missionId)){
+        const extracted=extractSurfaceFromToolOutput({text:rawText,command:JSON.stringify(toolArgs),evidenceId:mcpEvidenceId});
+        if(extracted.length>0){
+          const up=this.store.upsertSurfaceEntries(missionId,extracted);
+          if(up.inserted>0||up.updated>0){
+            const sum=this.store.summarizeMissionSurface(missionId,4);
+            surfaceDelta=`+${up.inserted} surface entries (${sum.totalRemaining} untested remaining, ${up.excluded} excluded)`;
+          }
+        }
+      }
       result={
         status:mcpOk?"succeeded":"failed",
         server:serverId,
@@ -356,10 +377,12 @@ export class OperationalTools {
         durationMs:called.durationMs,
         text:piped.text,
         ...(mcpEvidenceId?{evidenceId:mcpEvidenceId}:{}),
+        ...(surfaceDelta?{surfaceLedger:surfaceDelta}:{}),
         ...(called.error?{error:called.error}:{}),
         ...(piped.filtered?{ae35SmartPipe:{profile:piped.profile,originalBytes:piped.originalBytes,filteredBytes:piped.filteredBytes,savedPercent:piped.savedPercent}}:{}),
       };
       if(!mcpOk){unverified=true;retry=current()&&!signal?.aborted;}
+      }
     }else if(name==="odyssey_cve_lookup"){
       // Exact public IDs may be proposed during explicitly requested public advisory research or exploration.
       const message=request.mode==="conversation"?request.messages.findLast(m=>m.role==="operator")?.content??"":"";
@@ -373,11 +396,19 @@ export class OperationalTools {
       result=await searchPublicAdvisories({store:this.store,supervisor,missionId,kind:args.kind as AdvisorySearchKind,query:String(args.query),...(args.ecosystem!==undefined?{ecosystem:String(args.ecosystem)}:{}),...(signal?{signal}:{}),...(this.options.fetchImpl?{fetchImpl:this.options.fetchImpl}:{})});
     }else if(name==="odyssey_command"){
       const worker=this.options.worker;requireTool(worker,"Qualified worker unavailable.");
+      const command=String(args.command);
+      const exclusions=missionId!=="general"?this.store.listMissionExclusions(missionId):[];
+      const blockedExcl=checkActionTextAgainstExclusions(command,exclusions);
+      if(blockedExcl){
+        this.store.recordAudit({auditId:randomUUID(),missionId,runId:null,category:"access",action:"chat.exclusion-blocked",decision:"deny",reasonCode:"operator-exclusion-enforced",reason:`Blocked shell command by operator exclusion ${blockedExcl.kind}:${blockedExcl.pattern}.`,decidedAt:new Date().toISOString(),metadata:{tool:name,command:command.slice(0,240),exclusionKind:blockedExcl.kind,exclusionPattern:blockedExcl.pattern}});
+        result={status:"blocked-by-exclusion",exclusion:`${blockedExcl.kind}:${blockedExcl.pattern}`,message:`Blocked by operator exclusion (${blockedExcl.kind}:${blockedExcl.pattern} — ${blockedExcl.reason}). Do not touch this excluded target; continue testing all non-excluded URLs, forms, and inputs.`};
+        unverified=true;retry=current()&&!signal?.aborted;
+      }else{
       for(const row of this.store.unresolvedChatPython(missionId)){
         requireTool(worker.recover&&row.environment===worker.qualification.environmentDigest&&Date.now()-Date.parse(row.stamp)>120000,"Prior worker outcome unresolved; retry after the recovery window.");
         requireTool(await worker.recover(row.job_id),"Prior isolated worker cleanup could not be verified.");this.store.finishChatPython(missionId,row.job_id,"recovered",null);
       }
-      const command=String(args.command),timeoutMs=Number(args.timeoutMs),maxOutputBytes=Number(args.maxOutputBytes),jobId=randomUUID();
+      const timeoutMs=Number(args.timeoutMs),maxOutputBytes=Number(args.maxOutputBytes),jobId=randomUUID();
       const sourceDigest=sha256Digest(""),commandDigest=sha256Digest(command);
       const scriptDigest=hashCanonicalValue({command,environment:worker.qualification.environmentDigest,timeoutMs,maxOutputBytes});
       requireTool(current()&&this.store.reserveChatPython(missionId,jobId,worker.qualification.environmentDigest,new Date().toISOString(),scriptDigest),"Unable to reserve the shell command.");
@@ -414,6 +445,17 @@ export class OperationalTools {
           sourceId:`cmd:${command.trim().slice(0,120)}`,
           payload:{tool:"odyssey_command",command,exitCode:reply.exitCode,durationMs:reply.durationMs,resultDigest,stdout:pipedOut.text,stderr:pipedErr.text},
         }):null;
+        let cmdSurfaceDelta:string|undefined;
+        if(reply.status==="succeeded"&&missionId!=="general"&&!this.store.replayOnly(missionId)){
+          const extracted=extractSurfaceFromToolOutput({text:reply.stdout,command,evidenceId:cmdEvidenceId});
+          if(extracted.length>0){
+            const up=this.store.upsertSurfaceEntries(missionId,extracted);
+            if(up.inserted>0||up.updated>0){
+              const sum=this.store.summarizeMissionSurface(missionId,4);
+              cmdSurfaceDelta=`+${up.inserted} surface entries (${sum.totalRemaining} untested remaining, ${up.excluded} excluded)`;
+            }
+          }
+        }
         result={
           status:reply.status,
           exitCode:reply.exitCode,
@@ -421,20 +463,30 @@ export class OperationalTools {
           stderr:pipedErr.text,
           resultDigest,
           ...(cmdEvidenceId?{evidenceId:cmdEvidenceId}:{}),
+          ...(cmdSurfaceDelta?{surfaceLedger:cmdSurfaceDelta}:{}),
           ...(networkHint?{networkHint}:{}),
           ...(pipedOut.filtered||pipedErr.filtered?{ae35SmartPipe:{profile:pipedOut.profile,originalBytes:totalOrig,filteredBytes:totalFilt,savedPercent:combinedSaved}}:{}),
         };
         unverified=reply.status!=="succeeded";retry=reply.status!=="succeeded"&&authorized();
       }catch(error){this.store.finishChatPython(missionId,jobId,"unknown",null);throw error;}
       finally{clearInterval(timer);signal?.removeEventListener("abort",stop);}
+      }
     }else{
       const worker=this.options.worker;requireTool(worker,"Qualified worker unavailable.");
+      const authoredSource=String(args.source);
+      const exclusions=missionId!=="general"?this.store.listMissionExclusions(missionId):[];
+      const blockedExcl=checkActionTextAgainstExclusions(authoredSource,exclusions);
+      if(blockedExcl){
+        this.store.recordAudit({auditId:randomUUID(),missionId,runId:null,category:"access",action:"chat.exclusion-blocked",decision:"deny",reasonCode:"operator-exclusion-enforced",reason:`Blocked Python script by operator exclusion ${blockedExcl.kind}:${blockedExcl.pattern}.`,decidedAt:new Date().toISOString(),metadata:{tool:name,exclusionKind:blockedExcl.kind,exclusionPattern:blockedExcl.pattern}});
+        result={status:"blocked-by-exclusion",exclusion:`${blockedExcl.kind}:${blockedExcl.pattern}`,message:`Blocked by operator exclusion (${blockedExcl.kind}:${blockedExcl.pattern} — ${blockedExcl.reason}). Rewrite the script to skip this excluded target while still testing all non-excluded URLs, forms, and inputs.`};
+        unverified=true;retry=current()&&!signal?.aborted;
+      }else{
       for(const row of this.store.unresolvedChatPython(missionId)){
         requireTool(worker.recover&&row.environment===worker.qualification.environmentDigest&&Date.now()-Date.parse(row.stamp)>120000,"Prior worker outcome unresolved; retry after the recovery window.");
         requireTool(await worker.recover(row.job_id),"Prior isolated worker cleanup could not be verified.");this.store.finishChatPython(missionId,row.job_id,"recovered",null);
       }
       const timeoutMs=Number(args.timeoutMs),maxOutputBytes=Number(args.maxOutputBytes);
-      const authoredSource=String(args.source),rawContent=String(args.data),authoredSourceDigest=sha256Digest(authoredSource),contentHash=sha256Digest(rawContent),jobId=randomUUID();
+      const rawContent=String(args.data),authoredSourceDigest=sha256Digest(authoredSource),contentHash=sha256Digest(rawContent),jobId=randomUUID();
       // The fixed harness calls the one declared entry point inside the qualified
       // guest. It never interprets generated source or inputs on the host.
       const source=args.entrypoint==="script"?`import json as _od_json, sys as _od_sys, io as _od_io\nif '/odyssey-tools/py' not in _od_sys.path: _od_sys.path.insert(0, '/odyssey-tools/py')\n_od_data=_od_json.load(_od_sys.stdin)[0]['rawContent']\n_od_sys.stdin=_od_io.StringIO(_od_data)\nexec(compile(${JSON.stringify(authoredSource)}, '<odyssey-analysis>', 'exec'), {'__name__':'__main__','__file__':'<odyssey-analysis>'})`:
@@ -487,10 +539,22 @@ export class OperationalTools {
           sourceId:`python:${authoredSource.split("\n").map(l=>l.trim()).find(l=>l&&!l.startsWith("#"))?.slice(0,100)??"script"}`,
           payload:{tool:"odyssey_python",entrypoint:args.entrypoint,durationMs:reply.durationMs,resultDigest,stdout:reply.stdout},
         }):null;
+        let pySurfaceDelta:string|undefined;
+        if(reply.status==="succeeded"&&!needsOutput&&missionId!=="general"&&!this.store.replayOnly(missionId)){
+          const extracted=extractSurfaceFromToolOutput({text:reply.stdout,command:authoredSource,evidenceId:pyEvidenceId});
+          if(extracted.length>0){
+            const up=this.store.upsertSurfaceEntries(missionId,extracted);
+            if(up.inserted>0||up.updated>0){
+              const sum=this.store.summarizeMissionSurface(missionId,4);
+              pySurfaceDelta=`+${up.inserted} surface entries (${sum.totalRemaining} untested remaining, ${up.excluded} excluded)`;
+            }
+          }
+        }
         result={
           status:reply.status,
           resultDigest,
           ...(pyEvidenceId?{evidenceId:pyEvidenceId}:{}),
+          ...(pySurfaceDelta?{surfaceLedger:pySurfaceDelta}:{}),
           ...(reply.status==="succeeded"?{stdout:reply.stdout}:(localOperationalProfile(profile)||localLoopbackProfile(profile))?{stderr:reply.stderr}:{errorType,...(missingModule?{missingModule}:{}),...(errorLine?{errorLine}:{})}),
           ...(pyLoopbackHint?{networkHint:pyLoopbackHint}:{}),
           ...(needsOutput?{verification:"missing-output",message:repairMessage}:repairMessage?{message:repairMessage}:{verification:"execution-receipt"}),
@@ -499,6 +563,7 @@ export class OperationalTools {
         retry=(reply.status==="failed"||reply.status==="timed-out"||reply.status==="output-limit"||needsOutput)&&authorized();
       }catch(error){this.store.finishChatPython(missionId,jobId,"unknown",null);throw error;}
       finally{clearInterval(timer);signal?.removeEventListener("abort",stop);}
+      }
     }
     requireTool(current()&&!signal?.aborted&&await this.pinProvider(profile,supervisor,missionId,signal)===modelDigest,"Model route or permission changed before result delivery.");
     this.store.recordAudit({auditId:randomUUID(),missionId,runId:null,category:"validation",action:"chat.operational-result",decision:"allow",reasonCode:"operational-receipt",reason:"Bounded operational result recorded.",decidedAt:new Date().toISOString(),metadata:{tool:name,inputDigest:hashCanonicalValue(args),resultDigest:hashCanonicalValue(result)}});

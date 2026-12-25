@@ -1,6 +1,6 @@
 import { assessmentMenuSchema, buildAssessmentMenuMessages, fieldSurveyMenu, parseAssessmentMenuResponse } from "./assessment-menu.ts";
 import { isFieldWebEvidenceItem } from "../../contracts/field-web.ts";
-import {reportCounters,prepareReportBody,resolveReportCall,resolvePythonProposal,joinReportUsage,compactPriorToolMessages,type Continuation} from "./report-tools.ts";
+import {reportCounters,prepareReportBody,resolveReportCall,resolvePythonProposal,joinReportUsage,boundToolMessagesAtEntry,type Continuation} from "./report-tools.ts";
 import type {UtilityOffer} from "../../mcp/utilities.ts";
 import {hashCanonicalValue} from "../../contracts/canonical.ts";
 import { validateAssessmentCritiqueRequest, validateAssessmentStepRequest } from "../runtime.ts";
@@ -639,8 +639,11 @@ export class ProviderHalAdapter implements HalModelAdapter {
           if(next.unverified&&(!next.retryTool||rounds>=maxRounds)){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"The operational tool did not produce a verified result within the approved attempts. No conclusion was generated from the failed action.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }
-          const priorMessages=offer.operational&&follow?.step.messages.length?compactPriorToolMessages(follow.step.messages):(follow?.step.messages??[]);
-          const accumulated=[...priorMessages,...next.messages];
+          // Keep prior tool rounds strictly append-only (never mutate earlier messages mid-turn)
+          // so provider KV prompt caching stays hot; bound only newly appended oversized outputs once.
+          const priorMessages=follow?.step.messages??[];
+          const boundedNext=offer.operational?boundToolMessagesAtEntry(next.messages):next.messages;
+          const accumulated=[...priorMessages,...boundedNext];
           if(offer.operational&&new TextEncoder().encode(JSON.stringify(accumulated)).byteLength>256*1024){
             return {ok:false,adapterIdentity:this.identity,errorCode:"adapter-error",message:"Operational tool transcript limit reached. Receipts were retained; narrow the next request.",retryable:false,providerUsage:observed?.providerUsage??null,telemetry:{requestCount:execResult.requestCount,latencyMs:execResult.totalLatencyMs,httpStatus:response.status,providerRequestId:safeId(observed?.providerRequestId),streamed:false,rawUsage:reportCounters(observed?.rawUsage)}};
           }

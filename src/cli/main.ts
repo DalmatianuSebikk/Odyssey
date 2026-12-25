@@ -65,7 +65,7 @@ import {
   type RunExecutionOutcome,
 } from "../harness/index.ts";
 import { MonolithStore } from "../monolith/index.ts";
-import { createAdapterSalCritic, type SalCritic } from "../sal/index.ts";
+import { createAdapterSalCritic, SalReviewQueueWorker, type SalCritic } from "../sal/index.ts";
 import { MCP_INFORMATIONAL_CAPABILITY } from "../chandra/policy.ts";
 import { createCatalogueKnowledgeSource, type CatalogueKnowledgeSource } from "../knowledge/catalogue-source.ts";
 import { createMcpInformationalSource, type InformationalResponseSource } from "../knowledge/informational-source.ts";
@@ -2041,28 +2041,65 @@ export async function runCli(
         });
       },
       log: (message) => io.stdout(`${message}\n`),
-      openMission: (missionId, options) => {
-        const bindings=connections.resolve();
-        const {hal,sal}=bindings;
-        const common={configPath:startup.configPath,config:startup.config};
-        const selection:CliHalSelection=hal?{...common,mode:"provider",profile:hal.profile,
-          snapshot:buildEffectiveProviderSnapshot(hal.profile),allowedProviderHosts:[hal.host]}:{...common,mode:"mock"};
-        const approvedOperations=options.workflowToolNames!==undefined&&configured?new OperationalTools(store,{...configured.options,approvedToolNames:options.workflowToolNames}):undefined;
-        const { supervisor, halRuntime, salCritic, knowledgeSource, informationalSource, operationalStatus } = buildPolicyAndRuntime({
-          missionId,
-          allowedFixtureRoots,
-          ...(options.limits === null ? {} : { limits: options.limits }),
-          selection,
+      openMission: (() => {
+        let activeSalQueueState: { readonly critic: SalCritic | null; readonly sharedWithHal: boolean } = {
+          critic: null,
+          sharedWithHal: false,
+        };
+        const salQueueWorker = new SalReviewQueueWorker({
           store,
-          ...(deps ? { deps } : {}),
-          bindings,
-          ...(approvedOperations?{operations:approvedOperations}:{tools:mcpDesk.tools}),
-          ...(options.workflowSkillPins?{workflowSkillPins:options.workflowSkillPins}:{}),
-          sal: options.sal && (!hal||!!sal),
-          salPost: !!options.salPost && (!hal||!!sal),
-          knowledge: options.knowledge === true,
-          informationalMcp: options.informationalMcp ?? null,
+          getCritic: () => activeSalQueueState,
         });
+        return (missionId: string, options: Parameters<import("../web/api.ts").WebDeps["openMission"]>[1]) => {
+          const bindings=connections.resolve();
+          const {hal,sal}=bindings;
+          const common={configPath:startup.configPath,config:startup.config};
+          const selection:CliHalSelection=hal?{...common,mode:"provider",profile:hal.profile,
+            snapshot:buildEffectiveProviderSnapshot(hal.profile),allowedProviderHosts:[hal.host]}:{...common,mode:"mock"};
+          const approvedOperations=options.workflowToolNames!==undefined&&configured?new OperationalTools(store,{...configured.options,approvedToolNames:options.workflowToolNames}):undefined;
+          const { supervisor, halRuntime, salCritic, knowledgeSource, informationalSource, operationalStatus } = buildPolicyAndRuntime({
+            missionId,
+            allowedFixtureRoots,
+            ...(options.limits === null ? {} : { limits: options.limits }),
+            selection,
+            store,
+            ...(deps ? { deps } : {}),
+            bindings,
+            ...(approvedOperations?{operations:approvedOperations}:{tools:mcpDesk.tools}),
+            ...(options.workflowSkillPins?{workflowSkillPins:options.workflowSkillPins}:{}),
+            sal: options.sal && (!hal||!!sal),
+            salPost: !!options.salPost && (!hal||!!sal),
+            knowledge: options.knowledge === true,
+            informationalMcp: options.informationalMcp ?? null,
+          });
+          const salSharedWithHalNow = !!sal && !!hal && sal.connectionId === hal.connectionId && sal.profile.model === hal.profile.model;
+          if (salCritic) {
+            activeSalQueueState = { critic: salCritic, sharedWithHal: salSharedWithHalNow };
+          } else if (selection.mode === "provider" && sal && sal.ready && salSharedWithHalNow) {
+            const bgRuntime = buildPolicyAndRuntime({
+              missionId,
+              allowedFixtureRoots,
+              selection,
+              store,
+              ...(deps ? { deps } : {}),
+              bindings,
+              sal: true,
+            });
+            activeSalQueueState = { critic: bgRuntime.salCritic ?? null, sharedWithHal: true };
+          } else if (selection.mode === "provider" && sal && sal.ready && !salSharedWithHalNow) {
+            const bgRuntime = buildPolicyAndRuntime({
+              missionId,
+              allowedFixtureRoots,
+              selection,
+              store,
+              ...(deps ? { deps } : {}),
+              bindings,
+              sal: true,
+            });
+            activeSalQueueState = { critic: bgRuntime.salCritic ?? null, sharedWithHal: false };
+          } else {
+            activeSalQueueState = { critic: null, sharedWithHal: false };
+          }
         // M3.2B-3: per-consumer context budgets come from the workspace settings when configured there
         // (settings take precedence over serve flags); otherwise from the serve flags. Legacy limits apply
         // when neither is configured. The provider window is, in order, the workspace declaration, the
@@ -2090,6 +2127,7 @@ export async function runCli(
           operationalStatus,
           ...(options.workflowSkillPins?.length?{explicitReferenceIds:validateSkillPins(store,options.workflowSkillPins).flatMap(entry=>entry.manifest.references.map(ref=>ref.referenceId))}:{}),
           ...(salCritic ? { salCritic } : {}),
+          salQueueWorker,
           ...(knowledgeSource ? { knowledgeSource } : {}),
           ...(informationalSource ? { informationalSource } : {}),
           ...(contextConfiguration !== null && contextConfiguration !== undefined ? { contextConfiguration } : {}),
@@ -2127,7 +2165,8 @@ export async function runCli(
           halContextWindowTokens:contextRuntime.providerContextWindowTokens.hal??null,
           allowedCapabilities: supervisor.getPolicy().allowedCapabilities,
         };
-      },
+        };
+      })(),
       planFixtureDir: (directory) => {
         const kinds = registry.listCapabilities().flatMap((capability) => capability.declaration.supportedArtifactKinds);
         const listed = listFixtureDirArtifacts(resolveFixtureDirectory(directory, allowedFixtureRoots) ?? directory, allowedFixtureRoots, kinds);

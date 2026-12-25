@@ -144,10 +144,16 @@ export async function resolvePythonProposal(text:string,offer:UtilityOffer,signa
 
 const INTRA_TURN_COMPACT_THRESHOLD_BYTES = 2048;
 const INTRA_TURN_EXCERPT_CHARS = 900;
+const ENTRY_TOOL_BOUND_BYTES = 6144;
+const ENTRY_TOOL_EXCERPT_CHARS = 4000;
 
-function compactToolContentString(content: string): string {
+function compactToolContentString(
+  content: string,
+  thresholdBytes = INTRA_TURN_COMPACT_THRESHOLD_BYTES,
+  excerptChars = INTRA_TURN_EXCERPT_CHARS,
+): string {
   const originalBytes = new TextEncoder().encode(content).byteLength;
-  if (originalBytes <= INTRA_TURN_COMPACT_THRESHOLD_BYTES) return content;
+  if (originalBytes <= thresholdBytes) return content;
   try {
     const parsed = JSON.parse(content);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -162,13 +168,13 @@ function compactToolContentString(content: string): string {
             : null;
       if (bodyField) {
         const raw = String(rec[bodyField]);
-        const headLen = Math.floor(INTRA_TURN_EXCERPT_CHARS * 0.65);
-        const tailLen = INTRA_TURN_EXCERPT_CHARS - headLen;
-        const excerpt = raw.length > INTRA_TURN_EXCERPT_CHARS
-          ? `${raw.slice(0, headLen)}\n... [AE-35 compacted ${raw.length - INTRA_TURN_EXCERPT_CHARS} chars from earlier step in this turn${typeof rec["evidenceId"] === "string" ? `; full output saved in ${rec["evidenceId"]}` : ""}] ...\n${raw.slice(-tailLen)}`
+        const headLen = Math.floor(excerptChars * 0.65);
+        const tailLen = excerptChars - headLen;
+        const excerpt = raw.length > excerptChars
+          ? `${raw.slice(0, headLen)}\n... [AE-35 compacted ${raw.length - excerptChars} chars${typeof rec["evidenceId"] === "string" ? `; full output saved in ${rec["evidenceId"]}` : ""}] ...\n${raw.slice(-tailLen)}`
           : raw;
         const compact: Record<string, unknown> = {};
-        for (const key of ["status", "exitCode", "server", "tool", "evidenceId", "resultDigest", "errorType", "missingModule", "errorLine", "message", "error", "networkHint"]) {
+        for (const key of ["status", "exitCode", "server", "tool", "evidenceId", "resultDigest", "surfaceLedger", "errorType", "missingModule", "errorLine", "message", "error", "networkHint"]) {
           if (rec[key] !== undefined) compact[key] = rec[key];
         }
         compact[bodyField] = excerpt;
@@ -180,36 +186,32 @@ function compactToolContentString(content: string): string {
   } catch {
     // Non-JSON tool content falls through to bounded excerpt below.
   }
-  const head = content.slice(0, INTRA_TURN_EXCERPT_CHARS);
+  const head = content.slice(0, excerptChars);
   return JSON.stringify({
     excerpt: head,
     ae35CompactedInTurn: { originalBytes, retainedChars: head.length },
   });
 }
 
-/**
- * AE-35 intra-turn compaction: shrink oversized (>2 KiB) tool results from
- * earlier rounds of the same turn so multi-step loops don't resend huge raw
- * outputs on every step (avoiding TPM rate-limit spikes), while leaving small
- * outputs and the current round's fresh tool results untouched.
- */
-export function compactPriorToolMessages(messages: readonly unknown[]): unknown[] {
+function mapToolMessages(
+  messages: readonly unknown[],
+  thresholdBytes: number,
+  excerptChars: number,
+): unknown[] {
   return messages.map((msg) => {
     if (!msg || typeof msg !== "object" || Array.isArray(msg)) return msg;
     const rec = msg as Record<string, unknown>;
-    // OpenAI-compatible tool message: { role: "tool", tool_call_id, content: string }
     if (rec["role"] === "tool" && typeof rec["content"] === "string") {
-      const nextContent = compactToolContentString(rec["content"]);
+      const nextContent = compactToolContentString(rec["content"], thresholdBytes, excerptChars);
       return nextContent === rec["content"] ? msg : { ...rec, content: nextContent };
     }
-    // Anthropic tool_result message: { role: "user", content: [{ type: "tool_result", tool_use_id, content: string }] }
     if (rec["role"] === "user" && Array.isArray(rec["content"])) {
       let changed = false;
       const nextBlocks = rec["content"].map((block) => {
         if (block && typeof block === "object" && !Array.isArray(block)) {
           const b = block as Record<string, unknown>;
           if (b["type"] === "tool_result" && typeof b["content"] === "string") {
-            const nextContent = compactToolContentString(b["content"]);
+            const nextContent = compactToolContentString(b["content"], thresholdBytes, excerptChars);
             if (nextContent !== b["content"]) {
               changed = true;
               return { ...b, content: nextContent };
@@ -222,6 +224,22 @@ export function compactPriorToolMessages(messages: readonly unknown[]): unknown[
     }
     return msg;
   });
+}
+
+/**
+ * Append-only entry bounding: cap oversized (>6 KiB) tool outputs ONCE when
+ * first appended to the turn transcript so prior rounds are never mutated
+ * retroactively and provider KV prompt caching stays hot across all rounds.
+ */
+export function boundToolMessagesAtEntry(messages: readonly unknown[]): unknown[] {
+  return mapToolMessages(messages, ENTRY_TOOL_BOUND_BYTES, ENTRY_TOOL_EXCERPT_CHARS);
+}
+
+/**
+ * AE-35 intra-turn compaction helper (retained for explicit compaction callers).
+ */
+export function compactPriorToolMessages(messages: readonly unknown[]): unknown[] {
+  return mapToolMessages(messages, INTRA_TURN_COMPACT_THRESHOLD_BYTES, INTRA_TURN_EXCERPT_CHARS);
 }
 
 // Providers may return arbitrary debugging material beside the actual counters.

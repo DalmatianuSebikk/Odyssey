@@ -62,6 +62,26 @@ import {
   type UsageRecord,
   MISSION_FAMILIES,
   type MissionFamily,
+  buildSurfaceTargetKey,
+  matchesMissionExclusion,
+  summarizeSurfaceLedger,
+  type MissionExclusionInput,
+  type MissionExclusionKind,
+  type MissionExclusionRecord,
+  type SurfaceEntryKind,
+  type SurfaceEntryRecord,
+  type SurfaceEntryStatus,
+  type SurfaceEntryUpsert,
+  type SurfaceLedgerSummary,
+  SAL_QUEUE_MAX_PENDING_PER_MISSION,
+  summarizeSalQueueItems,
+  type SalQueueCompletionInput,
+  type SalQueueItemInput,
+  type SalQueueItemKind,
+  type SalQueueItemRecord,
+  type SalQueueStatus,
+  type SalQueueSummary,
+  type SalQueueVerdict,
 } from "../contracts/index.ts";
 import { MonolithPersistenceError } from "./errors.ts";
 import { assertAssessmentFormat, EngagementLedger } from "./engagement.ts";
@@ -495,6 +515,64 @@ CREATE TABLE IF NOT EXISTS conversation_failed_attempts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_conv_failed_attempts ON conversation_failed_attempts(mission_id, conversation_id, after_sequence, created_at);
+
+CREATE TABLE IF NOT EXISTS mission_exclusions (
+  exclusion_id TEXT PRIMARY KEY,
+  mission_id TEXT NOT NULL REFERENCES missions(mission_id),
+  kind TEXT NOT NULL,
+  pattern TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  source TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(mission_id, kind, pattern)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mission_exclusions ON mission_exclusions(mission_id, kind);
+
+CREATE TABLE IF NOT EXISTS mission_surface_entries (
+  mission_id TEXT NOT NULL REFERENCES missions(mission_id),
+  target_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  path TEXT NOT NULL,
+  method TEXT NOT NULL,
+  input_name TEXT,
+  status TEXT NOT NULL,
+  evidence_id TEXT,
+  note TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (mission_id, target_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mission_surface_status ON mission_surface_entries(mission_id, status, kind);
+
+CREATE TABLE IF NOT EXISTS sal_review_queue (
+  queue_id TEXT PRIMARY KEY,
+  mission_id TEXT NOT NULL REFERENCES missions(mission_id),
+  item_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  claimed_severity TEXT,
+  evidence_summary TEXT NOT NULL,
+  evidence_ids_json TEXT NOT NULL,
+  triage_reason TEXT NOT NULL,
+  triage_posterior REAL,
+  cvss_vector TEXT,
+  cvss_score REAL,
+  status TEXT NOT NULL,
+  verdict TEXT,
+  recommended_severity TEXT,
+  sal_cvss_vector TEXT,
+  sal_cvss_score REAL,
+  sal_rationale TEXT,
+  suggested_check TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT,
+  UNIQUE(mission_id, item_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sal_queue_status ON sal_review_queue(mission_id, status, created_at);
 
 CREATE TABLE IF NOT EXISTS usage_records (
   usage_id TEXT PRIMARY KEY,
@@ -3491,6 +3569,458 @@ export class MonolithStore {
       wrapStorageError(error, `Failed to list the reviews of extension ${extensionId}`);
     }
   }
+
+  // ----- Mission Surface & Exclusion Ledger (shared across Chat & Field-Web) -----
+
+  /** Record an explicit operator or scope exclusion and retro-mark matching surface entries as `excluded`. */
+  recordMissionExclusion(
+    missionId: MissionId,
+    input: MissionExclusionInput,
+    now: IsoTimestamp = new Date().toISOString(),
+  ): MissionExclusionRecord {
+    this.assertOpen();
+    const pattern = input.pattern.trim();
+    const exclusionId = deriveStableId("excl", [missionId, input.kind, pattern.toLowerCase()]);
+    try {
+      this.db.run(
+        `INSERT INTO mission_exclusions (exclusion_id, mission_id, kind, pattern, reason, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(mission_id, kind, pattern) DO UPDATE SET
+           reason = excluded.reason,
+           source = excluded.source`,
+        exclusionId,
+        missionId,
+        input.kind,
+        pattern,
+        input.reason.slice(0, 400),
+        input.source,
+        now,
+      );
+      // Retroactively mark existing discovered entries matching this exclusion.
+      const exclusions = this.listMissionExclusions(missionId);
+      const entries = this.listSurfaceEntries(missionId);
+      for (const entry of entries) {
+        if (entry.status === "excluded") continue;
+        if (matchesMissionExclusion(entry, exclusions)) {
+          this.db.run(
+            `UPDATE mission_surface_entries SET status = 'excluded', updated_at = ?
+             WHERE mission_id = ? AND target_key = ?`,
+            now,
+            missionId,
+            entry.targetKey,
+          );
+        }
+      }
+      return {
+        exclusionId,
+        missionId,
+        kind: input.kind,
+        pattern,
+        reason: input.reason.slice(0, 400),
+        source: input.source,
+        createdAt: now,
+      };
+    } catch (error) {
+      wrapStorageError(error, `Failed to record mission exclusion for ${missionId}`);
+    }
+  }
+
+  /** List active operator/scope exclusions for one mission. */
+  listMissionExclusions(missionId: MissionId): readonly MissionExclusionRecord[] {
+    this.assertOpen();
+    try {
+      const rows = this.db
+        .query<{
+          exclusion_id: string;
+          mission_id: string;
+          kind: string;
+          pattern: string;
+          reason: string;
+          source: string;
+          created_at: string;
+        }>(
+          "SELECT exclusion_id, mission_id, kind, pattern, reason, source, created_at FROM mission_exclusions WHERE mission_id = ? ORDER BY created_at ASC",
+        )
+        .all(missionId);
+      return rows.map((row) => ({
+        exclusionId: row.exclusion_id,
+        missionId: row.mission_id as MissionId,
+        kind: row.kind as MissionExclusionKind,
+        pattern: row.pattern,
+        reason: row.reason,
+        source: row.source as MissionExclusionRecord["source"],
+        createdAt: row.created_at as IsoTimestamp,
+      }));
+    } catch (error) {
+      wrapStorageError(error, `Failed to list mission exclusions for ${missionId}`);
+    }
+  }
+
+  /**
+   * Upsert discovered/tested/skipped surface entries in one atomic SQLite
+   * transaction. Status precedence preserves progress:
+   * - Matching any active mission exclusion always forces `excluded`.
+   * - `tested` is never downgraded back to `discovered`.
+   */
+  upsertSurfaceEntries(
+    missionId: MissionId,
+    entries: readonly SurfaceEntryUpsert[],
+    now: IsoTimestamp = new Date().toISOString(),
+  ): { readonly inserted: number; readonly updated: number; readonly excluded: number } {
+    this.assertOpen();
+    if (entries.length === 0) return { inserted: 0, updated: 0, excluded: 0 };
+    try {
+      const exclusions = this.listMissionExclusions(missionId);
+      let inserted = 0;
+      let updated = 0;
+      let excluded = 0;
+      const selectExisting = this.db.query<{ status: string; evidence_id: string | null }>(
+        "SELECT status, evidence_id FROM mission_surface_entries WHERE mission_id = ? AND target_key = ?",
+      );
+      const insertStmt = this.db.query(
+        `INSERT INTO mission_surface_entries
+           (mission_id, target_key, kind, origin, path, method, input_name, status, evidence_id, note, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const updateStmt = this.db.query(
+        `UPDATE mission_surface_entries
+           SET status = ?, evidence_id = COALESCE(?, evidence_id), note = COALESCE(?, note), updated_at = ?
+         WHERE mission_id = ? AND target_key = ?`,
+      );
+
+      const tx = this.db.transaction(() => {
+        for (const item of entries) {
+          const origin = item.origin.trim().toLowerCase().replace(/\/+$/, "");
+          const method = (item.method ?? "GET").trim().toUpperCase();
+          const targetKey = buildSurfaceTargetKey({
+            kind: item.kind,
+            origin,
+            path: item.path,
+            method,
+            inputName: item.inputName ?? null,
+          });
+          const matchedExcl = matchesMissionExclusion(item, exclusions);
+          const effectiveStatus: SurfaceEntryStatus = matchedExcl ? "excluded" : item.status;
+          if (matchedExcl) excluded++;
+
+          const existing = selectExisting.get(missionId, targetKey);
+          if (!existing) {
+            insertStmt.run(
+              missionId,
+              targetKey,
+              item.kind,
+              origin,
+              item.path.slice(0, 512),
+              method,
+              item.inputName ? item.inputName.slice(0, 128) : null,
+              effectiveStatus,
+              item.evidenceId ?? null,
+              item.note ? item.note.slice(0, 240) : null,
+              now,
+            );
+            inserted++;
+          } else {
+            // Preserve `tested` over `discovered`; always let `excluded` win.
+            const nextStatus: SurfaceEntryStatus =
+              effectiveStatus === "excluded"
+                ? "excluded"
+                : existing.status === "tested" && effectiveStatus === "discovered"
+                  ? "tested"
+                  : effectiveStatus;
+            if (nextStatus !== existing.status || (item.evidenceId && item.evidenceId !== existing.evidence_id)) {
+              updateStmt.run(
+                nextStatus,
+                item.evidenceId ?? null,
+                item.note ? item.note.slice(0, 240) : null,
+                now,
+                missionId,
+                targetKey,
+              );
+              updated++;
+            }
+          }
+        }
+      });
+      tx();
+      return { inserted, updated, excluded };
+    } catch (error) {
+      wrapStorageError(error, `Failed to upsert surface entries for ${missionId}`);
+    }
+  }
+
+  /** List persisted surface entries for a mission (optionally filtered by status/kind). */
+  listSurfaceEntries(
+    missionId: MissionId,
+    filter?: { readonly status?: SurfaceEntryStatus; readonly kind?: SurfaceEntryKind; readonly limit?: number },
+  ): readonly SurfaceEntryRecord[] {
+    this.assertOpen();
+    try {
+      const clauses = ["mission_id = ?"];
+      const params: (string | number)[] = [missionId];
+      if (filter?.status) {
+        clauses.push("status = ?");
+        params.push(filter.status);
+      }
+      if (filter?.kind) {
+        clauses.push("kind = ?");
+        params.push(filter.kind);
+      }
+      const limitClause = filter?.limit ? ` LIMIT ${Math.max(1, Math.min(2000, Math.floor(filter.limit)))}` : "";
+      const rows = this.db
+        .query<{
+          mission_id: string;
+          target_key: string;
+          kind: string;
+          origin: string;
+          path: string;
+          method: string;
+          input_name: string | null;
+          status: string;
+          evidence_id: string | null;
+          note: string | null;
+          updated_at: string;
+        }>(
+          `SELECT mission_id, target_key, kind, origin, path, method, input_name, status, evidence_id, note, updated_at
+           FROM mission_surface_entries WHERE ${clauses.join(" AND ")} ORDER BY updated_at ASC${limitClause}`,
+        )
+        .all(...params);
+      return rows.map((row) => ({
+        missionId: row.mission_id as MissionId,
+        targetKey: row.target_key,
+        kind: row.kind as SurfaceEntryKind,
+        origin: row.origin,
+        path: row.path,
+        method: row.method,
+        inputName: row.input_name,
+        status: row.status as SurfaceEntryStatus,
+        evidenceId: row.evidence_id,
+        note: row.note,
+        updatedAt: row.updated_at as IsoTimestamp,
+      }));
+    } catch (error) {
+      wrapStorageError(error, `Failed to list surface entries for ${missionId}`);
+    }
+  }
+
+  /** Build a compact AE-35 surface & exclusion summary for one mission. */
+  summarizeMissionSurface(missionId: MissionId, maxNextUntested = 12): SurfaceLedgerSummary {
+    const entries = this.listSurfaceEntries(missionId);
+    const exclusions = this.listMissionExclusions(missionId);
+    return summarizeSurfaceLedger(missionId, entries, exclusions, maxNextUntested);
+  }
+
+  // ----- Asynchronous SAL Verification Queue -----
+
+  /** Enqueue one unverified finding or hypothesis for background SAL review (deduplicated per mission). */
+  enqueueSalReviewItem(
+    missionId: MissionId,
+    input: SalQueueItemInput,
+    now: IsoTimestamp = new Date().toISOString(),
+  ): { readonly enqueued: boolean; readonly item: SalQueueItemRecord | null } {
+    this.assertOpen();
+    const itemKey = input.itemKey.trim().toLowerCase().slice(0, 160);
+    const queueId = deriveStableId("salq", [missionId, itemKey]);
+    try {
+      const existing = this.db
+        .query<{ queue_id: string; status: string }>(
+          "SELECT queue_id, status FROM sal_review_queue WHERE mission_id = ? AND item_key = ?",
+        )
+        .get(missionId, itemKey);
+      if (existing) {
+        return { enqueued: false, item: this.getSalReviewItem(existing.queue_id) };
+      }
+      const pendingCount = this.db
+        .query<{ cnt: number }>(
+          "SELECT COUNT(*) AS cnt FROM sal_review_queue WHERE mission_id = ? AND status IN ('queued', 'running')",
+        )
+        .get(missionId)?.cnt ?? 0;
+      if (pendingCount >= SAL_QUEUE_MAX_PENDING_PER_MISSION) {
+        return { enqueued: false, item: null };
+      }
+      this.db.run(
+        `INSERT INTO sal_review_queue (
+           queue_id, mission_id, item_key, kind, title, claimed_severity,
+           evidence_summary, evidence_ids_json, triage_reason, triage_posterior,
+           cvss_vector, cvss_score, status, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+        queueId,
+        missionId,
+        itemKey,
+        input.kind,
+        input.title.slice(0, 200),
+        input.claimedSeverity,
+        input.evidenceSummary.slice(0, 1500),
+        JSON.stringify(input.evidenceIds.slice(0, 12)),
+        input.triageReason.slice(0, 400),
+        input.triagePosterior,
+        input.cvssVector,
+        input.cvssScore,
+        now,
+        now,
+      );
+      return { enqueued: true, item: this.getSalReviewItem(queueId) };
+    } catch (error) {
+      wrapStorageError(error, `Failed to enqueue SAL review item for ${missionId}`);
+    }
+  }
+
+  getSalReviewItem(queueId: string): SalQueueItemRecord | null {
+    this.assertOpen();
+    try {
+      const row = this.db
+        .query<Record<string, unknown>>("SELECT * FROM sal_review_queue WHERE queue_id = ?")
+        .get(queueId);
+      return row ? mapSalQueueRow(row) : null;
+    } catch (error) {
+      wrapStorageError(error, `Failed to read SAL queue item ${queueId}`);
+    }
+  }
+
+  /** Atomically claim the oldest queued item (optionally scoped to one mission). */
+  claimNextSalReviewItem(
+    missionId?: MissionId,
+    now: IsoTimestamp = new Date().toISOString(),
+  ): SalQueueItemRecord | null {
+    this.assertOpen();
+    try {
+      const tx = this.db.transaction(() => {
+        const row = missionId
+          ? this.db
+              .query<{ queue_id: string }>(
+                "SELECT queue_id FROM sal_review_queue WHERE mission_id = ? AND status = 'queued' ORDER BY created_at ASC LIMIT 1",
+              )
+              .get(missionId)
+          : this.db
+              .query<{ queue_id: string }>(
+                "SELECT queue_id FROM sal_review_queue WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1",
+              )
+              .get();
+        if (!row) return null;
+        this.db.run(
+          "UPDATE sal_review_queue SET status = 'running', updated_at = ? WHERE queue_id = ? AND status = 'queued'",
+          now,
+          row.queue_id,
+        );
+        return this.getSalReviewItem(row.queue_id);
+      });
+      return tx();
+    } catch (error) {
+      wrapStorageError(error, "Failed to claim next SAL review item");
+    }
+  }
+
+  completeSalReviewItem(
+    queueId: string,
+    completion: SalQueueCompletionInput,
+    now: IsoTimestamp = new Date().toISOString(),
+  ): SalQueueItemRecord | null {
+    this.assertOpen();
+    try {
+      this.db.run(
+        `UPDATE sal_review_queue
+         SET status = 'completed', verdict = ?, recommended_severity = ?,
+             sal_cvss_vector = ?, sal_cvss_score = ?, sal_rationale = ?,
+             suggested_check = ?, updated_at = ?, completed_at = ?
+         WHERE queue_id = ?`,
+        completion.verdict,
+        completion.recommendedSeverity,
+        completion.salCvssVector,
+        completion.salCvssScore,
+        completion.salRationale.slice(0, 600),
+        completion.suggestedCheck ? completion.suggestedCheck.slice(0, 240) : null,
+        now,
+        now,
+        queueId,
+      );
+      return this.getSalReviewItem(queueId);
+    } catch (error) {
+      wrapStorageError(error, `Failed to complete SAL queue item ${queueId}`);
+    }
+  }
+
+  failSalReviewItem(
+    queueId: string,
+    reason: string,
+    requeue = false,
+    now: IsoTimestamp = new Date().toISOString(),
+  ): void {
+    this.assertOpen();
+    try {
+      this.db.run(
+        `UPDATE sal_review_queue
+         SET status = ?, sal_rationale = ?, updated_at = ?
+         WHERE queue_id = ?`,
+        requeue ? "queued" : "failed",
+        reason.slice(0, 400),
+        now,
+        queueId,
+      );
+    } catch (error) {
+      wrapStorageError(error, `Failed to update SAL queue item ${queueId}`);
+    }
+  }
+
+  listSalReviewQueue(
+    missionId: MissionId,
+    status?: SalQueueStatus,
+  ): readonly SalQueueItemRecord[] {
+    this.assertOpen();
+    try {
+      const rows = status
+        ? this.db
+            .query<Record<string, unknown>>(
+              "SELECT * FROM sal_review_queue WHERE mission_id = ? AND status = ? ORDER BY created_at ASC",
+            )
+            .all(missionId, status)
+        : this.db
+            .query<Record<string, unknown>>(
+              "SELECT * FROM sal_review_queue WHERE mission_id = ? ORDER BY created_at ASC",
+            )
+            .all(missionId);
+      return rows.map(mapSalQueueRow);
+    } catch (error) {
+      wrapStorageError(error, `Failed to list SAL review queue for ${missionId}`);
+    }
+  }
+
+  summarizeSalReviewQueue(missionId: MissionId): SalQueueSummary {
+    return summarizeSalQueueItems(missionId, this.listSalReviewQueue(missionId));
+  }
+}
+
+function mapSalQueueRow(row: Record<string, unknown>): SalQueueItemRecord {
+  let evidenceIds: string[] = [];
+  try {
+    const parsed = JSON.parse(String(row["evidence_ids_json"] ?? "[]"));
+    if (Array.isArray(parsed)) evidenceIds = parsed.filter((x): x is string => typeof x === "string");
+  } catch {
+    evidenceIds = [];
+  }
+  return {
+    queueId: String(row["queue_id"]),
+    missionId: String(row["mission_id"]) as MissionId,
+    itemKey: String(row["item_key"]),
+    kind: String(row["kind"]) as SalQueueItemKind,
+    title: String(row["title"]),
+    claimedSeverity: typeof row["claimed_severity"] === "string" ? row["claimed_severity"] : null,
+    evidenceSummary: String(row["evidence_summary"] ?? ""),
+    evidenceIds,
+    triageReason: String(row["triage_reason"] ?? ""),
+    triagePosterior: typeof row["triage_posterior"] === "number" ? row["triage_posterior"] : null,
+    cvssVector: typeof row["cvss_vector"] === "string" ? row["cvss_vector"] : null,
+    cvssScore: typeof row["cvss_score"] === "number" ? row["cvss_score"] : null,
+    status: String(row["status"]) as SalQueueStatus,
+    verdict: typeof row["verdict"] === "string" ? (row["verdict"] as SalQueueVerdict) : null,
+    recommendedSeverity:
+      typeof row["recommended_severity"] === "string" ? row["recommended_severity"] : null,
+    salCvssVector: typeof row["sal_cvss_vector"] === "string" ? row["sal_cvss_vector"] : null,
+    salCvssScore: typeof row["sal_cvss_score"] === "number" ? row["sal_cvss_score"] : null,
+    salRationale: typeof row["sal_rationale"] === "string" ? row["sal_rationale"] : null,
+    suggestedCheck: typeof row["suggested_check"] === "string" ? row["suggested_check"] : null,
+    createdAt: String(row["created_at"]) as IsoTimestamp,
+    updatedAt: String(row["updated_at"]) as IsoTimestamp,
+    completedAt: typeof row["completed_at"] === "string" ? (row["completed_at"] as IsoTimestamp) : null,
+  };
 }
 
 export type { ContextLimits };

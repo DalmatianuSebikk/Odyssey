@@ -12,6 +12,7 @@ import {
   deriveAssessmentRevisionId,
   deriveStableId,
   evidenceReferenceFromRecord,
+  extractSurfaceFromFieldAcquisition,
   hashCanonicalValue,
   type AssessmentRevisionRecord,
   type EvidenceRecord,
@@ -19,6 +20,7 @@ import {
   type HypothesisRecord,
   type IsoTimestamp,
   type RunRecord,
+  type SurfaceLedgerSummary,
 } from "../contracts/index.ts";
 import { engagementMissionFamily, type EngagementRevision } from "../contracts/engagement.ts";
 import { isFieldWebEvidenceItem, parseFieldWebAcquisition, type FieldWebAcquisition } from "../contracts/field-web.ts";
@@ -29,6 +31,8 @@ import {
   MEAN,
   deriveEvidenceDependencies,
   summarizeEvidenceDependencies,
+  triageFindings,
+  type FindingTriageReport,
 } from "../reasoning/index.ts";
 import { commitHeuristicEvaluation } from "./heuristic-workflow.ts";
 import { calculationRequestAudit, runRequestedCalculationsStep } from "./calculation-workflow.ts";
@@ -52,8 +56,11 @@ export interface SalRedTeamCritique {
   readonly verifiedExecutionsCount: number;
   readonly corroboratedHypotheses: readonly string[];
   readonly unverifiedReportClaims: readonly string[];
+  readonly rejectedFalsePositives: readonly string[];
   readonly untestedAttackSurface: readonly string[];
   readonly brierCalibrationProxy: number | null;
+  readonly bayesianBrierLoss: number | null;
+  readonly triageReport: FindingTriageReport;
   readonly verdict: "corroborated" | "needs-poc-verification" | "insufficient-evidence";
 }
 
@@ -161,6 +168,7 @@ export function syncFieldWebCognition(input: {
   readonly hypothesisCount: number;
   readonly calculationPersisted: boolean;
   readonly dependencySummary: ReturnType<typeof summarizeEvidenceDependencies>;
+  readonly surfaceSummary: SurfaceLedgerSummary;
 } {
   const { store, supervisor, run, engagement, now } = input;
   const missionId = run.missionId;
@@ -170,13 +178,42 @@ export function syncFieldWebCognition(input: {
   const verifiedToolEvidence = allEvidence.filter(isVerifiedToolExecution);
   const existing = store.listReasoningRecords(missionId, run.runId);
 
+  // Sync field scope exclusions & discovered surface into the shared MONOLITH Surface Ledger (< 2 ms).
+  if (engagement.fieldScope?.excludePaths.length) {
+    for (const excludePath of engagement.fieldScope.excludePaths) {
+      store.recordMissionExclusion(
+        missionId,
+        {
+          kind: "path-prefix",
+          pattern: excludePath,
+          reason: "Excluded by field-web engagement scope.",
+          source: "field-scope",
+        },
+        now,
+      );
+    }
+  }
+  if (observed.length > 0) {
+    const surfaceBatch = observed.flatMap(({ item, acquisition }) =>
+      extractSurfaceFromFieldAcquisition(acquisition, item.evidenceId),
+    );
+    if (surfaceBatch.length > 0) {
+      store.upsertSurfaceEntries(missionId, surfaceBatch, now);
+    }
+  }
+
   if (observed.length === 0) {
     const dep = summarizeEvidenceDependencies({
       evidence: allEvidence.map((item) => ({ evidenceId: item.evidenceId, contentHash: item.contentHash, sourceId: item.provenance.sourceId })),
       report: deriveEvidenceDependencies(missionId, existing),
       maxExamples: 4,
     });
-    return { hypothesisCount: 0, calculationPersisted: false, dependencySummary: dep };
+    return {
+      hypothesisCount: 0,
+      calculationPersisted: false,
+      dependencySummary: dep,
+      surfaceSummary: store.summarizeMissionSurface(missionId),
+    };
   }
 
   const primaryDigest = hashCanonicalValue({
@@ -379,13 +416,15 @@ export function syncFieldWebCognition(input: {
     hypothesisCount: specs.length,
     calculationPersisted,
     dependencySummary,
+    surfaceSummary: store.summarizeMissionSurface(missionId),
   };
 }
 
 /**
  * Independent SAL Red-Team Critic over a `field-web` survey's evidence & HAL report.
- * Rejects unverified vulnerability claims, flags untested JS sinks/hidden inputs/5xx faults,
- * and computes a deterministic corroboration Brier proxy.
+ * Runs Odyssey's deterministic Bayesian Finding Triage Engine (`triageFindings`)
+ * to reject public-by-design false positives, cap inflated severities, flag
+ * unverified high-impact claims and untested surface, and compute exact Brier loss.
  */
 export function critiqueFieldWebFindings(input: {
   readonly evidence: readonly EvidenceRecord[];
@@ -396,9 +435,22 @@ export function critiqueFieldWebFindings(input: {
   const verifiedExecutions = input.evidence.filter(isVerifiedToolExecution);
   const corroboratedHypotheses: string[] = [];
   const unverifiedReportClaims: string[] = [];
+  const rejectedFalsePositives: string[] = [];
   const untestedAttackSurface: string[] = [];
+  const knownPublicPaths = new Set<string>();
+  const committedEvidenceIds = new Set<string>(input.evidence.map((e) => e.evidenceId));
 
   for (const { acquisition } of observed) {
+    if (acquisition.status === 200 && !acquisition.sensitive) {
+      for (const link of acquisition.links) {
+        if (!link.inScope) continue;
+        try {
+          knownPublicPaths.add(new URL(link.target).pathname);
+        } catch {
+          // Ignore malformed link.
+        }
+      }
+    }
     if (acquisition.sensitive) {
       corroboratedHypotheses.push(`Sensitive path ${acquisition.origin}${acquisition.path} returned HTTP ${acquisition.status}`);
     }
@@ -414,28 +466,49 @@ export function critiqueFieldWebFindings(input: {
   }
 
   const reportFindings = input.report?.findings ?? [];
-  const highImpactClaimRe = /\b(?:rce|sql\s*injection|sqli|xss|ssrf|idor|bola|bypass|exploit|0-day|zero-day|command\s*injection|path\s*traversal|lfi|csrf)\b/i;
-  for (const finding of reportFindings) {
-    const text = `${finding.title} ${finding.evidence}`;
-    if (highImpactClaimRe.test(text) && verifiedExecutions.length === 0) {
-      unverifiedReportClaims.push(`Claim "${finding.title.slice(0, 80)}" lacks a committed Docker Python/shell PoC receipt.`);
-    } else if (verifiedExecutions.length > 0 && finding.evidence.trim().length > 0) {
-      corroboratedHypotheses.push(`Corroborated finding: ${finding.title.slice(0, 80)}`);
+  const triageReport = triageFindings(
+    reportFindings.map((finding, index) => ({
+      id: `R-${index + 1}`,
+      title: finding.title,
+      claimedSeverity: finding.severity,
+      evidence: finding.evidence,
+    })),
+    {
+      verifiedToolExecutionsCount: verifiedExecutions.length,
+      committedEvidenceIds,
+      knownPublicPaths,
+    },
+  );
+
+  for (const triaged of triageReport.findings) {
+    if (triaged.verdict === "false-positive-public-content" || triaged.verdict === "business-context-required") {
+      const msg = `False-positive / business-intent gate: "${triaged.title.slice(0, 80)}" (${triaged.claimedSeverity} -> ${triaged.recommendedSeverity}, P=${triaged.posteriorProbability}): ${triaged.reasons[0] ?? "Public content is not a vulnerability."}`;
+      rejectedFalsePositives.push(msg);
+      unverifiedReportClaims.push(msg);
+    } else if (triaged.verdict === "needs-poc-verification") {
+      unverifiedReportClaims.push(
+        `Claim "${triaged.title.slice(0, 80)}" lacks a committed Docker Python/shell PoC receipt (P=${triaged.posteriorProbability}, cap=${triaged.recommendedSeverity}).`,
+      );
+    } else if (triaged.verdict === "severity-inflated") {
+      const msg = `Severity inflated: "${triaged.title.slice(0, 80)}" (${triaged.claimedSeverity} -> ${triaged.recommendedSeverity}, P=${triaged.posteriorProbability}): ${triaged.reasons[0] ?? "Downgrade severity."}`;
+      rejectedFalsePositives.push(msg);
+      unverifiedReportClaims.push(msg);
+    } else {
+      corroboratedHypotheses.push(
+        `Corroborated finding (${triaged.recommendedSeverity}, P=${triaged.posteriorProbability}): ${triaged.title.slice(0, 80)}`,
+      );
     }
   }
 
-  // Deterministic Brier calibration proxy when HAL has made concrete findings:
-  // squared error between claimed confidence (1.0 per finding) and deterministic corroboration (1 or 0).
+  // Preserve brierCalibrationProxy (binary corroboration squared error) alongside exact Bayesian dataset Brier loss.
   let brierCalibrationProxy: number | null = null;
-  if (reportFindings.length > 0) {
-    const sumSq = reportFindings.reduce((acc, finding) => {
-      const text = `${finding.title} ${finding.evidence}`;
-      const corroborated = (!highImpactClaimRe.test(text) && finding.evidence.trim().length > 0) || (verifiedExecutions.length > 0 && finding.evidence.trim().length > 0);
-      const outcome = corroborated ? 1 : 0;
+  if (triageReport.findings.length > 0) {
+    const sumSq = triageReport.findings.reduce((acc, triaged) => {
+      const outcome = triaged.verdict === "corroborated" ? 1 : 0;
       const err = 1 - outcome;
       return acc + err * err;
     }, 0);
-    brierCalibrationProxy = Math.round((sumSq / reportFindings.length) * 1000) / 1000;
+    brierCalibrationProxy = Math.round((sumSq / triageReport.findings.length) * 1000) / 1000;
   }
 
   const verdict: SalRedTeamCritique["verdict"] =
@@ -451,8 +524,11 @@ export function critiqueFieldWebFindings(input: {
     verifiedExecutionsCount: verifiedExecutions.length,
     corroboratedHypotheses: corroboratedHypotheses.slice(0, 12),
     unverifiedReportClaims: unverifiedReportClaims.slice(0, 12),
+    rejectedFalsePositives: rejectedFalsePositives.slice(0, 12),
     untestedAttackSurface: untestedAttackSurface.slice(0, 12),
     brierCalibrationProxy,
+    bayesianBrierLoss: triageReport.meanBrierLoss,
+    triageReport,
     verdict,
   };
 }

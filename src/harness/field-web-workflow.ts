@@ -506,6 +506,7 @@ export function compileFieldStep(input: {
       })
     : undefined;
   const salCritique = critiqueFieldWebFindings({ evidence: allRunEvidence, report: report ?? null, now });
+  const surfaceLedger = store.summarizeMissionSurface(missionId, 8);
   const stateFor = (surface: FieldPythonState | null, offerLimit: number) => JSON.stringify({
     requiredAnalysis: engagement.requiredAnalysis === true,
     analysisSatisfied,
@@ -525,7 +526,12 @@ export function compileFieldStep(input: {
       rationale: item.rationale?.slice(0, 500) ?? "", concern: concerns.find(concern => concern.step === item.sequence && concern.kind === "review")?.state ?? "none" })),
     verified,
     attemptedSources: surface?.attemptedSources ?? [],
-    ...(salCritique.observationsCount > 0 ? { salCritique: { verdict: salCritique.verdict, unverifiedReportClaims: salCritique.unverifiedReportClaims.slice(0, 4), untestedAttackSurface: salCritique.untestedAttackSurface.slice(0, 4), brierCalibrationProxy: salCritique.brierCalibrationProxy } } : {}),
+    ...(surfaceLedger.urls.total > 0 || surfaceLedger.forms.total > 0 || surfaceLedger.inputs.total > 0 || surfaceLedger.exclusions.length > 0
+      ? { surfaceLedger: { urls: surfaceLedger.urls, forms: surfaceLedger.forms, inputs: surfaceLedger.inputs, apiEndpoints: surfaceLedger.apiEndpoints, totalRemaining: surfaceLedger.totalRemaining, exclusions: surfaceLedger.exclusions.slice(0, 8), nextUntested: surfaceLedger.nextUntested.slice(0, 6) } }
+      : {}),
+    ...(salCritique.observationsCount > 0
+      ? { salCritique: { verdict: salCritique.verdict, unverifiedReportClaims: salCritique.unverifiedReportClaims.slice(0, 4), rejectedFalsePositives: salCritique.rejectedFalsePositives.slice(0, 4), untestedAttackSurface: salCritique.untestedAttackSurface.slice(0, 4), brierCalibrationProxy: salCritique.brierCalibrationProxy, bayesianBrierLoss: salCritique.bayesianBrierLoss } }
+      : {}),
     ...(surface ? { python: surface } : {}),
     ...(report ? { report } : {}),
   });

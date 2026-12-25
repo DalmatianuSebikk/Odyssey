@@ -26,3 +26,7 @@ export * from "./statistical.ts";
 
 // M3.1C modular heuristic runtime (consumes the primitives above).
 export * from "./heuristic/index.ts";
+
+// Deterministic finding triage, CVSS v3.1 calculator & anti-false-positive gate.
+export * from "./cvss.ts";
+export * from "./finding-triage.ts";

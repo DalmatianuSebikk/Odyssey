@@ -111,7 +111,10 @@ const SESSION_EXEC_RUNNER = String.raw`import json,os,subprocess,sys
 p=json.load(sys.stdin)
 env=dict(PATH="/usr/local/bin:/usr/bin:/bin:/odyssey-tools/bin",HOME="/tmp",TMPDIR="/tmp",PYTHONPATH="/odyssey-tools/py")
 t=max(0.1,min(600.0,float(p["timeoutMs"])/1000.0))
-cmd=["/bin/sh","-c",p["command"]] if "command" in p else ["/usr/local/bin/python3","-I","-S","-B","-c",__CHILD__]
+# The child Python runs with -B (without -I/-S) so the image's pre-installed site-packages
+# (requests, beautifulsoup4) and PYTHONPATH=/odyssey-tools/py both import cleanly on call #1,
+# while SESSION_EXEC_RUNNER itself keeps -I -S -B (matching disposable worker semantics below).
+cmd=["/bin/sh","-c",p["command"]] if "command" in p else ["/usr/local/bin/python3","-B","-c",__CHILD__]
 stdin_data=None if "command" in p else json.dumps(p,ensure_ascii=False).encode("utf-8")
 try:
     proc=subprocess.run(cmd,input=stdin_data,env=env,cwd="/tmp",timeout=t)

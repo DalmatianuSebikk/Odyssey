@@ -9,6 +9,10 @@ export type HarnessStatusTopic="mission"|"tools"|"workflows"|"extensions"|"overv
 export function currentScope(store:MonolithStore,missionId:string,linkedRunId:string|null=null){
   const mission=store.getMission(missionId);
   const replayOnly=store.replayOnly(missionId);
+  const surface=mission&&missionId!=="general"?store.summarizeMissionSurface(missionId,10):null;
+  const hasSurface=!!surface&&(surface.urls.total>0||surface.forms.total>0||surface.inputs.total>0||surface.apiEndpoints.total>0||surface.exclusions.length>0);
+  const salQueue=mission&&missionId!=="general"?store.summarizeSalReviewQueue(missionId):null;
+  const hasSalQueue=!!salQueue&&(salQueue.pending+salQueue.running+salQueue.completed>0);
   return {
     scope:missionId==="general"?"general-chat":"selected-mission",
     family:mission?.missionFamily&&MISSION_FAMILIES.includes(mission.missionFamily)?mission.missionFamily:null,
@@ -18,6 +22,8 @@ export function currentScope(store:MonolithStore,missionId:string,linkedRunId:st
     interactiveToolsAuthorized:linkedRunId===null&&!replayOnly,
     runStates:mission?store.runStateCounts(missionId):{},
     inventory:mission?store.missionInventoryCounts(missionId):{evidenceRecords:0,engagements:0},
+    ...(hasSurface?{surfaceLedger:surface}:{}),
+    ...(hasSalQueue?{salQueue}:{}),
     scopeNote:"inventory.engagements tracks structured field-web surveys only. In standalone-chat, granted operational tools (odyssey_command, odyssey_python, odyssey_mcp_call) are already operator-authorized for the target named in the operator's prompt without requiring an engagement record; verified tool outputs are automatically saved into mission evidence.",
   };
 }
@@ -35,7 +41,11 @@ export function scopeFrame(store:MonolithStore,missionId:string,linkedRunId:stri
   const view=linkedRunId===null?"standalone-chat":"linked-run-review";
   if(view==="standalone-chat"){
     const inv=mission?store.missionInventoryCounts(missionId):{evidenceRecords:0,engagements:0};
-    return `\nOdyssey scope: ${scope}${family}; ${view}; evidence=${inv.evidenceRecords}, engagements=${inv.engagements}. The host resolves the selected mission. When operational tools (odyssey_command, odyssey_python, odyssey_mcp_call) are offered, they are already operator-authorized for the target named in the operator's prompt — do not refuse or wait for a separate engagement record when engagements=0, and do not waste a turn calling ${HARNESS_STATUS_TOOL} just to re-check scope or tools unless specifically asked. Verified tool outputs are automatically persisted as mission evidence.`;
+    const surface=mission&&missionId!=="general"?store.summarizeMissionSurface(missionId,6):null;
+    const hasSurface=!!surface&&(surface.urls.total>0||surface.forms.total>0||surface.inputs.total>0||surface.apiEndpoints.total>0||surface.exclusions.length>0);
+    const salQueue=mission&&missionId!=="general"?store.summarizeSalReviewQueue(missionId):null;
+    const hasSalQueue=!!salQueue&&(salQueue.pending+salQueue.running+salQueue.completed>0);
+    return `\nOdyssey scope: ${scope}${family}; ${view}; evidence=${inv.evidenceRecords}, engagements=${inv.engagements}. The host resolves the selected mission. When operational tools (odyssey_command, odyssey_python, odyssey_mcp_call) are offered, they are already operator-authorized for the target named in the operator's prompt — do not refuse or wait for a separate engagement record when engagements=0, and do not waste a turn calling ${HARNESS_STATUS_TOOL} just to re-check scope or tools unless specifically asked. Verified tool outputs are automatically persisted as mission evidence.` + (hasSurface ? `\n${surface!.promptSummary}` : "") + (hasSalQueue ? `\n${salQueue!.promptSummary}` : "");
   }
   return `\nOdyssey scope: ${scope}${family}; ${view}. The host resolves the selected mission. Use ${HARNESS_STATUS_TOOL} when offered to read workflow or tool status. Use only approved evidence or linked context.`;
 }
