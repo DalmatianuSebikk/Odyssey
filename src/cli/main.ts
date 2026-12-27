@@ -79,6 +79,7 @@ import {
   formatConnectStatus,
   resolveOdysseyMcpLaunch,
 } from "./connect.ts";
+import { maybeCheckForUpdatesOnStartup, runUpdate } from "./update.ts";
 import { ODYSSEY_VERSION } from "../extensions/verify.ts";
 import { createInformationalMcpClient, resolveInformationalMcp } from "./informational.ts";
 import { runAddonsCommand } from "./addons.ts";
@@ -226,10 +227,11 @@ Usage:
   odyssey resume --db <path> --mission <id> --run <runId> [options] [--verbose] [--json]
   odyssey inspect --db <path> --mission <id> --run <runId> [--verbose] [--json]
   odyssey graph --db <path> --mission <id> [--json]
-  odyssey serve --db <path> [--port <n>] [--allow-root <dir>] [provider flags] [--sal] [--chat-tools] [--chat-worker-image <sha256>] [--online-advisories] [--no-docker] [--chat-tool-steps <1-8>]
+  odyssey serve --db <path> [--port <n>] [--allow-root <dir>] [provider flags] [--sal] [--chat-tools] [--chat-worker-image <sha256>] [--online-advisories] [--no-docker] [--no-update-check] [--chat-tool-steps <1-8>]
   odyssey mcp-server [--db <path>] [--enable-worker] [--online-advisories] [--no-docker]
   odyssey connect [claude|claude-desktop|codex|gemini|cursor|antigravity|opencode|all|status] [--offline] [--no-worker] [--no-advisories] [--db <path>] [--json]
   odyssey disconnect [clients...|all] [--json]
+  odyssey update [--check] [--repo <url>] [--ref <branch>] [--skip-worker] [--json]
   odyssey cancel --db <path> --mission <id> --run <runId> [--reason <text>] [--json]
   odyssey missions --db <path> [--json]
   odyssey engagement preflight --scope-file <path> [--json]
@@ -428,6 +430,9 @@ const BOOLEAN_FLAGS = new Set([
   "online-advisories",
   "enable-worker",
   "no-docker",
+  "no-update-check",
+  "check",
+  "skip-worker",
   "offline",
   "no-worker",
   "no-advisories",
@@ -1301,6 +1306,29 @@ export async function runCli(
     return { exitCode: hadError ? 1 : 0 };
   }
 
+  if (parsed.command === "update") {
+    const jsonOut = parsed.booleans.has("json");
+    const checkOnly = parsed.booleans.has("check");
+    const repoOverride = getOne(parsed, "repo");
+    const refOverride = getOne(parsed, "ref");
+    const skipWorker = parsed.booleans.has("skip-worker");
+    const runtimeDir = dirname(resolve(getOne(parsed, "db") ?? defaultDatabasePath()));
+    const result = await runUpdate({
+      checkOnly,
+      ...(repoOverride ? { repoOverride } : {}),
+      ...(refOverride ? { refOverride } : {}),
+      skipWorker,
+      cachePath: join(runtimeDir, "update-check.json"),
+      ...(deps?.env ? { env: deps.env } : {}),
+    });
+    if (jsonOut) {
+      io.stdout(JSON.stringify(result, null, 2));
+    } else {
+      io.stdout(`${result.message}\n`);
+    }
+    return { exitCode: result.ok ? 0 : 1 };
+  }
+
   const jsonOutput = parsed.booleans.has("json");
   const verboseOutput = parsed.booleans.has("verbose");
   const registry = createDefaultDomainRegistry();
@@ -2070,6 +2098,12 @@ export async function runCli(
       if(!dockerState.running){
         io.stderr(`${dockerState.message}\n`);
       }
+    }
+    if(!deps && getOne(parsed,"hal-profile")!=="mock" && !parsed.booleans.has("offline") && !parsed.booleans.has("no-update-check")){
+      void maybeCheckForUpdatesOnStartup({
+        runtimeDir: dirname(resolve(dbPath)),
+        onNotice: (line) => io.stderr(`${line}\n`),
+      });
     }
     if(getOne(parsed,"hal-profile")!=="mock")io.stderr("Checking local Docker worker qualification…\n");
     const configured=await configuredOperations(parsed,store,deps,operationalMcp);

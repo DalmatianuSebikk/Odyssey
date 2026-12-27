@@ -815,7 +815,23 @@ ODYSSEY_HOME=$(shell_quote "$INSTALL_HOME")
 BUN_BIN=$(shell_quote "$bun_bin")
 
 case "\${1:-}" in
-  update|uninstall|worker)
+  update)
+    PASS_TO_CLI="0"
+    for arg in "\$@"; do
+      case "\$arg" in
+        --check|--json) PASS_TO_CLI="1" ;;
+      esac
+    done
+    if [ "\$PASS_TO_CLI" = "0" ]; then
+      shift
+      if [ ! -f "\$ODYSSEY_HOME/manage/install.sh" ]; then
+        printf 'Odyssey lifecycle script missing. Re-run: curl -fsSL https://raw.githubusercontent.com/DalmatianuSebikk/Odyssey/main/install.sh | bash\n' >&2
+        exit 1
+      fi
+      exec bash "\$ODYSSEY_HOME/manage/install.sh" "update" --prefix "\$ODYSSEY_HOME" "\$@"
+    fi
+    ;;
+  uninstall|worker)
     SUBCMD="\$1"
     shift
     if [ ! -f "\$ODYSSEY_HOME/manage/install.sh" ]; then
@@ -837,6 +853,7 @@ fi
 umask 077
 cd -- "\$ODYSSEY_HOME"
 export BUN_CONFIG_NO_INSTALL=1
+export ODYSSEY_INSTALL_HOME="\$ODYSSEY_HOME"
 exec "\$BUN_BIN" --no-env-file "\$ODYSSEY_HOME/odyssey.js" "\$@"
 EOF
   chmod 700 "$tmp_launcher"
@@ -845,13 +862,18 @@ EOF
 
 write_metadata() {
   local bun_bin="$1"
-  local now
+  local now built_commit
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  built_commit=""
+  if [ -n "$SRC_DIR" ] && [ -d "$SRC_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+    built_commit="$(git -C "$SRC_DIR" rev-parse HEAD 2>/dev/null || true)"
+  fi
   cat > "$INSTALL_HOME/$META_FILE" <<EOF
 INSTALL_SCHEMA='odyssey.quick-install.v1'
 SAVED_BIN_DIR=$(shell_quote "$BIN_DIR")
 SAVED_REPO=$(shell_quote "$REPO_URL")
 SAVED_REF=$(shell_quote "$REPO_REF")
+SAVED_COMMIT=$(shell_quote "$built_commit")
 SAVED_SOURCE_MODE=$(shell_quote "$SOURCE_MODE")
 SAVED_LOCAL_SOURCE_DIR=$(shell_quote "$LOCAL_SOURCE_DIR")
 SAVED_BUN_BIN=$(shell_quote "$bun_bin")

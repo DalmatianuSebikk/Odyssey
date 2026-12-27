@@ -26,10 +26,15 @@ bash install.sh
 ```sh
 # Lifecycle management after installation
 odyssey --version              # check installed version
-odyssey update                 # pull & rebuild in-place (keeps .odyssey/ data)
-odyssey update --no-worker     # update app only, skip Docker worker check
+odyssey update --check         # check if a newer version is available on GitHub
+odyssey update                 # pull & rebuild in-place (keeps .odyssey/ data; safe --ff-only on git checkouts)
+odyssey update --skip-worker   # update app only, skip Docker worker rebuild
 odyssey uninstall              # remove app & launcher (keeps .odyssey/ data)
 odyssey uninstall --purge      # remove everything including .odyssey/ data
+
+# Disable the non-intrusive 24h startup update check in `odyssey serve`:
+odyssey serve --no-update-check
+# or: ODYSSEY_NO_UPDATE_CHECK=1 odyssey serve
 ```
 
 ---
