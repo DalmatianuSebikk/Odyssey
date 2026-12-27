@@ -1,6 +1,34 @@
-# Local offline installation
+# Installation
 
-Odyssey's local distribution is an installed application bundle with a private MONOLITH runtime directory. The installer uses the same source snapshot, bundle builder and built-in assets as the offline release verifier, and then runs the existing offline `setup` and `doctor` commands.
+## Quick install (macOS & Linux, user-space)
+
+For everyday workstation installs without `sudo` or Python on the host:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DalmatianuSebikk/Odyssey/main/install.sh | bash
+# or:
+wget -qO- https://raw.githubusercontent.com/DalmatianuSebikk/Odyssey/main/install.sh | bash
+```
+
+What `install.sh` does:
+- Installs Bun in user-space (`~/.bun`) if not already present.
+- Clones or updates Odyssey into `~/.local/share/odyssey` (or installs offline from a local checkout with `./install.sh` / `--source-dir <path>`).
+- Builds the standalone `odyssey.js` bundle atomically and installs the `odyssey` launcher into `~/.local/bin` (adding `~/.local/bin` to `~/.zshrc` or `~/.bashrc` once unless `--no-path` is passed).
+- Runs `odyssey setup --enable-knowledge` on fresh installs and `odyssey setup` on upgrades, preserving all operator data in `~/.local/share/odyssey/.odyssey`.
+- Builds `odyssey/security-worker:local` with the host's `TARGETARCH` (`arm64` or `amd64`) when Docker is running (pass `--no-worker` to skip, or run `odyssey worker setup` later).
+
+Lifecycle commands:
+- `odyssey update` — pull/rebuild in-place without touching `.odyssey/` (skips Docker rebuild when the worker `Dockerfile` is unchanged).
+- `odyssey worker status` / `odyssey worker setup [--force]` — check or rebuild the isolated Docker security worker.
+- `odyssey uninstall` — remove launcher and app files while preserving `.odyssey/` operator data (pass `--purge` to delete `.odyssey/` too).
+
+Flags and environment overrides: `--prefix <dir>` (`ODYSSEY_HOME`), `--bin-dir <dir>` (`ODYSSEY_BIN_DIR`), `--repo <url>` (`ODYSSEY_REPO`), `--ref <branch|tag>` (`ODYSSEY_REF`), `--source-dir <dir>`, `--no-worker`, `--no-path`, `--no-knowledge`, `--no-bun-install`.
+
+---
+
+## Local offline installation
+
+Odyssey's strict offline local distribution is an installed application bundle with a private MONOLITH runtime directory. The Python installer uses the same source snapshot, bundle builder and built-in assets as the offline release verifier, and then runs the existing offline `setup` and `doctor` commands.
 
 The product baseline is v0.1.1. Use a reviewed copy, check `odyssey --version` after installation and preserve the matching source and release manifest for updates. The public source release is available under Apache-2.0; signed binary distribution and customer deployment remain subject to [publication readiness](reviews/publication-readiness.md). The installed bundle includes LICENSE and NOTICE.
 

@@ -10,35 +10,50 @@
 
 ### How to install
 
-**Requirements**
-
-- Git, [Bun](https://bun.sh/docs/installation) (tested with 1.4.4), and [Python 3.10+](https://www.python.org/downloads/) with SQLite.
-- A POSIX shell. Odyssey v0.1.1 was verified on macOS (Apple silicon). Other platforms require separate qualification.
-- Optional for real AI reasoning: an installed [Ollama](https://ollama.com/download) model or an account/API key for a supported online model provider.
-
-Check that the prerequisites are available, clone the repository, and install to a new or empty directory:
+Install or update Odyssey in user-space (macOS & Linux, no `sudo`, no Python required):
 
 ```sh
-git --version
-bun --version
-python3 --version
-git clone https://github.com/DalmatianuSebikk/Odyssey.git odyssey-src
-cd odyssey-src
-python3 -B scripts/install-odyssey.py --prefix "$HOME/Odyssey"
-"$HOME/Odyssey/odyssey" --version
+curl -fsSL https://raw.githubusercontent.com/DalmatianuSebikk/Odyssey/main/install.sh | bash
 ```
 
-The installer builds the local application and initializes a private runtime. It fetches no dependencies and makes no changes to your shell configuration. Use a different installation prefix if `$HOME/Odyssey` already contains another build.
+Or with `wget`:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/DalmatianuSebikk/Odyssey/main/install.sh | bash
+```
+
+Prefer to inspect the script first?
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/DalmatianuSebikk/Odyssey/main/install.sh
+less install.sh
+bash install.sh
+```
+
+The installer installs Bun automatically if missing, builds Odyssey into `~/.local/share/odyssey`, places the `odyssey` command in `~/.local/bin`, activates the reviewed built-in knowledge packs, and builds the optional Docker security worker (`odyssey/security-worker:local`) if Docker is running. Re-running it (or running `odyssey update`) upgrades in-place while preserving all data in `~/.local/share/odyssey/.odyssey`.
+
+Lifecycle commands available after installation:
+
+```sh
+odyssey --version          # verify installation
+odyssey serve              # start the local workstation
+odyssey update             # pull & rebuild in-place (keeps .odyssey data)
+odyssey worker setup       # build or refresh the Docker security worker
+odyssey worker status      # check Docker worker image status
+odyssey uninstall          # remove Odyssey (keeps .odyssey data; add --purge to delete data)
+```
+
+For strict offline or signed air-gapped installation from a local source checkout (`scripts/install-odyssey.py` and `scripts/distribute-odyssey.py`), see [docs/INSTALL.md](docs/INSTALL.md).
 
 ### How to run
 
 Start the workstation from any directory:
 
 ```sh
-"$HOME/Odyssey/odyssey" serve
+odyssey serve
 ```
 
-Open the **private localhost link** printed in your terminal. Keep the link private. The workstation runs locally until you press **Ctrl+C** in that terminal. You can also launch directly from the source checkout using `bun --no-env-file run odyssey serve`.
+Open the **private localhost link** printed in your terminal. Keep the link private. The workstation runs locally until you press **Ctrl+C** in that terminal. You can also launch directly from a source checkout using `bun --no-env-file run odyssey serve`.
 
 Right-click a saved chat in **Recent chats**, or use its `⋯` button, to rename it, delete it with confirmation, or add a copy of a General chat to an existing mission.
 
@@ -49,23 +64,21 @@ Odyssey starts with an offline mock adapter, which is sufficient for the synthet
 - **Offline (Ollama):** Install and start Ollama, download a compatible local model, and check its exact ID with `ollama list`. For example, with the tested Qwen model installed, stop the workstation and run:
 
   ```sh
-  "$HOME/Odyssey/odyssey" serve --hal-profile local-openai --model qwen2.5:7b-instruct-q4_K_M
+  odyssey serve --hal-profile local-openai --model qwen2.5:7b-instruct-q4_K_M
   ```
 
 - **Online (GLM or another supported provider):** Start the normal workstation, open **Configuration → Connections**, add your provider connection and enter your key at the system password prompt. Under **AI models**, select the connection and model for HAL, optionally configure SAL, and apply the models. See [model settings](docs/MODEL-SETTINGS.md).
 
-Enable the reviewed built-in knowledge packs and check available capabilities before starting a mission:
+Built-in reviewed knowledge packs are enabled automatically on first install (`install.sh`). You can check your host environment and capabilities anytime:
 
 ```sh
-"$HOME/Odyssey/odyssey" setup --enable-knowledge
-"$HOME/Odyssey/odyssey" doctor --probe-host
+odyssey doctor --probe-host
 ```
 
-For isolated Docker analysis on Apple Silicon, start Docker Desktop and install the worker image once. From the source checkout:
+If Docker was not running during installation, start Docker later and build the isolated multi-arch worker image with one command:
 
 ```sh
-docker pull python:3-slim
-docker build -t odyssey/security-worker:local scripts/security-worker
+odyssey worker setup
 ```
 
 A normal workstation launch discovers the local worker image (or `python:3-slim`), pins its immutable ID and qualifies it automatically. Odyssey starts a restricted, temporary worker for each execution and verifies cleanup. The worker has no host filesystem access. Chat Python and chat shell commands run on the worker's default Docker network when the worker is qualified for it; a field survey's scripts and commands reach only the origins the operator declared, through an allowlist proxy ([0088](docs/adr/0088-worker-egress-through-an-allowlist-proxy.md)), plus PyPI for packages ([0092](docs/adr/0092-worker-network-shell-and-plan-limits.md)). An explicit `--chat-worker-image sha256:<image-id>` can select another qualified image. To enable public CVE lookups and keyword or package searches of NVD and OSV, also pass `--online-advisories` ([0096](docs/adr/0096-advisory-keyword-and-package-search.md)). In chat, `/capabilities` reports the actual configuration, grants, worker Python version and the versions of the tools in its image. Installed binaries do not confer network permission. See the [operational tool setup](docs/OPERATIONS.md#local-python-and-reviewed-tools).

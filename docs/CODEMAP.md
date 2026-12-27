@@ -5,6 +5,7 @@
 ## v0.1 release baseline
 
 - [MVP capabilities](MVP.md), [milestone status](milestones/README.md), [changelog](../CHANGELOG.md) and [next release order](ROADMAP.md#after-v01) describe the product milestone and qualified workflows. `package.json` and the runtime constant in `src/extensions/verify.ts` carry the matching product version; the latter also reports it for compatibility and `src/cli/main.ts` exposes `--version` with JSON support.
+- `install.sh` owns the user-space quick installer and lifecycle manager (`curl`/`wget | bash`, local checkout install, atomic in-place `odyssey update` preserving `.odyssey/`, `odyssey worker setup|status` with `TARGETARCH` and Dockerfile hash caching, and safe `odyssey uninstall [--purge]`; tests: `test/cli/install-script.test.ts`).
 - `scripts/verify-release.py` verifies source identity, two clean builds, compiled and standalone version parity, and records the product version in the release manifest. `scripts/distribute-odyssey.py` owns separate signature, serial, installation and recovery qualification.
 
 ## Operational chat and public advisory cache
