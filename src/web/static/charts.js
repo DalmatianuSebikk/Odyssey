@@ -105,7 +105,7 @@ export function renderTokenChart(series) {
       svg.appendChild(rectOut);
     }
 
-    if (idx === 0 || idx === totals.length - 1 || idx % 4 === 0) {
+    if (totals.length <= 8 || idx === 0 || idx === totals.length - 1 || idx % 4 === 0) {
       const tick = svgEl("text", {
         x: x + barW / 2,
         y: height - 8,
@@ -169,7 +169,7 @@ export function renderLatencyChart(series) {
       "font-size": 10,
       "font-family": "var(--font-mono)",
     });
-    label.textContent = `${value}ms`;
+    label.textContent = maxMs >= 1000 ? `${(value / 1000).toFixed(value === 0 ? 0 : 1)}s` : `${value}ms`;
     svg.appendChild(label);
   }
 

@@ -46,11 +46,32 @@ export interface ConversationContext extends TaskUpdate {
   readonly provider:ProviderTokenUsage;
 }
 export interface Excerpt {readonly id:string; readonly sequence:number; readonly text:string}
+export interface TurnDigest {
+  readonly sequence:number;
+  readonly intent:string;
+  readonly summary:string;
+  readonly entities:readonly string[];
+}
+export interface ConversationMemoryRecord {
+  readonly missionId:string;
+  readonly conversationId:string;
+  readonly floor:number;
+  readonly throughSequence:number;
+  readonly goal:string;
+  readonly confirmed:readonly string[];
+  readonly hypotheses:readonly string[];
+  readonly ruledOut:readonly string[];
+  readonly nextSteps:readonly string[];
+  readonly modelIdentity:string|null;
+  readonly updatedAt:string;
+}
 export interface WorkingCheckpoint extends ConversationContext {
   readonly missionId:string; readonly conversationId:string;
   readonly floor:number;
   readonly opening:Excerpt|null;
+  readonly goal?:string|null;
   readonly entries:readonly Excerpt[];
+  readonly digests?:readonly TurnDigest[];
   readonly corrections:readonly Excerpt[];
   readonly lastPair:string;
   readonly observations:readonly string[];

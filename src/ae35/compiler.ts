@@ -1087,6 +1087,8 @@ export interface ConversationContextMetrics {
   readonly blockedReason: string | null;
   readonly includedHistoryCount: number;
   readonly omittedHistoryCount: number;
+  readonly prunedThrough?: number;
+  readonly windowFloor?: number;
 }
 
 export type ConversationContextCompileResult =
@@ -1225,11 +1227,16 @@ export function compileConversationContext(
     }
   }
 
+  // Attach dynamic checkpoint/memory to the current volatile operator turn AFTER stable
+  // includedHistory so: (1) [system, ...includedHistory] stays byte-identical across turns
+  // for provider KV prefix caching, and (2) user/assistant turn alternation stays strict.
+  const finalOperatorMessage: CompiledConversationMessage = window?.note
+    ? { role: "operator", content: `${window.note}\n\n${currentOperatorMessage.content}` }
+    : currentOperatorMessage;
   const messages: CompiledConversationMessage[] = [
     systemMessage,
-    ...(window?.note?[{role:"operator" as const,content:window.note}]:[]),
     ...includedHistory,
-    currentOperatorMessage,
+    finalOperatorMessage,
   ];
   const estimatedTotalUnits = requiredUnits + selectedHistoryUnits;
   const currentUnits=input.working ? Math.min(operatorMessageUnits,
@@ -1334,6 +1341,7 @@ export function compileConversationContext(
       blockedReason,
       includedHistoryCount: includedHistory.length,
       omittedHistoryCount: omissions.length,
+      ...(window ? { prunedThrough: window.stop > window.floor ? window.stop : 0, windowFloor: window.floor } : {}),
     },
   };
 }

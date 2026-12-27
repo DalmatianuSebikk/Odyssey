@@ -1911,6 +1911,14 @@ test("Chat subjects preserve names and clip at word boundaries without copying p
   expect(chatSubject("Where did the data come from?")).toBe("Where did the data come from");
 });
 
+test("Chat subjects derive clean activity and safe target labels for security tasks without leaking credentials",()=>{
+  expect(chatSubject("Perform a comprehensive, authorized, non-destructive web penetration test against http://host.docker.internal:8080/WebGoat focusing on auth.")).toBe("Web pentest · WebGoat");
+  expect(chatSubject("Run a field survey on https://magic5.ro/")).toBe("Web survey · magic5.ro");
+  expect(chatSubject("Make a penetration test on https://www.example.com/login?token=secret123")).toBe("Pentest · example.com");
+  expect(chatSubject("Conduct a security audit of http://admin:hunter2@internal.example.test/panel")).toBe("Security audit");
+  expect(chatSubject("Perform a comprehensive, authorized, non-destructive web penetration test on the checkout flow")).toBe("Web penetration test on the checkout flow");
+});
+
 test("Denied provider reservations leave the mission request limit unchanged on both transport paths",async()=>{
   const {createGatedHalTransport}=await import("../../src/harness/provider.ts");
   const store=new MonolithStore({dbPath:":memory:"});

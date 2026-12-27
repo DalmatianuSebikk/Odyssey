@@ -54,3 +54,11 @@ export {
   type SmartPipeProfile,
   type SmartPipeResult,
 } from "./smart-pipe.ts";
+export {
+  ConversationMemoryDistiller,
+  parseDistilledMemoryReply,
+  type ConversationMemoryDistillerOptions,
+  type MemoryDistillJob,
+  type ParsedDistilledMemory,
+} from "./memory-distiller.ts";
+export { extractTurnDigest } from "./working-context.ts";

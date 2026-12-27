@@ -42,6 +42,7 @@ import {
   AE35_BUDGET_METHOD,
   AE35_ESTIMATOR_METHOD,
   UNKNOWN_PROVIDER_OVERLAP_SEMANTICS,
+  ConversationMemoryDistiller,
   compileContext,
   compileConversationContext,
   createUsageRecord,
@@ -182,6 +183,8 @@ export interface OdysseyHarnessOptions {
   readonly salCritic?: SalCritic | null;
   /** Optional asynchronous background SAL verification queue worker. */
   readonly salQueueWorker?: SalReviewQueueWorker | null;
+  /** Optional idle-window background AI memory distiller for pruned chat turns. */
+  readonly memoryDistiller?: ConversationMemoryDistiller | null;
   /**
    * Reasoning registry for the domains' integrated reasoning producers (M3.1E). Defaults to
    * the registry composed from the domain registry: producer heuristics, then the offline
@@ -744,6 +747,7 @@ export class OdysseyHarness {
   private readonly now: () => IsoTimestamp;
   private readonly salCritic: SalCritic | null;
   private readonly salQueueWorker: SalReviewQueueWorker | null;
+  private readonly memoryDistiller: ConversationMemoryDistiller | null;
   private readonly heuristicRegistry: HeuristicRegistry;
   private readonly knowledgeSource: KnowledgeReferenceSourceProvider | null;
   private readonly informationalSource: InformationalResponseSource | null;
@@ -774,6 +778,7 @@ export class OdysseyHarness {
     this.engagement = new EngagementWorkflow(this.store, this.supervisor, this.now, this.halRuntime, options.engagementWorker, options.engagementWebAcquirer, options.engagementWebReviewer, options.engagementCommandExecutor, options.engagementMcpExecutor, options.engagementAccountExecutor, options.engagementAccountRecovery, options.engagementFieldWebAcquirer, options.engagementFieldOriginalStore);
     this.salCritic = options.salCritic ?? null;
     this.salQueueWorker = options.salQueueWorker ?? null;
+    this.memoryDistiller = options.memoryDistiller ?? null;
     this.heuristicRegistry = options.heuristicRegistry ?? createReasoningRegistry(options.registry);
     this.knowledgeSource = options.knowledgeSource ?? null;
     this.informationalSource = options.informationalSource ?? null;
@@ -1162,7 +1167,7 @@ export class OdysseyHarness {
     if(independent!==undefined&&typeof independent!=="boolean")return {ok:false,missionId,conversation:null,
       operatorMessage:null,assistantMessage:null,result:null,omissions:[],usage:[],errorCode:"invalid-request",
       errorMessage:"Expected a boolean for independent questions."};
-    const reuseMode=input.reuse===undefined?"local":input.reuse;
+    const reuseMode=input.reuse===undefined?"prefix":input.reuse;
     if(!validReuse(reuseMode))return {ok:false,missionId,conversation:null,operatorMessage:null,assistantMessage:null,result:null,
       omissions:[],usage:[],errorCode:"invalid-request",errorMessage:"Unknown context reuse mode."};
     if(update!==undefined&&!validTaskUpdate(update))
@@ -1433,12 +1438,14 @@ export class OdysseyHarness {
       hardLimit: Math.min(input.limits.hardLimit, profileLimits.hardLimit),
       modelContextCapacity: Math.min(input.limits.modelContextCapacity, profileLimits.modelContextCapacity),
     };
+    const aiMemory = this.store.getConversationMemory(missionId, conversation.conversationId);
     const working:WindowInput={
       previous:checkpoint,...(update?{update}:{}),question:trimmedMessage,
       restricted:!!(log||focused||input.sources||input.inlineRecords||input.handoff||conversation.linkedRunId),
       decision:!!spec,...(independent===undefined?{}:{independent}),
       observation:log||focused||input.sources||input.handoff?"turn":input.inlineRecords?retained?"next":"question":"none",
       observationKeys:Array.isArray(input.inlineRecords)?input.inlineRecords.map(r=>sha256Digest(typeof r?.id==="string"?r.id:"")):[],
+      ...(aiMemory ? { aiMemory } : {}),
     };
     if((!update||progressOnly(checkpoint?.task??null,update.task)) &&
         (checkpoint?.corrections.length??0)>=8 && !working.restricted && isCorrection(trimmedMessage))
@@ -1737,6 +1744,7 @@ export class OdysseyHarness {
     const publishCommitted=checkedValue!==undefined || correction || !!update;
     const buffered: string[] = [];
     this.salQueueWorker?.setHalBusy(true, missionId);
+    this.memoryDistiller?.setHalBusy(true);
     let halResult;
     try {
       halResult = await this.halRuntime.execute(
@@ -1763,6 +1771,7 @@ export class OdysseyHarness {
       );
     } finally {
       this.salQueueWorker?.setHalBusy(false, missionId);
+      this.memoryDistiller?.setHalBusy(false);
     }
     const postHalTime = this.now();
 
@@ -2099,6 +2108,21 @@ export class OdysseyHarness {
       });
 
       cache.publish();
+      if (
+        this.memoryDistiller &&
+        !working.restricted &&
+        !echo &&
+        working.observation !== "turn" &&
+        compiled.metrics.prunedThrough &&
+        compiled.metrics.prunedThrough > nextContext.floor
+      ) {
+        this.memoryDistiller.schedule({
+          missionId,
+          conversationId: conversation.conversationId,
+          floor: nextContext.floor,
+          prunedThrough: compiled.metrics.prunedThrough,
+        });
+      }
       if(publishCommitted)buffered.push(acceptedMessage);
       for (const chunk of buffered) {
         try { input.onDelta?.(chunk); } catch { break; } // A closed display cannot roll back a committed turn.

@@ -1,7 +1,7 @@
 import type {TrialEvent} from "../contracts/review-trial.ts";
 import type { ArtifactEdition } from "../contracts/work-products.ts";
 import {clearReuse} from "../ae35/reuse.ts";
-import type {WorkingCheckpoint} from "../contracts/working-context.ts";
+import type {ConversationMemoryRecord,WorkingCheckpoint} from "../contracts/working-context.ts";
 import { modes, type InvestigationEvent } from "../contracts/investigation.ts";
 import type { MissionDecision } from "../contracts/mission-review.ts";
 import { Database } from "bun:sqlite";
@@ -499,6 +499,14 @@ CREATE TABLE IF NOT EXISTS conversation_context (
   mission_id TEXT NOT NULL REFERENCES missions(mission_id),
   conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id),
   payload_json TEXT NOT NULL,
+  PRIMARY KEY (mission_id, conversation_id)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_memory (
+  mission_id TEXT NOT NULL REFERENCES missions(mission_id),
+  conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id),
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
   PRIMARY KEY (mission_id, conversation_id)
 );
 
@@ -1869,6 +1877,7 @@ export class MonolithStore {
     this.db.transaction(() => {
       this.writableConversation(missionId, conversationId);
       this.db.run("INSERT INTO deleted_conversations (conversation_id, mission_id, deleted_at) VALUES (?, ?, ?)", conversationId, missionId, now);
+      this.db.run("DELETE FROM conversation_memory WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
       this.db.run("DELETE FROM conversation_context WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
       this.db.run("DELETE FROM conversation_failed_attempts WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
       this.db.run("DELETE FROM conversation_messages WHERE mission_id = ? AND conversation_id = ?", missionId, conversationId);
@@ -1957,6 +1966,28 @@ export class MonolithStore {
       if(!match.get(missionId,conversationId,entry.sequence,entry.id,entry.text))throw invalid();
     }
     return c;
+  }
+
+  getConversationMemory(missionId:MissionId,conversationId:ConversationId):ConversationMemoryRecord|null {
+    this.assertOpen();
+    const row=this.db.query<PayloadRow>(
+      "SELECT payload_json FROM conversation_memory WHERE mission_id=? AND conversation_id=?"
+    ).get(missionId,conversationId);
+    if(!row)return null;
+    try {
+      const parsed=JSON.parse(row.payload_json) as ConversationMemoryRecord;
+      if(parsed.missionId!==missionId||parsed.conversationId!==conversationId)return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  saveConversationMemory(record:ConversationMemoryRecord):void {
+    this.assertOpen();
+    this.db.query(
+      "INSERT INTO conversation_memory(mission_id,conversation_id,payload_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(mission_id,conversation_id) DO UPDATE SET payload_json=excluded.payload_json,updated_at=excluded.updated_at"
+    ).run(record.missionId,record.conversationId,JSON.stringify(record),record.updatedAt);
   }
 
   hasCommittedConversationPair(missionId:MissionId,conversationId:ConversationId,operatorMessageId:string):boolean {

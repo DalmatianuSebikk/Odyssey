@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div id="odyssey-shell" class="app-shell">
+  <div id="odyssey-shell" class="app-shell inspector-collapsed">
     <header class="app-header" aria-label="ODYSSEY header">
       <div class="brand-cluster">
         <button id="toggle-sidebar" class="icon-btn" type="button" aria-label="Toggle navigation sidebar" title="Toggle sidebar"></button>
@@ -21,36 +21,17 @@
           </div>
           <div class="brand-text">
             <span class="brand-wordmark">ODYSSEY</span>
-            <span class="brand-subtitle">CYBERSECURITY INTELLIGENCE HARNESS</span>
+            <span class="brand-subtitle sr-only">CYBERSECURITY INTELLIGENCE HARNESS</span>
           </div>
         </div>
       </div>
 
-      <button id="quick-jump" type="button" aria-label="Quick navigation" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog">
-        <span>Find a view or tool…</span><kbd>⌘ K</kbd>
-      </button>
-      <div class="header-meta" aria-label="Runtime status">
-        <div class="meta-chip">
-          <span class="meta-label">State</span>
-          <span id="hdr-state" class="meta-value">Connecting…</span>
-        </div>
-        <div class="meta-chip">
-          <span class="meta-label">Model</span>
-          <span id="hdr-model" class="meta-value mono">—</span>
-        </div>
-        <div class="meta-chip">
-          <span class="meta-label">Session</span>
-          <span id="hdr-session" class="meta-value mono">None</span>
-        </div>
-        <div class="meta-chip">
-          <span class="meta-label">Mission</span>
-          <span id="hdr-mission" class="meta-value mono">Unscoped</span>
-        </div>
-      </div>
-
       <div class="header-actions">
+        <button id="quick-jump" class="quick-jump-compact" type="button" aria-label="Quick navigation" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" title="Quick navigation (⌘K)">
+          <kbd>⌘K</kbd>
+        </button>
         <span id="hdr-origin-badge" class="origin-badge" hidden></span>
-        <button id="toggle-inspector" class="icon-btn" type="button" aria-label="Toggle system inspector" title="Toggle inspector"></button>
+        <button id="toggle-inspector" class="icon-btn" type="button" aria-label="Toggle system inspector" title="System Inspector"></button>
       </div>
     </header>
 

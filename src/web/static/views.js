@@ -90,17 +90,270 @@ function filterList(parent,list,kind,scope,previous) {
   parent.insertBefore(count,list);
 }
 
+function slugifyMissionName(raw) {
+  const slug = String(raw ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return slug || `mission-${Date.now().toString(36)}`;
+}
+
+function humanizeArtifactKind(kind) {
+  switch (kind) {
+    case "chat-command-output": return "Shell";
+    case "chat-python-output": return "Python";
+    case "chat-mcp-output": return "MCP";
+    case "chat-conversation-history": return "Chat";
+    case "field-web-acquisition": return "HTTP";
+    case "field-command-result": return "Worker";
+    default: return kind ? kind.replace(/[-_]+/g, " ") : "Record";
+  }
+}
+
+function formatEvidenceHeadline(sourceId, artifactKind, fallbackId) {
+  const raw = String(sourceId ?? "").trim();
+  if (!raw) return `${humanizeArtifactKind(artifactKind)} · ${fallbackId ?? "evidence"}`;
+  if (raw.startsWith("cmd:") || raw.startsWith("mcp-cmd:")) {
+    const cmd = raw.replace(/^(?:mcp-)?cmd:/, "").trim();
+    return cmd.length > 90 ? `${cmd.slice(0, 89)}…` : cmd;
+  }
+  if (raw.startsWith("python:") || raw.startsWith("py:") || raw.startsWith("mcp-py:")) {
+    const body = raw.replace(/^(?:python|mcp-py|py):/, "").trim();
+    const urlPathMatch = body.match(/\/\/[^/\s'"]+(\/[A-Za-z0-9._/-]+)/) ?? body.match(/(?:^|[\s'"=(])(\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+)/);
+    if (urlPathMatch && urlPathMatch[1]) {
+      return `Python probe · ${urlPathMatch[1].slice(0, 72)}`;
+    }
+    const meaningful = body
+      .split(/[\n;]+/)
+      .map((line) => line.trim())
+      .find((line) => line && !/^(?:import|from)\s+/i.test(line));
+    if (meaningful) {
+      const clean = meaningful.replace(/^#\s*/, "");
+      return `Python · ${clean.length > 72 ? `${clean.slice(0, 71)}…` : clean}`;
+    }
+    return `Python script · ${(fallbackId ?? "").slice(-8) || "run"}`;
+  }
+  if (raw.startsWith("mcp:")) {
+    return raw.slice(4).trim();
+  }
+  return raw.length > 92 ? `${raw.slice(0, 91)}…` : raw;
+}
+
+function prettyOutputText(text) {
+  const parsed = tryParseJson(text);
+  if (parsed !== null) {
+    return { text: JSON.stringify(parsed, null, 2), lang: "json" };
+  }
+  return { text, lang: "stdout" };
+}
+
+function tryParseJson(text) {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function makeCodeBlock(label, text, lang = "") {
+  const wrap = document.createElement("div");
+  wrap.className = "ev-block";
+  const bar = document.createElement("div");
+  bar.className = "ev-block-bar";
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "ev-block-title";
+  const lbl = document.createElement("span");
+  lbl.textContent = label;
+  titleWrap.appendChild(lbl);
+  if (lang) {
+    const tag = document.createElement("span");
+    tag.className = "ev-lang-tag mono";
+    tag.textContent = lang;
+    titleWrap.appendChild(tag);
+  }
+  bar.append(titleWrap, createCopyButton(() => text, "Copy"));
+  const pre = document.createElement("pre");
+  pre.className = "ev-code mono";
+  pre.textContent = text;
+  wrap.append(bar, pre);
+  return wrap;
+}
+
+function renderFormattedEvidence(host, rec) {
+  const raw = rec.rawContent ?? "";
+  const parsed = tryParseJson(raw);
+
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const isToolPayload =
+      typeof parsed.tool === "string" ||
+      typeof parsed.command === "string" ||
+      typeof parsed.stdout === "string" ||
+      typeof parsed.output === "string";
+    if (isToolPayload) {
+      const strip = document.createElement("div");
+      strip.className = "ev-pill-strip";
+      const kindLabel =
+        parsed.tool === "odyssey_python" || parsed.tool === "odyssey_worker_python" || rec.artifactKind === "chat-python-output"
+          ? "Python script"
+          : parsed.tool === "odyssey_command" || parsed.tool === "odyssey_worker_command" || rec.artifactKind === "chat-command-output"
+            ? "Shell command"
+            : parsed.tool === "odyssey_mcp_call" || rec.artifactKind === "chat-mcp-output"
+              ? `MCP · ${parsed.server ?? "tool"}${parsed.mcpTool ? `/${parsed.mcpTool}` : ""}`
+              : (parsed.tool ?? humanizeArtifactKind(rec.artifactKind));
+      strip.appendChild(makePill(kindLabel, "neutral"));
+      if (typeof parsed.exitCode === "number") {
+        strip.appendChild(makePill(`Exit ${parsed.exitCode}`, parsed.exitCode === 0 ? "healthy" : "error"));
+      }
+      if (typeof parsed.durationMs === "number") {
+        strip.appendChild(makePill(fmtMs(parsed.durationMs), "muted"));
+      }
+      host.appendChild(strip);
+
+      if (typeof parsed.command === "string" && parsed.command.trim()) {
+        host.appendChild(makeCodeBlock("Command", parsed.command.trim(), "sh"));
+      }
+      if (typeof parsed.source === "string" && parsed.source.trim()) {
+        host.appendChild(makeCodeBlock("Python source", parsed.source.trim(), "py"));
+      }
+      if (parsed.arguments && typeof parsed.arguments === "object") {
+        host.appendChild(makeCodeBlock("Arguments", JSON.stringify(parsed.arguments, null, 2), "json"));
+      }
+      const stdout = typeof parsed.stdout === "string" ? parsed.stdout : typeof parsed.output === "string" ? parsed.output : "";
+      const content = typeof parsed.content === "string" ? parsed.content : "";
+      if (stdout.trim()) {
+        const formatted = prettyOutputText(stdout);
+        host.appendChild(makeCodeBlock("Output", formatted.text, formatted.lang));
+      } else if (content.trim()) {
+        const formatted = prettyOutputText(content);
+        host.appendChild(makeCodeBlock(typeof parsed.title === "string" ? parsed.title : "Recorded content", formatted.text, formatted.lang === "json" ? "json" : "text"));
+      }
+      if (typeof parsed.stderr === "string" && parsed.stderr.trim()) {
+        host.appendChild(makeCodeBlock("Standard error", parsed.stderr, "stderr"));
+      }
+      if (!stdout.trim() && !content.trim() && !(typeof parsed.stderr === "string" && parsed.stderr.trim())) {
+        const emptyNote = document.createElement("p");
+        emptyNote.className = "muted-note";
+        emptyNote.textContent = "Command completed with no console output.";
+        host.appendChild(emptyNote);
+      }
+      return;
+    }
+
+    if (Array.isArray(parsed.messages)) {
+      const list = document.createElement("div");
+      list.className = "ev-chat-list";
+      for (const m of parsed.messages) {
+        if (!m || typeof m !== "object") continue;
+        const card = document.createElement("div");
+        card.className = m.role === "operator" ? "ev-chat-msg is-operator" : "ev-chat-msg";
+        const role = document.createElement("span");
+        role.className = "ev-chat-role mono";
+        role.textContent = m.role === "operator" ? "Operator" : "HAL";
+        const body = document.createElement("pre");
+        body.className = "ev-chat-text";
+        body.textContent = String(m.content ?? "");
+        card.append(role, body);
+        list.appendChild(card);
+      }
+      host.appendChild(list);
+      return;
+    }
+
+    if (typeof parsed.url === "string" || typeof parsed.status === "number" || typeof parsed.statusCode === "number") {
+      const strip = document.createElement("div");
+      strip.className = "ev-pill-strip";
+      const code = typeof parsed.status === "number" ? parsed.status : parsed.statusCode;
+      if (typeof parsed.method === "string") strip.appendChild(makePill(parsed.method.toUpperCase(), "neutral"));
+      if (typeof code === "number") strip.appendChild(makePill(`HTTP ${code}`, code >= 200 && code < 400 ? "healthy" : "warning"));
+      if (typeof parsed.url === "string") {
+        const u = document.createElement("code");
+        u.className = "mono ev-url-chip";
+        u.textContent = parsed.url;
+        strip.appendChild(u);
+      }
+      host.appendChild(strip);
+      host.appendChild(makeCodeBlock("Structured HTTP capture", JSON.stringify(parsed, null, 2), "json"));
+      return;
+    }
+
+    host.appendChild(makeCodeBlock("Structured JSON", JSON.stringify(parsed, null, 2), "json"));
+    return;
+  }
+
+  host.appendChild(makeCodeBlock("Artifact content", raw || "(empty)", rec.mediaType || "text"));
+}
+
 export function renderMissionsView(container, ctx) {
   const previous=container.querySelector(".record-search");
   container.replaceChildren();
-  const { missions, activeMissionId, missionDetail, onSelectMission, onCreateMission, onStartField, onOpenRunDialog, onRunAction, onNavigate } = ctx;
+  const { missions, activeMissionId, missionDetail, conversations, onSelectMission, onOpenConversation, onCreateMission, onStartField, onOpenRunDialog, onRunAction, onNavigate } = ctx;
 
-  const newRunBtn = makeBtn("Start analysis run", "primary", "play", () => onOpenRunDialog(activeMissionId));
+  const startChatBtn = makeBtn("New chat", "ghost", "conversation", () => onNavigate("conversation", activeMissionId || "general"));
   container.appendChild(makeViewHeader(
     "Missions",
-    "Open a mission to see its scope, runs and evidence.",
-    [newRunBtn],
+    "Organize targets, chats, autonomous web surveys, and saved evidence.",
+    [startChatBtn],
   ));
+
+  // Compact single-row Web Survey launcher (ADR 0086) above the split view so the mission list stays immediately visible.
+  const surveyBar = document.createElement("section");
+  surveyBar.className = "panel-box survey-bar";
+  const surveyForm = document.createElement("form");
+  surveyForm.className = "survey-bar-form";
+  const surveyBadge = makePill("Web Survey", "neutral");
+  const surveyOrigins = document.createElement("input");
+  surveyOrigins.setAttribute("aria-label", "Target origins");
+  surveyOrigins.className = "survey-bar-input";
+  surveyOrigins.name = "origins";
+  surveyOrigins.placeholder = "Target URL for autonomous survey (e.g. http://127.0.0.1:3000)";
+  surveyOrigins.required = true;
+  surveyOrigins.autocomplete = "off";
+  const surveyDepth = document.createElement("select");
+  surveyDepth.setAttribute("aria-label", "Survey depth");
+  surveyDepth.className = "select-control";
+  surveyDepth.name = "depth";
+  for (const [value, label] of [
+    ["read-only", "Read-only"],
+    ["active", "Active"],
+    ["full", "Full depth"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    surveyDepth.appendChild(option);
+  }
+  surveyDepth.value = "full";
+  const surveySubmit = document.createElement("button");
+  surveySubmit.type = "submit";
+  surveySubmit.className = "btn btn-primary";
+  surveySubmit.textContent = "Start survey";
+  const surveyStatus = document.createElement("p");
+  surveyStatus.className = "form-note survey-bar-status";
+  surveyStatus.setAttribute("role", "status");
+  surveyForm.append(surveyBadge, surveyOrigins, surveyDepth, surveySubmit);
+  surveyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    surveyStatus.textContent = "";
+    surveySubmit.disabled = true;
+    const origins = surveyOrigins.value.trim();
+    const depth = surveyDepth.value;
+    surveyStatus.textContent = `Starting ${depth} survey of ${origins}…`;
+    try {
+      await onStartField({ origins, depth });
+      surveyOrigins.value = "";
+      surveyStatus.textContent = "";
+    } catch (err) {
+      surveyStatus.textContent = err instanceof Error ? err.message : "Unable to start the survey.";
+    } finally {
+      surveySubmit.disabled = false;
+    }
+  });
+  surveyBar.append(surveyForm, surveyStatus);
+  container.appendChild(surveyBar);
 
   const grid = document.createElement("div");
   grid.className = "split-view";
@@ -108,45 +361,54 @@ export function renderMissionsView(container, ctx) {
   const leftCol = document.createElement("div");
   leftCol.className = "split-list-col";
 
+  // Simple project/mission creation: only a friendly Name + optional Target/Scope.
   const createBox = document.createElement("details");
   createBox.className = "panel-box";
   const createSummary = document.createElement("summary");
   createSummary.className = "panel-summary";
-  createSummary.textContent = "Create mission record";
+  createSummary.textContent = "New mission workspace";
   createBox.appendChild(createSummary);
 
   const form = document.createElement("form");
   form.className = "inline-form";
-  const idInput = document.createElement("input");
-  idInput.setAttribute("aria-label","Mission ID");
-  idInput.name = "missionId";
-  idInput.placeholder = "mission-id (e.g. cve-2026-audit)";
-  idInput.required = true;
-  idInput.pattern = "[A-Za-z0-9_.:-]{1,128}";
   const titleInput = document.createElement("input");
-  titleInput.setAttribute("aria-label","Mission title");
+  titleInput.setAttribute("aria-label", "Mission name");
   titleInput.name = "title";
-  titleInput.placeholder = "Mission title";
+  titleInput.placeholder = "Mission name (e.g. Juice Shop Pentest)";
   titleInput.required = true;
   const objInput = document.createElement("textarea");
-  objInput.setAttribute("aria-label","Mission objective");
+  objInput.setAttribute("aria-label", "Target or scope");
   objInput.name = "objective";
   objInput.rows = 2;
-  objInput.placeholder = "Objective or scope notes";
+  objInput.placeholder = "Target URL, scope notes, or exclusions (optional)";
+
+  const advancedId = document.createElement("details");
+  advancedId.className = "inline-advanced";
+  const advSum = document.createElement("summary");
+  advSum.textContent = "Custom ID (optional)";
+  const idInput = document.createElement("input");
+  idInput.setAttribute("aria-label", "Mission ID");
+  idInput.name = "missionId";
+  idInput.placeholder = "Auto-generated from name";
+  idInput.pattern = "[A-Za-z0-9_.:-]{1,128}";
+  advancedId.append(advSum, idInput);
+
   const formStatus = document.createElement("p");
   formStatus.className = "form-note";
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "btn btn-primary";
   submit.textContent = "Create mission";
-  form.append(idInput, titleInput, objInput, submit, formStatus);
+  form.append(titleInput, objInput, advancedId, submit, formStatus);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     formStatus.textContent = "";
+    const title = titleInput.value.trim();
+    const missionId = idInput.value.trim() || slugifyMissionName(title);
     try {
       await onCreateMission({
-        missionId: idInput.value.trim(),
-        title: titleInput.value.trim(),
+        missionId,
+        title,
         objective: objInput.value.trim(),
       });
       idInput.value = "";
@@ -160,68 +422,12 @@ export function renderMissionsView(container, ctx) {
   createBox.appendChild(form);
   leftCol.appendChild(createBox);
 
-  // Naming the origin is the authorization: one field, one depth, one button (ADR 0086).
-  const surveyBox = document.createElement("details");
-  surveyBox.className = "panel-box";
-  const surveySummary = document.createElement("summary");
-  surveySummary.className = "panel-summary";
-  surveySummary.textContent = "Start field survey";
-  surveyBox.appendChild(surveySummary);
-  const surveyForm = document.createElement("form");
-  surveyForm.className = "inline-form";
-  const surveyOrigins = document.createElement("input");
-  surveyOrigins.setAttribute("aria-label", "Target origins");
-  surveyOrigins.name = "origins";
-  surveyOrigins.placeholder = "http://127.0.0.1:3000";
-  surveyOrigins.required = true;
-  surveyOrigins.autocomplete = "off";
-  const surveyDepth = document.createElement("select");
-  surveyDepth.setAttribute("aria-label", "Survey depth");
-  surveyDepth.name = "depth";
-  for (const [value, label] of [["read-only", "Read-only (GET, HEAD, OPTIONS)"], ["active", "Active (also POST, PUT, PATCH)"], ["full", "Full (every method; default)"]]) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    surveyDepth.appendChild(option);
-  }
-  surveyDepth.value = "full";
-  const surveyNote = document.createElement("p");
-  surveyNote.className = "form-note";
-  surveyNote.textContent = "Naming the origin authorizes a survey of exactly that origin. It runs on the configured model and appears below as its own mission. Read-only never changes the target; active also submits forms; full (the default) sends every method.";
-  const surveyStatus = document.createElement("p");
-  surveyStatus.className = "form-note";
-  surveyStatus.setAttribute("role", "status");
-  const surveySubmit = document.createElement("button");
-  surveySubmit.type = "submit";
-  surveySubmit.className = "btn btn-primary";
-  surveySubmit.textContent = "Start survey";
-  surveyForm.append(surveyOrigins, surveyDepth, surveySubmit, surveyNote, surveyStatus);
-  surveyForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    surveyStatus.textContent = "";
-    surveySubmit.disabled = true;
-    const origins = surveyOrigins.value.trim();
-    const depth = surveyDepth.value;
-    surveyStatus.textContent = `Starting the survey of ${origins} (${depth})…`;
-    try {
-      await onStartField({ origins, depth });
-      surveyOrigins.value = "";
-      surveyBox.open = false;
-    } catch (err) {
-      surveyStatus.textContent = err instanceof Error ? err.message : "Unable to start the survey.";
-    } finally {
-      surveySubmit.disabled = false;
-    }
-  });
-  surveyBox.appendChild(surveyForm);
-  leftCol.appendChild(surveyBox);
-
   const list = document.createElement("div");
   list.className = "record-list";
   if (!missions || missions.length === 0) {
     const empty = document.createElement("p");
     empty.className = "muted-note";
-    empty.textContent = "No missions persisted in MONOLITH yet. Create one above or start an analysis run.";
+    empty.textContent = "No missions yet. Start a Web Survey above, create a mission workspace, or describe a target in Chat.";
     list.appendChild(empty);
   } else {
     for (const mission of missions) {
@@ -237,23 +443,24 @@ export function renderMissionsView(container, ctx) {
         : mission.latestState === "failed" ? "error"
         : mission.latestState === "running" ? "warning"
         : "muted";
-      top.append(title, makePill(mission.latestState ?? "idle", stateTone));
+      top.append(title, makePill(mission.latestState ?? "active", stateTone));
 
-      const idLine = document.createElement("div");
-      idLine.className = "record-meta mono";
-      idLine.textContent = `${mission.missionId} · ${mission.runCount} run(s) · ${mission.evidenceCount} evidence · ${mission.conversationCount} chat(s)`;
+      const statsLine = document.createElement("div");
+      statsLine.className = "record-meta";
+      statsLine.textContent = `${mission.conversationCount} chat${mission.conversationCount === 1 ? "" : "s"} · ${mission.evidenceCount} evidence${mission.runCount ? ` · ${mission.runCount} run${mission.runCount === 1 ? "" : "s"}` : ""}`;
 
       const obj = document.createElement("p");
       obj.className = "record-sub";
-      obj.textContent = mission.objective || "No objective specified.";
+      obj.textContent = mission.objective || "No target notes yet.";
 
-      btn.append(top, idLine, obj);
+      btn.title = `ID: ${mission.missionId}`;
+      btn.append(top, statsLine, obj);
       btn.addEventListener("click", () => onSelectMission(mission.missionId));
       list.appendChild(btn);
     }
   }
   leftCol.appendChild(list);
-  if(missions?.length) filterList(leftCol,list,"missions","all",previous);
+  if (missions?.length) filterList(leftCol, list, "missions", "all", previous);
 
   const rightCol = document.createElement("div");
   rightCol.className = "split-detail-col";
@@ -265,7 +472,7 @@ export function renderMissionsView(container, ctx) {
     h.textContent = "Select a mission";
     const p = document.createElement("p");
     p.className = "muted-note";
-    p.textContent = "Choose a mission on the left to inspect its objective, CHANDRA run lifecycle, and linked evidence.";
+    p.textContent = "Pick a mission on the left to open its chats, view web survey progress, or inspect saved evidence.";
     empty.append(h, p);
     rightCol.appendChild(empty);
   } else {
@@ -278,15 +485,20 @@ export function renderMissionsView(container, ctx) {
     const info = document.createElement("div");
     const h2 = document.createElement("h2");
     h2.textContent = m.title || m.missionId;
-    const idTag = document.createElement("span");
-    idTag.className = "mono muted-ts";
-    idTag.textContent = `${m.missionId} · updated ${fmtTime(m.updatedAt)}`;
-    info.append(h2, idTag);
+    const idRow = document.createElement("div");
+    idRow.className = "mission-submeta";
+    const updatedTag = document.createElement("span");
+    updatedTag.className = "muted-ts";
+    updatedTag.textContent = `Updated ${fmtTime(m.updatedAt)}`;
+    const copyIdBtn = createCopyButton(() => m.missionId, "Copy ID");
+    copyIdBtn.title = m.missionId;
+    idRow.append(updatedTag, copyIdBtn);
+    info.append(h2, idRow);
 
     const actions = document.createElement("div");
     actions.className = "view-actions";
     actions.append(
-      makeBtn("Open conversation", "ghost", "conversation", () => onNavigate("conversation", m.missionId)),
+      makeBtn("Open chat", "ghost", "conversation", () => onNavigate("conversation", m.missionId)),
       makeBtn("Investigation", "ghost", "investigation", () => onNavigate("investigation", m.missionId)),
       makeBtn("Evidence", "ghost", "evidence", () => onNavigate("evidence", m.missionId)),
     );
@@ -294,29 +506,77 @@ export function renderMissionsView(container, ctx) {
 
     const obj = document.createElement("p");
     obj.className = "mission-objective-text";
-    obj.textContent = m.objective || "No mission objective recorded.";
+    obj.textContent = m.objective || "No target or scope notes recorded yet.";
 
-    const note = document.createElement("p");
-    note.className = "muted-note";
-    note.textContent = "Mission archiving is planned and not yet exposed in the MONOLITH schema.";
-
-    summaryPanel.append(head, obj, note);
+    summaryPanel.append(head, obj);
     rightCol.appendChild(summaryPanel);
 
-    const runsPanel = document.createElement("section");
-    runsPanel.className = "panel-box";
+    const missionChats = (conversations ?? []).filter((c) => c.missionId === m.missionId);
+    const chatsPanel = document.createElement("section");
+    chatsPanel.className = "panel-box";
+    const chatsHead = document.createElement("div");
+    chatsHead.className = "panel-row";
+    const ch = document.createElement("h3");
+    ch.textContent = `Chats (${missionChats.length})`;
+    chatsHead.append(ch, makeBtn("New chat in mission", "ghost", "plus", () => onNavigate("conversation", m.missionId)));
+    chatsPanel.appendChild(chatsHead);
+
+    if (missionChats.length === 0) {
+      const noChats = document.createElement("p");
+      noChats.className = "muted-note";
+      noChats.textContent = "No chats in this mission yet. Click 'Open chat' to start probing or analyzing.";
+      chatsPanel.appendChild(noChats);
+    } else {
+      const chatList = document.createElement("div");
+      chatList.className = "mission-chat-list";
+      for (const conv of missionChats) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "mission-chat-row";
+        const cTitle = document.createElement("span");
+        cTitle.className = "mission-chat-title";
+        cTitle.textContent = conv.title || "Untitled chat";
+        const cTime = document.createElement("span");
+        cTime.className = "muted-ts mono";
+        cTime.textContent = fmtTime(conv.updatedAt);
+        row.append(cTitle, cTime);
+        row.addEventListener("click", () => {
+          if (onOpenConversation) onOpenConversation(conv);
+          else onNavigate("conversation", m.missionId);
+        });
+        chatList.appendChild(row);
+      }
+      chatsPanel.appendChild(chatList);
+    }
+    rightCol.appendChild(chatsPanel);
+
+    const fieldSlot = document.createElement("div");
+    fieldSlot.className = "mission-field-slot";
+    rightCol.appendChild(fieldSlot);
+
+    const advDetails = document.createElement("details");
+    advDetails.className = "panel-box advanced-lab-box";
+    const advSummary = document.createElement("summary");
+    advSummary.className = "panel-summary";
+    advSummary.textContent = `Advanced & Lab tools · ${missionDetail.runs.length} analysis run${missionDetail.runs.length === 1 ? "" : "s"}`;
+    advDetails.appendChild(advSummary);
+
+    const advBody = document.createElement("div");
+    advBody.className = "advanced-lab-body";
+
     const runsHead = document.createElement("div");
     runsHead.className = "panel-row";
-    const rh = document.createElement("h3");
-    rh.textContent = `Analysis runs (${missionDetail.runs.length})`;
-    runsHead.append(rh, makeBtn("New run", "ghost", "play", () => onOpenRunDialog(m.missionId)));
-    runsPanel.appendChild(runsHead);
+    const rh = document.createElement("h4");
+    rh.className = "inspector-subhead";
+    rh.textContent = `Offline fixture & domain runs (${missionDetail.runs.length})`;
+    runsHead.append(rh, makeBtn("Start fixture run", "ghost", "play", () => onOpenRunDialog(m.missionId)));
+    advBody.appendChild(runsHead);
 
     if (missionDetail.runs.length === 0) {
       const noRuns = document.createElement("p");
       noRuns.className = "muted-note";
-      noRuns.textContent = "No analysis runs recorded for this mission yet.";
-      runsPanel.appendChild(noRuns);
+      noRuns.textContent = "No offline analysis runs recorded. Chat sessions and web surveys run automatically without needing fixture runs.";
+      advBody.appendChild(noRuns);
     } else {
       for (const run of missionDetail.runs) {
         const card = document.createElement("div");
@@ -326,10 +586,10 @@ export function renderMissionsView(container, ctx) {
         const left = document.createElement("div");
         const title = document.createElement("span");
         title.className = "mono";
-        title.textContent = `${run.runId} · ${run.domainId}`;
+        title.textContent = `${run.domainId} · ${run.questionId}`;
         const ts = document.createElement("div");
-        ts.className = "muted-ts";
-        ts.textContent = `${run.questionId}${run.isMock ? " · mock" : ""}`;
+        ts.className = "muted-ts mono";
+        ts.textContent = `${run.runId}${run.isMock ? " · mock" : ""}`;
         left.append(title, ts);
 
         const right = document.createElement("div");
@@ -357,10 +617,15 @@ export function renderMissionsView(container, ctx) {
           sum.textContent = `Assessment label: ${run.label}`;
           card.appendChild(sum);
         }
-        runsPanel.appendChild(card);
+        advBody.appendChild(card);
       }
     }
-    rightCol.appendChild(runsPanel);
+
+    const labSlot = document.createElement("div");
+    labSlot.className = "advanced-lab-slot";
+    advBody.appendChild(labSlot);
+    advDetails.appendChild(advBody);
+    rightCol.appendChild(advDetails);
   }
 
   grid.append(leftCol, rightCol);
@@ -381,7 +646,7 @@ export function renderInvestigationView(container, ctx) {
   for (const m of missions) {
     const opt = document.createElement("option");
     opt.value = m.missionId;
-    opt.textContent = `${m.title || m.missionId} (${m.missionId})`;
+    opt.textContent = m.title || m.missionId;
     if (m.missionId === activeMissionId) opt.selected = true;
     picker.appendChild(opt);
   }
@@ -391,7 +656,7 @@ export function renderInvestigationView(container, ctx) {
 
   container.appendChild(makeViewHeader(
     "Investigation",
-    "Compare findings, evidence and independent reviews.",
+    "Review findings, captured tool activity, and independent SAL checks.",
     [picker],
   ));
 
@@ -402,61 +667,79 @@ export function renderInvestigationView(container, ctx) {
     h.textContent = "No mission selected";
     const p = document.createElement("p");
     p.className = "muted-note";
-    p.textContent = "Select a mission above to inspect validated observations, accepted findings, rejected outputs, SAL challenges, and unresolved questions.";
+    p.textContent = "Select a mission above to review findings, captured evidence, and SAL checks.";
     box.append(h, p);
     container.appendChild(box);
     return;
   }
 
-  const summaryBar = document.createElement("div");
-  summaryBar.className = "metric-strip";
-  const metrics = [
-    ["Accepted findings", fmtNum(investigation.findings?.length ?? 0)],
-    ["Observations", fmtNum(investigation.observations?.length ?? 0)],
-    ["Rejected / withheld", fmtNum(investigation.rejectedOutputs?.length ?? 0)],
-    ["SAL reviews", fmtNum(investigation.salReviews?.length ?? 0)],
-    ["Unresolved questions", fmtNum(investigation.unresolvedQuestions?.length ?? 0)],
-    ["Annotations", investigation.capabilities?.operatorAnnotations?.supported ? "Enabled" : "Planned"],
-  ];
-  const destinations=[];
-  for (const [index,[label, val]] of metrics.entries()) {
-    const linked=index<5 && val!=="0";
-    const cell=document.createElement(linked?"button":"div");
-    if(linked) {
-      cell.type="button";
-      cell.title="Jump to "+label;
-      cell.onclick=()=>{
-        const heading=destinations[index]?.querySelector("h3");
-        if(heading){
-          heading.tabIndex=-1;
-          heading.focus({preventScroll:true});
-          heading.scrollIntoView({block:"start"});
-        }
-      };
+  const findingsCount = investigation.findings?.length ?? 0;
+  const obsCount = investigation.observations?.length ?? 0;
+  const salCount = investigation.salReviews?.length ?? 0;
+  const rejectedCount = investigation.rejectedOutputs?.length ?? 0;
+  const unresolvedCount = investigation.unresolvedQuestions?.length ?? 0;
+  const reviewsCount = salCount + rejectedCount + unresolvedCount + (investigation.contextReports?.length ?? 0);
+
+  let activeTab = findingsCount > 0 ? "findings" : obsCount > 0 ? "activity" : "findings";
+  const tabPanels = {};
+  const tabButtons = {};
+
+  const tabBar = document.createElement("div");
+  tabBar.className = "inv-tabs";
+  tabBar.setAttribute("role", "tablist");
+
+  function setTab(id) {
+    activeTab = id;
+    for (const [key, panel] of Object.entries(tabPanels)) {
+      panel.hidden = key !== id;
     }
-    cell.className = "metric-card";
-    const k = document.createElement("span");
-    k.className = "metric-label";
-    k.textContent = label;
-    const v = document.createElement("span");
-    v.className = "metric-value mono";
-    v.textContent = val;
-    cell.append(k, v);
-    summaryBar.appendChild(cell);
+    for (const [key, btn] of Object.entries(tabButtons)) {
+      const selected = key === id;
+      btn.className = selected ? "inv-tab active" : "inv-tab";
+      btn.setAttribute("aria-selected", String(selected));
+    }
   }
-  container.appendChild(summaryBar);
+
+  for (const [id, label, count] of [
+    ["findings", "Findings", findingsCount],
+    ["activity", "Activity & Evidence", obsCount],
+    ["reviews", "Reviews & Graph", reviewsCount],
+  ]) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "tab");
+    btn.className = id === activeTab ? "inv-tab active" : "inv-tab";
+    btn.setAttribute("aria-selected", String(id === activeTab));
+    const lbl = document.createElement("span");
+    lbl.textContent = label;
+    const badge = document.createElement("span");
+    badge.className = "inv-tab-count mono";
+    badge.textContent = fmtNum(count);
+    btn.append(lbl, badge);
+    btn.addEventListener("click", () => setTab(id));
+    tabButtons[id] = btn;
+    tabBar.appendChild(btn);
+  }
+
+  container.append(tabBar);
+
+  const findingsPane = document.createElement("div");
+  findingsPane.className = "inv-pane";
+  tabPanels.findings = findingsPane;
+
+  const activityPane = document.createElement("div");
+  activityPane.className = "inv-pane";
+  tabPanels.activity = activityPane;
+
+  const reviewsPane = document.createElement("div");
+  reviewsPane.className = "inv-pane";
+  tabPanels.reviews = reviewsPane;
 
   const objPanel = document.createElement("section");
   objPanel.className = "panel-box";
   const objHead = document.createElement("h3");
   objHead.textContent = "Validated assessments & findings";
   objPanel.appendChild(objHead);
-  if(ctx.artifacts){
-    const row=document.createElement("div");
-    row.className="panel-row";
-    row.append(objHead,makeBtn("Artifacts & changes","ghost","artifacts",()=>ctx.artifacts(null)));
-    objPanel.append(row);
-  }
 
   if (!investigation.findings || investigation.findings.length === 0) {
     const empty = document.createElement("p");
@@ -565,35 +848,44 @@ export function renderInvestigationView(container, ctx) {
     }
     apply();
   }
-  destinations[0]=objPanel;
-  container.appendChild(objPanel);
+  findingsPane.appendChild(objPanel);
 
-  if (investigation.observations && investigation.observations.length > 0) {
-    const obsPanel = document.createElement("section");
-    obsPanel.className = "panel-box";
-    const h = document.createElement("h3");
-    h.textContent = `Evidence-backed observations (${investigation.observations.length})`;
-    obsPanel.appendChild(h);
+  const obsPanel = document.createElement("section");
+  obsPanel.className = "panel-box";
+  const obsTitle = document.createElement("h3");
+  obsTitle.textContent = `Captured activity & evidence (${obsCount})`;
+  obsPanel.appendChild(obsTitle);
+  if (obsCount === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted-note";
+    empty.textContent = "No captured evidence yet. Tool runs, scripts, and web survey observations appear here automatically.";
+    obsPanel.appendChild(empty);
+  } else {
     for (const obs of investigation.observations) {
       const row = document.createElement("div");
       row.className = "compact-event";
       const head = document.createElement("div");
       head.className = "compact-event-head";
+      const left = document.createElement("div");
+      left.className = "obs-title-row";
+      const kindPill = makePill(humanizeArtifactKind(obs.artifactKind), "neutral");
       const lbl = document.createElement("span");
-      lbl.className = "mono";
-      lbl.textContent = `${obs.sourceId} (${obs.artifactKind})`;
-      head.append(lbl, makeBtn("Inspect evidence", "ghost", "evidence", () => onOpenEvidence(activeMissionId, obs.evidenceId)));
+      lbl.className = "obs-headline";
+      lbl.textContent = formatEvidenceHeadline(obs.sourceId, obs.artifactKind, obs.evidenceId);
+      left.append(kindPill, lbl);
+      head.append(left, makeBtn("Open viewer", "ghost", "evidence", () => onOpenEvidence(activeMissionId, obs.evidenceId)));
       const sub = document.createElement("p");
-      sub.className = "compact-event-msg mono";
-      sub.textContent = `${obs.evidenceId} · ${obs.mediaType} · ${obs.basis}${obs.synthetic ? " · synthetic" : ""}`;
+      sub.className = "compact-event-msg muted-ts";
+      sub.textContent = `${obs.basis}${obs.synthetic ? " · synthetic" : ""} · ${obs.mediaType}`;
       row.append(head, sub);
       obsPanel.appendChild(row);
     }
-    destinations[1]=obsPanel;
-    container.appendChild(obsPanel);
   }
+  activityPane.appendChild(obsPanel);
 
+  let hasReviewPanels = false;
   if (investigation.rejectedOutputs && investigation.rejectedOutputs.length > 0) {
+    hasReviewPanels = true;
     const rejPanel = document.createElement("section");
     rejPanel.className = "panel-box";
     const h = document.createElement("h3");
@@ -621,11 +913,11 @@ export function renderInvestigationView(container, ctx) {
       det.appendChild(body);
       rejPanel.appendChild(det);
     }
-    destinations[2]=rejPanel;
-    container.appendChild(rejPanel);
+    reviewsPane.appendChild(rejPanel);
   }
 
   if (investigation.contextReports?.length) {
+    hasReviewPanels = true;
     const panel = document.createElement("section");
     panel.className = "panel-box";
     const title = document.createElement("h3");
@@ -667,10 +959,11 @@ export function renderInvestigationView(container, ctx) {
       details.append(head, body);
       panel.appendChild(details);
     }
-    container.appendChild(panel);
+    reviewsPane.appendChild(panel);
   }
 
   if (investigation.salReviews && investigation.salReviews.length > 0) {
+    hasReviewPanels = true;
     const salPanel = document.createElement("section");
     salPanel.className = "panel-box";
     const h = document.createElement("h3");
@@ -704,11 +997,11 @@ export function renderInvestigationView(container, ctx) {
       det.appendChild(body);
       salPanel.appendChild(det);
     }
-    destinations[3]=salPanel;
-    container.appendChild(salPanel);
+    reviewsPane.appendChild(salPanel);
   }
 
   if (investigation.unresolvedQuestions && investigation.unresolvedQuestions.length > 0) {
+    hasReviewPanels = true;
     const qPanel = document.createElement("section");
     qPanel.className = "panel-box";
     const h = document.createElement("h3");
@@ -722,11 +1015,11 @@ export function renderInvestigationView(container, ctx) {
       ul.appendChild(li);
     }
     qPanel.appendChild(ul);
-    destinations[4]=qPanel;
-    container.appendChild(qPanel);
+    reviewsPane.appendChild(qPanel);
   }
 
   if (investigation.graph && investigation.graph.nodes.length > 0) {
+    hasReviewPanels = true;
     const graphPanel = document.createElement("section");
     graphPanel.className = "panel-box";
     const h = document.createElement("h3");
@@ -738,14 +1031,28 @@ export function renderInvestigationView(container, ctx) {
       detail.textContent = `[${node.type}] ${node.label}${node.detail ? ` — ${node.detail}` : ""}`;
     });
     graphPanel.append(h, graphEl, detail);
-    container.appendChild(graphPanel);
+    reviewsPane.appendChild(graphPanel);
   }
+
+  if (!hasReviewPanels) {
+    const empty = document.createElement("div");
+    empty.className = "panel-box empty-box";
+    const p = document.createElement("p");
+    p.className = "muted-note";
+    p.textContent = "No SAL reviews, rejected outputs, or relationship graph entries recorded for this mission yet.";
+    empty.appendChild(p);
+    reviewsPane.appendChild(empty);
+  }
+
+  container.append(findingsPane, activityPane, reviewsPane);
+  setTab(activeTab);
 }
 
 export function renderEvidenceView(container, ctx) {
   const previous=container.querySelector(".record-search");
   container.replaceChildren();
   const { missions, filterMissionId, records, selectedEvidence, onFilterMission, onSelectEvidence } = ctx;
+  const missionTitles = new Map((missions ?? []).map((m) => [m.missionId, m.title || m.missionId]));
 
   const filter = document.createElement("select");
   filter.className = "select-control";
@@ -757,7 +1064,7 @@ export function renderEvidenceView(container, ctx) {
   for (const m of missions) {
     const opt = document.createElement("option");
     opt.value = m.missionId;
-    opt.textContent = `${m.title || m.missionId} (${m.missionId})`;
+    opt.textContent = m.title || m.missionId;
     if (m.missionId === filterMissionId) opt.selected = true;
     filter.appendChild(opt);
   }
@@ -765,7 +1072,7 @@ export function renderEvidenceView(container, ctx) {
 
   container.appendChild(makeViewHeader(
     "Evidence",
-    "Check original records, provenance and linked claims.",
+    "Inspect formatted tool runs, scripts, HTTP captures, and original read-only artifacts.",
     [filter],
   ));
 
@@ -780,7 +1087,7 @@ export function renderEvidenceView(container, ctx) {
   if (!records || records.length === 0) {
     const empty = document.createElement("p");
     empty.className = "muted-note";
-    empty.textContent = "No evidence records stored in MONOLITH for this scope.";
+    empty.textContent = "No evidence stored yet for this scope.";
     list.appendChild(empty);
   } else {
     for (const rec of records) {
@@ -794,20 +1101,17 @@ export function renderEvidenceView(container, ctx) {
       const top = document.createElement("div");
       top.className = "record-item-top";
       const src = document.createElement("span");
-      src.className = "record-title mono";
-      src.textContent = rec.provenance?.sourceId ?? rec.evidenceId;
+      src.className = "record-title";
+      src.textContent = formatEvidenceHeadline(rec.provenance?.sourceId, rec.artifactKind, rec.evidenceId);
       const cited = (rec.linkedClaimIds?.length ?? 0) > 0;
-      top.append(src, makePill(cited ? "cited" : "stored", cited ? "healthy" : "neutral"));
+      top.append(src, makePill(humanizeArtifactKind(rec.artifactKind), cited ? "healthy" : "neutral"));
 
       const meta = document.createElement("div");
-      meta.className = "record-meta mono";
-      meta.textContent = `${rec.evidenceId} · ${rec.missionId} · ${rec.artifactKind} (${rec.mediaType})`;
+      meta.className = "record-meta";
+      meta.textContent = `${missionTitles.get(rec.missionId) ?? rec.missionId} · ${fmtTime(rec.provenance?.ingestedAt)}`;
 
-      const hash = document.createElement("div");
-      hash.className = "record-sub mono";
-      hash.textContent = `${(rec.contentHash ?? "").slice(0, 24)}… · ${fmtTime(rec.provenance?.ingestedAt)}`;
-
-      btn.append(top, meta, hash);
+      btn.title = `${rec.evidenceId} · ${rec.contentHash ?? ""}`;
+      btn.append(top, meta);
       btn.addEventListener("click", () => onSelectEvidence(rec.missionId, rec.evidenceId));
       list.appendChild(btn);
     }
@@ -822,10 +1126,10 @@ export function renderEvidenceView(container, ctx) {
     const empty = document.createElement("div");
     empty.className = "panel-box empty-box";
     const h = document.createElement("h3");
-    h.textContent = "Inspect raw evidence";
+    h.textContent = "Inspect evidence";
     const p = document.createElement("p");
     p.className = "muted-note";
-    p.textContent = "Select an evidence record to verify integrity hash, provenance, linked findings, and raw source content.";
+    p.textContent = "Select an item on the left to view formatted commands, scripts, outputs, or verify its raw integrity hash.";
     empty.append(h, p);
     detailCol.appendChild(empty);
   } else {
@@ -833,33 +1137,63 @@ export function renderEvidenceView(container, ctx) {
     panel.className = "panel-box";
     const head = document.createElement("div");
     head.className = "panel-row";
+    const titleWrap = document.createElement("div");
     const title = document.createElement("h2");
-    title.className = "mono";
-    title.textContent = selectedEvidence.provenance?.sourceId ?? selectedEvidence.evidenceId;
-    head.append(title, createCopyButton(() => selectedEvidence.rawContent ?? "", "Copy raw"));
+    title.textContent = formatEvidenceHeadline(selectedEvidence.provenance?.sourceId, selectedEvidence.artifactKind, selectedEvidence.evidenceId);
+    const subtitle = document.createElement("span");
+    subtitle.className = "muted-ts";
+    subtitle.textContent = `${missionTitles.get(selectedEvidence.missionId) ?? selectedEvidence.missionId} · ${fmtTime(selectedEvidence.provenance?.ingestedAt)}`;
+    titleWrap.append(title, subtitle);
+
+    const viewActions = document.createElement("div");
+    viewActions.className = "view-actions";
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "btn btn-ghost";
+    toggleBtn.textContent = "Raw JSON";
+    viewActions.append(toggleBtn, createCopyButton(() => selectedEvidence.rawContent ?? "", "Copy raw"));
+    head.append(titleWrap, viewActions);
     panel.appendChild(head);
 
+    const formattedHost = document.createElement("div");
+    formattedHost.className = "ev-formatted";
+    renderFormattedEvidence(formattedHost, selectedEvidence);
+
+    const rawHost = document.createElement("div");
+    rawHost.hidden = true;
+    const rawPre = document.createElement("pre");
+    rawPre.className = "raw-evidence";
+    rawPre.textContent = selectedEvidence.rawContent ?? "";
+    rawHost.appendChild(rawPre);
+
+    let showingRaw = false;
+    toggleBtn.addEventListener("click", () => {
+      showingRaw = !showingRaw;
+      formattedHost.hidden = showingRaw;
+      rawHost.hidden = !showingRaw;
+      toggleBtn.textContent = showingRaw ? "Formatted view" : "Raw JSON";
+    });
+
+    panel.append(formattedHost, rawHost);
+
+    const metaDetails = document.createElement("details");
+    metaDetails.className = "ev-meta-details";
+    const metaSum = document.createElement("summary");
+    metaSum.textContent = `Provenance & integrity · ${(selectedEvidence.contentHash ?? "").slice(0, 20)}…`;
     const metaGrid = document.createElement("div");
     metaGrid.className = "kv-grid";
     metaGrid.append(
       makeRow("Evidence ID", selectedEvidence.evidenceId, true),
-      makeRow("Mission", selectedEvidence.missionId, true),
+      makeRow("Mission ID", selectedEvidence.missionId, true),
       makeRow("Artifact kind", selectedEvidence.artifactKind, true),
       makeRow("Media type", selectedEvidence.mediaType, true),
-      makeRow("Ingested at", fmtTime(selectedEvidence.provenance?.ingestedAt), true),
       makeRow("Integrity hash", selectedEvidence.contentHash, true),
       makeRow("Trust class", selectedEvidence.trustClass, true),
       makeRow("Basis", `${selectedEvidence.basis}${selectedEvidence.synthetic ? " (synthetic)" : ""}`, true),
     );
-    panel.appendChild(metaGrid);
+    metaDetails.append(metaSum, metaGrid);
+    panel.appendChild(metaDetails);
 
-    const rawHead = document.createElement("h4");
-    rawHead.className = "inspector-subhead";
-    rawHead.textContent = "Original untrusted artifact content (read-only data)";
-    const pre = document.createElement("pre");
-    pre.className = "raw-evidence";
-    pre.textContent = selectedEvidence.rawContent ?? "";
-    panel.append(rawHead, pre);
     detailCol.appendChild(panel);
   }
 
@@ -956,48 +1290,71 @@ export function renderTelemetryView(container, ctx) {
   const le = telemetry.localEstimates ?? {};
   const perf = telemetry.performance ?? {};
   const cw = telemetry.contextWindow ?? {};
-  const cards = [
-    ["Active model", `${telemetry.model ?? "N/A"} (${telemetry.mode ?? "mock"})`],
-    ["Context utilization", fmtPct(cw.utilizationPct)],
-    ["Provider input tokens", fmtNum(pr.inputTokens)],
-    ["Provider output tokens", fmtNum(pr.outputTokens)],
-    ["Cached read tokens", fmtNum(pr.cachedReadTokens)],
+
+  const primaryCards = [
+    ["Active model", telemetry.model ?? "N/A", `${telemetry.model ?? "N/A"} (${telemetry.mode ?? "mock"})`],
+    ["Context used", fmtPct(cw.utilizationPct), null],
+    ["Input tokens", fmtNum(pr.inputTokens), null],
+    ["Output tokens", fmtNum(pr.outputTokens), null],
+    ["Cached reads", fmtNum(pr.cachedReadTokens), null],
+    ["Avg duration", fmtMs(perf.avgLatencyMs), null],
+    ["Last duration", fmtMs(perf.lastLatencyMs), null],
+    ["Throughput", perf.tokensPerSecond !== null && perf.tokensPerSecond !== undefined ? `${perf.tokensPerSecond} tok/s` : "N/A", null],
+  ];
+
+  const extraCards = [
     ["Reasoning tokens", fmtNum(pr.reasoningTokens)],
-    ["Local AE-35 est. input", fmtNum(le.inputUnits)],
-    ["Local AE-35 est. output", fmtNum(le.outputUnits)],
-    ["Avg duration", fmtMs(perf.avgLatencyMs)],
-    ["Last duration", fmtMs(perf.lastLatencyMs)],
+    ["AE-35 est. input", fmtNum(le.inputUnits)],
+    ["AE-35 est. output", fmtNum(le.outputUnits)],
     ["Last TTFT", fmtMs(perf.lastTtftMs)],
-    ["Tokens / second", perf.tokensPerSecond !== null && perf.tokensPerSecond !== undefined ? `${perf.tokensPerSecond} tok/s` : "N/A"],
     ["Usage records", fmtNum(perf.totalRecords)],
     ["Retry attempts", fmtNum(perf.retryCount)],
     ["Reported cost", pr.costUsd !== null && pr.costUsd !== undefined ? `$${pr.costUsd}` : "N/A"],
+    ["Mode", telemetry.mode ?? "mock"],
   ];
 
-  const grid = document.createElement("div");
-  grid.className = "telemetry-grid";
-  for (const [label, value] of cards) {
-    const card = document.createElement("div");
-    card.className = "metric-card";
-    const k = document.createElement("span");
-    k.className = "metric-label";
-    k.textContent = label;
-    const v = document.createElement("span");
-    v.className = "metric-value mono";
-    v.textContent = value;
-    card.append(k, v);
-    grid.appendChild(card);
-  }
-  container.appendChild(grid);
+  const buildMetricGrid = (rows) => {
+    const g = document.createElement("div");
+    g.className = "telemetry-grid telemetry-grid-4";
+    for (const [label, value, tooltip] of rows) {
+      const card = document.createElement("div");
+      card.className = "metric-card";
+      const k = document.createElement("span");
+      k.className = "metric-label";
+      k.textContent = label;
+      const v = document.createElement("span");
+      v.className = "metric-value mono";
+      v.textContent = value;
+      if (tooltip) v.title = tooltip;
+      card.append(k, v);
+      g.appendChild(card);
+    }
+    return g;
+  };
+
+  container.appendChild(buildMetricGrid(primaryCards));
 
   const charts = document.createElement("div");
   charts.className = "charts-grid";
 
   const tokBox = document.createElement("section");
   tokBox.className = "panel-box";
+  const tokHead = document.createElement("div");
+  tokHead.className = "panel-row";
   const th = document.createElement("h3");
-  th.textContent = "Tokens per request (input vs output)";
-  tokBox.append(th, renderTokenChart(telemetry.series ?? []));
+  th.textContent = "Tokens per request";
+  const legend = document.createElement("div");
+  legend.className = "chart-legend";
+  for (const [lbl, cls] of [["Input", "legend-in"], ["Output", "legend-out"]]) {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    const sw = document.createElement("span");
+    sw.className = `legend-swatch ${cls}`;
+    item.append(sw, lbl);
+    legend.appendChild(item);
+  }
+  tokHead.append(th, legend);
+  tokBox.append(tokHead, renderTokenChart(telemetry.series ?? []));
 
   const latBox = document.createElement("section");
   latBox.className = "panel-box";
@@ -1007,6 +1364,14 @@ export function renderTelemetryView(container, ctx) {
 
   charts.append(tokBox, latBox);
   container.appendChild(charts);
+
+  const moreMetrics = document.createElement("details");
+  moreMetrics.className = "panel-box advanced-lab-box";
+  const moreSum = document.createElement("summary");
+  moreSum.className = "panel-summary";
+  moreSum.textContent = "Detailed counters & local AE-35 estimates";
+  moreMetrics.append(moreSum, buildMetricGrid(extraCards));
+  container.appendChild(moreMetrics);
 
   const note = document.createElement("p");
   note.className = "muted-note";
@@ -1042,10 +1407,24 @@ export function renderLogsView(container, ctx) {
   }
   sevSelect.addEventListener("change", () => onFilterChange(componentFilter, sevSelect.value));
 
+  const copyAllBtn = createCopyButton(() => {
+    const payload = (logs ?? []).map((entry) => ({
+      timestamp: entry.timestamp,
+      severity: entry.severity,
+      component: entry.component,
+      eventType: entry.eventType,
+      missionId: entry.missionId,
+      runId: entry.runId,
+      message: entry.message,
+      details: entry.details,
+    }));
+    return JSON.stringify(payload, null, 2);
+  }, "Copy logs");
+
   container.appendChild(makeViewHeader(
     "Logs & diagnostics",
     "Sanitized operational events from MONOLITH, CHANDRA, HAL, and AE-35. Credentials and sensitive headers are excluded.",
-    [compSelect, sevSelect, makeBtn("Refresh", "ghost", "refresh", onRefresh)],
+    [compSelect, sevSelect, copyAllBtn, makeBtn("Refresh", "ghost", "refresh", onRefresh)],
   ));
 
   const panel = document.createElement("section");
@@ -1060,7 +1439,25 @@ export function renderLogsView(container, ctx) {
     return;
   }
 
+  // Group consecutive identical events so repetitive polls don't flood the log feed.
+  const grouped = [];
   for (const entry of logs) {
+    const prev = grouped[grouped.length - 1];
+    if (
+      prev &&
+      prev.entry.component === entry.component &&
+      prev.entry.severity === entry.severity &&
+      prev.entry.message === entry.message
+    ) {
+      prev.count += 1;
+      prev.oldestTimestamp = entry.timestamp;
+    } else {
+      grouped.push({ entry, count: 1, oldestTimestamp: entry.timestamp });
+    }
+  }
+
+  for (const group of grouped) {
+    const { entry, count, oldestTimestamp } = group;
     const det = document.createElement("details");
     det.className = "log-row";
     const sum = document.createElement("summary");
@@ -1074,23 +1471,38 @@ export function renderLogsView(container, ctx) {
     const comp = document.createElement("span");
     comp.className = "mono log-comp";
     comp.textContent = entry.component;
+    const msgWrap = document.createElement("span");
+    msgWrap.className = "log-msg-wrap";
     const msg = document.createElement("span");
     msg.className = "log-msg";
     msg.textContent = entry.message;
+    msgWrap.appendChild(msg);
+    if (count > 1) {
+      const countPill = document.createElement("span");
+      countPill.className = "log-count-pill mono";
+      countPill.textContent = `×${count}`;
+      countPill.title = `${count} identical events (${fmtTime(oldestTimestamp)} – ${fmtTime(entry.timestamp)})`;
+      msgWrap.appendChild(countPill);
+    }
 
-    sum.append(sev, ts, comp, msg);
+    sum.append(sev, ts, comp, msgWrap);
     det.appendChild(sum);
 
-    const detail = document.createElement("pre");
-    detail.className = "log-detail mono";
-    detail.textContent = JSON.stringify({
+    const detailText = JSON.stringify({
       id: entry.id,
       eventType: entry.eventType,
       missionId: entry.missionId,
       runId: entry.runId,
+      ...(count > 1 ? { groupedOccurrences: count, range: { from: oldestTimestamp, to: entry.timestamp } } : {}),
       ...entry.details,
     }, null, 2);
-    det.appendChild(detail);
+    const detailBar = document.createElement("div");
+    detailBar.className = "log-detail-bar";
+    detailBar.appendChild(createCopyButton(() => detailText, "Copy entry"));
+    const detail = document.createElement("pre");
+    detail.className = "log-detail mono";
+    detail.textContent = detailText;
+    det.append(detailBar, detail);
     panel.appendChild(det);
   }
 

@@ -22,7 +22,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import { readWebSettings, loadWebSettings, resolveFixtureDirectory, startOdysseyWeb, type WebSettings, type WebSettingsStore } from "../web/index.ts";
 import { mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { aggregateUsageRecords, parseContextBudgetConfiguration } from "../ae35/index.ts";
+import { aggregateUsageRecords, ConversationMemoryDistiller, parseContextBudgetConfiguration } from "../ae35/index.ts";
 import {
   ChandraSupervisor,
   M0_DEFAULT_LIMITS,
@@ -2151,9 +2151,14 @@ export async function runCli(
           critic: null,
           sharedWithHal: false,
         };
+        let activeMemoryRuntime: import("../hal/runtime.ts").HalRuntime | null = null;
         const salQueueWorker = new SalReviewQueueWorker({
           store,
           getCritic: () => activeSalQueueState,
+        });
+        const memoryDistiller = new ConversationMemoryDistiller({
+          store,
+          getRuntime: () => activeMemoryRuntime,
         });
         return (missionId: string, options: Parameters<import("../web/api.ts").WebDeps["openMission"]>[1]) => {
           const bindings=connections.resolve();
@@ -2177,6 +2182,11 @@ export async function runCli(
             knowledge: options.knowledge === true,
             informationalMcp: options.informationalMcp ?? null,
           });
+          if (selection.mode === "provider" && halRuntime && !halRuntime.identity.syntheticMock) {
+            activeMemoryRuntime = halRuntime;
+          } else {
+            activeMemoryRuntime = null;
+          }
           const salSharedWithHalNow = !!sal && !!hal && sal.connectionId === hal.connectionId && sal.profile.model === hal.profile.model;
           if (salCritic) {
             activeSalQueueState = { critic: salCritic, sharedWithHal: salSharedWithHalNow };
@@ -2233,6 +2243,7 @@ export async function runCli(
           ...(options.workflowSkillPins?.length?{explicitReferenceIds:validateSkillPins(store,options.workflowSkillPins).flatMap(entry=>entry.manifest.references.map(ref=>ref.referenceId))}:{}),
           ...(salCritic ? { salCritic } : {}),
           salQueueWorker,
+          memoryDistiller,
           ...(knowledgeSource ? { knowledgeSource } : {}),
           ...(informationalSource ? { informationalSource } : {}),
           ...(contextConfiguration !== null && contextConfiguration !== undefined ? { contextConfiguration } : {}),

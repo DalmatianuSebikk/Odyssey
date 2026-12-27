@@ -12,7 +12,7 @@ import {findSettings,switchModels,remainingContext,generationLabel,repeatingTail
 import {bindShell,chooseMission,quickNavigation,optics,openingDeck,viewMission} from "/navigation.js";
 import {node,action} from "/cases.js";
 import {focusChip} from "./findings.js";
-import { openWorkstation, resourceBar, localCommand, searchPanels, takeSources } from "/workstation.js";
+import { openWorkstation, localCommand, searchPanels, takeSources } from "/workstation.js";
 import { isMissionCommand, showMissionBrief, consumeHandoff, addMissionControls } from "/mission.js";
 import { createIcon } from "/icons.js";
 import { renderMarkdown, createCopyButton } from "/markdown.js";
@@ -30,18 +30,21 @@ import {
 } from "/views.js";
 
 const PRIMARY_NAV = [
-  { id: "conversation", label: "Conversation", icon: "conversation" },
+  { id: "conversation", label: "Chat", icon: "conversation" },
   { id: "missions", label: "Missions", icon: "missions" },
   { id: "investigation", label: "Investigation", icon: "investigation" },
   { id: "evidence", label: "Evidence", icon: "evidence" },
-  { id: "systems", label: "Systems", icon: "systems" },
   { id: "telemetry", label: "Telemetry", icon: "telemetry" },
-  { id: "cognition", label: "Cognition", icon: "cognition" },
   { id: "logs", label: "Logs", icon: "logs" },
 ];
 
+const ADVANCED_NAV = [
+  { id: "systems", label: "Systems", icon: "systems" },
+  { id: "cognition", label: "Cognition", icon: "cognition" },
+];
+
 const SECONDARY_NAV = [
-  { id: "configuration", label: "Configuration", icon: "configuration" },
+  { id: "configuration", label: "Settings", icon: "configuration" },
 ];
 
 const preferences={section:"models",recent:[]};
@@ -58,7 +61,7 @@ const state = {
   connected: false,
   activeView: "conversation",
   sidebarCollapsed: false,
-  inspectorCollapsed: false,
+  inspectorCollapsed: true,
   lensPaused: false,
   selectedComponent: "HAL",
   enterToSend: true,
@@ -230,18 +233,22 @@ function updateHeaderAndLens() {
   const lens=els.views.conversation.querySelector(".optics .hal-lens");
   if(lens) lens.dataset.state=lensState;
   els.halLens.setAttribute("aria-label", `HAL optical status indicator: ${lensState}`);
-  els.hdrState.textContent = stateLabel;
-  els.hdrModel.textContent = state.hal ? `${state.hal.model ?? "N/A"}` : "—";
-  els.hdrSession.textContent = state.activeConversationId ?? "New session";
+  if (els.hdrState) els.hdrState.textContent = stateLabel;
+  if (els.hdrModel) els.hdrModel.textContent = state.hal ? `${state.hal.model ?? "N/A"}` : "—";
+  if (els.hdrSession) els.hdrSession.textContent = state.activeConversationId ?? "New session";
   const globalCognition=state.activeView==="cognition" && ["extensions","evaluation"].includes(state.cognitionView);
-  els.hdrMission.textContent=viewMission(state)??(state.activeView==="conversation"?"General":
-    globalCognition?"Global":state.activeView==="evidence"||state.activeView==="cognition"?"All missions":"Unscoped");
-  for(const field of [els.hdrSession,els.hdrMission,els.hdrModel]) field.title=field.textContent;
+  if (els.hdrMission) {
+    els.hdrMission.textContent=viewMission(state)??(state.activeView==="conversation"?"General":
+      globalCognition?"Global":state.activeView==="evidence"||state.activeView==="cognition"?"All missions":"Unscoped");
+  }
+  for(const field of [els.hdrSession,els.hdrMission,els.hdrModel]) if(field) field.title=field.textContent;
+  els.toggleInspector.dataset.state = lensState;
+  els.toggleInspector.title = `System Inspector · ${stateLabel}`;
 
-  if (state.hal) {
+  if (state.hal && state.hal.mode !== "provider") {
     els.hdrOrigin.hidden = false;
-    els.hdrOrigin.textContent = state.hal.mode === "provider" ? `LIVE · ${state.hal.provider ?? "provider"}` : "MOCK OUTPUT";
-    els.hdrOrigin.className = state.hal.mode === "provider" ? "origin-badge is-live" : "origin-badge is-mock";
+    els.hdrOrigin.textContent = "DEMO MODE";
+    els.hdrOrigin.className = "origin-badge is-mock";
   } else {
     els.hdrOrigin.hidden = true;
   }
@@ -257,7 +264,7 @@ function openTool(key){
 }
 function jump(){
   const tabs=COGNITION_VIEWS.map(v=>({id:"tab/"+v.id,label:"Cognition · "+v.label,icon:"cognition"}));
-  quickNavigation([...PRIMARY_NAV,...SECONDARY_NAV,...tabs],searchPanels,id=>{
+  quickNavigation([...PRIMARY_NAV,...ADVANCED_NAV,...SECONDARY_NAV,...tabs],searchPanels,id=>{
     if(id.startsWith("settings/")){
       preferences.section=id.slice(9);
       preferences.recent=[preferences.section,...preferences.recent.filter(x=>x!==preferences.section)].slice(0,3);
@@ -270,41 +277,110 @@ function jump(){
   },openTool,viewMission(state),findSettings);
 }
 
-function renderNavigation() {
-  const buildNav = (container, items) => {
-    container.replaceChildren();
-    for (const item of items) {
-      if(item.id==="conversation" || item.id==="systems"){
-        container.append(node("h2",item.id==="conversation"?"Workspace":"System","rail-heading"));
-      }
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = state.activeView === item.id ? "nav-item active" : "nav-item";
-      btn.title = item.label;
-      btn.setAttribute("aria-label", item.label);
-      btn.setAttribute("aria-current", state.activeView === item.id ? "page" : "false");
-      btn.appendChild(createIcon(item.icon, 16));
-      const span = document.createElement("span");
-      span.className = "nav-label";
-      span.textContent = item.label;
-      btn.appendChild(span);
-      btn.addEventListener("click", () => navigate(item.id));
-      container.appendChild(btn);
+const LOCAL_TARGET_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "host.docker.internal"]);
+
+function shortTargetLabel(text) {
+  if (!text || typeof text !== "string") return null;
+  const idx = text.indexOf("://");
+  if (idx < 0) return null;
+  let start = idx;
+  while (start > 0 && /[a-zA-Z]/.test(text[start - 1])) start -= 1;
+  const rest = text.slice(start).split(/[\s<>"')\]}]/, 1)[0].replace(/[.,;:!?]+$/, "");
+  try {
+    const parsed = new URL(rest);
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.replace(/^www\./i, "");
+    if (!host) return null;
+    const isLocal = LOCAL_TARGET_HOSTS.has(host.toLowerCase()) || host.toLowerCase().endsWith(".local");
+    if (isLocal) {
+      const seg = parsed.pathname.split("/").filter(Boolean)[0] || "";
+      if (seg && /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,31}$/.test(seg) && !/^[0-9a-f]{16,}$/i.test(seg)) return seg;
+      return parsed.port ? `${host}:${parsed.port}` : host;
     }
-  };
-  buildNav(els.navPrimary, PRIMARY_NAV);
-  buildNav(els.navSecondary, SECONDARY_NAV);
-  const tools=document.getElementById("nav-review");
-  tools.replaceChildren(node("h2","Review","rail-heading"));
-  for(const [key,name] of [["inbox","Case inbox"],["artifacts","Artifacts"],["trial","Usability trial"]]){
-    const link=action("",()=>openTool(key));
-    link.className="nav-item";
-    link.setAttribute("aria-label","Open "+name);
-    link.title=name;
-    link.append(createIcon(key),node("span",name,"nav-label"),createIcon("arrow",12));
-    tools.append(link);
+    return host;
+  } catch {
+    return null;
   }
-  document.getElementById("recent").hidden=state.activeView!=="conversation";
+}
+
+function missionLabel(missionId) {
+  if (!missionId || missionId === "general") return "General";
+  const match = state.missions.find((m) => m.missionId === missionId);
+  const raw = match?.title || missionId;
+  const target = shortTargetLabel(raw);
+  if (target) {
+    const prefix = raw.split("·")[0]?.trim();
+    if (prefix && prefix.length <= 24 && !prefix.includes("://")) return `${prefix} · ${target}`;
+    return target;
+  }
+  return raw;
+}
+
+function missionShortTag(missionId) {
+  if (!missionId || missionId === "general") return "General";
+  const match = state.missions.find((m) => m.missionId === missionId);
+  const raw = match?.title || missionId;
+  const target = shortTargetLabel(raw);
+  if (target) return target;
+  return raw;
+}
+
+function displayConversationTitle(conv) {
+  if (!conv) return "New conversation";
+  const raw = (conv.title || "").trim();
+  if (!raw) return conv.conversationId || "New conversation";
+  const isLegacyBoilerplate = /^(?:perform|conduct|run|execute|make|do|start|launch)\s+(?:a\s+|an\s+|the\s+)?(?:comprehensive|authorized|authorised|non-destructive|full|field|web|penetration|pentest|security)/i.test(raw);
+  if (!isLegacyBoilerplate) return raw;
+  const target = shortTargetLabel(raw) || (conv.missionId && conv.missionId !== "general" ? shortTargetLabel(state.missions.find((m) => m.missionId === conv.missionId)?.title || "") : null);
+  let activity = null;
+  if (/\bweb\s+(?:app(?:lication)?\s+)?(?:penetration|pen[\s-]?test|pentest)/i.test(raw) || /comprehensive.*web/i.test(raw)) activity = "Web pentest";
+  else if (/\b(?:field|web)\s+survey/i.test(raw)) activity = "Web survey";
+  else if (/\b(?:penetration|pen[\s-]?test|pentest)/i.test(raw)) activity = "Pentest";
+  else if (/\bsecurity\s+audit/i.test(raw)) activity = "Security audit";
+  else if (/\bsecurity\s+assessment/i.test(raw)) activity = "Security assessment";
+  if (activity && target) return `${activity} · ${target}`;
+  if (activity) return activity;
+  return raw;
+}
+
+function renderNavigation() {
+  const makeNavItem = (item) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = state.activeView === item.id ? "nav-item active" : "nav-item";
+    btn.title = item.label;
+    btn.setAttribute("aria-label", item.label);
+    btn.setAttribute("aria-current", state.activeView === item.id ? "page" : "false");
+    btn.appendChild(createIcon(item.icon, 16));
+    const span = document.createElement("span");
+    span.className = "nav-label";
+    span.textContent = item.label;
+    btn.appendChild(span);
+    btn.addEventListener("click", () => navigate(item.id));
+    return btn;
+  };
+  els.navPrimary.replaceChildren(node("h2", "Workspace", "rail-heading"), ...PRIMARY_NAV.map(makeNavItem));
+  els.navSecondary.replaceChildren(...SECONDARY_NAV.map(makeNavItem));
+
+  const tools = document.getElementById("nav-review");
+  const advActive = ADVANCED_NAV.some((item) => item.id === state.activeView);
+  const advDetails = document.createElement("details");
+  advDetails.className = "nav-advanced";
+  if (advActive) advDetails.open = true;
+  const advSum = document.createElement("summary");
+  advSum.className = "rail-heading nav-advanced-summary";
+  advSum.textContent = "Advanced";
+  advDetails.appendChild(advSum);
+  for (const item of ADVANCED_NAV) advDetails.appendChild(makeNavItem(item));
+  const inboxLink = action("", () => openTool("inbox"));
+  inboxLink.className = "nav-item";
+  inboxLink.setAttribute("aria-label", "Open Case inbox");
+  inboxLink.title = "Case inbox";
+  inboxLink.append(createIcon("inbox", 16), node("span", "Case inbox", "nav-label"), createIcon("arrow", 12));
+  advDetails.appendChild(inboxLink);
+  tools.replaceChildren(advDetails);
+
+  document.getElementById("recent").hidden = state.activeView !== "conversation";
 }
 
 let mcpProbing = false;
@@ -351,6 +427,10 @@ function renderInspector() {
       renderInspector();
     },
   });
+  if (inConversation && state.selectedComponent === "AE-35") {
+    const detailPane = els.inspectorContent.querySelector("#component-details");
+    if (detailPane) detailPane.appendChild(contextWindow());
+  }
 }
 
 function saveReply(msg){
@@ -615,7 +695,7 @@ function resetTaskPanel() {
   state.previewInspector=false;
   state.output=null;
   clearFinding();
-  state.reuse = "local";
+  state.reuse = "prefix";
   state.independent = undefined;
   state.conversationContext = null;
   state.nextTask = null;
@@ -665,7 +745,7 @@ function contextWindow() {
     option.value = value;
     reuse.append(option);
   }
-  reuse.value = state.reuse ?? "local";
+  reuse.value = state.reuse ?? "prefix";
   reuse.onchange = () => { state.reuse = reuse.value; };
   preference.append(reuse);
   body.append(preference,el("p","Provider hints are optional. Providers may cache automatically. Reopening resets to local only."));
@@ -851,11 +931,13 @@ function renderConversationView(keepPosition=false) {
       btn.className = selected ? "conv-item active" : "conv-item";
       const title = document.createElement("span");
       title.className = "conv-item-title";
-      title.textContent = conv.title || conv.conversationId;
+      const labelText = displayConversationTitle(conv);
+      title.textContent = labelText;
+      title.title = labelText;
       const meta = document.createElement("span");
       meta.className = "conv-item-meta mono";
       const mTag = document.createElement("span");
-      mTag.textContent = conv.missionId === "general" ? "general" : conv.missionId;
+      mTag.textContent = missionShortTag(conv.missionId);
       const updated = document.createElement("span");
       updated.textContent = fmtClock(conv.updatedAt);
       meta.append(mTag, updated);
@@ -866,7 +948,7 @@ function renderConversationView(keepPosition=false) {
       more.className = "conv-options";
       more.textContent = "⋯";
       more.title = "Chat options";
-      more.setAttribute("aria-label", `Options for ${conv.title || conv.conversationId}`);
+      more.setAttribute("aria-label", `Options for ${labelText}`);
       more.disabled = state.streaming || state.workflowApplying;
       bindConversationActions(row, more, conv, { missions: () => state.missions, busy: () => !state.connected || state.streaming || state.workflowApplying, perform: changeConversation });
       row.append(btn, more);
@@ -887,14 +969,21 @@ function renderConversationView(keepPosition=false) {
     c.missionId === (state.activeConversationMissionId ?? "general"));
   const title = document.createElement("h1");
   title.className = "chat-session-title";
-  title.textContent = activeConv ? (activeConv.title || activeConv.conversationId) : "New conversation";
+  title.textContent = activeConv ? displayConversationTitle(activeConv) : "New conversation";
   const scopeTag = document.createElement("span");
   scopeTag.className = "status-pill tone-neutral";
-  scopeTag.textContent = `scope: ${state.activeConversationMissionId ?? "general"}`;
+  scopeTag.textContent = missionShortTag(state.activeConversationMissionId);
+  scopeTag.title = state.activeConversationMissionId ? `${missionLabel(state.activeConversationMissionId)} (${state.activeConversationMissionId})` : "General workspace";
   topLeft.append(title, scopeTag);
 
   const topRight = document.createElement("div");
   topRight.className = "view-actions";
+  if (!welcome && state.activeConversationMissionId) {
+    const reportBtn = action("Report", () => openTool("report"));
+    reportBtn.className = "btn btn-ghost";
+    reportBtn.title = "Open mission report";
+    topRight.append(reportBtn);
+  }
   const modelBtn = document.createElement("button");
   modelBtn.type = "button";
   modelBtn.className = "btn btn-ghost mono";
@@ -947,25 +1036,41 @@ function renderConversationView(keepPosition=false) {
     const empty = document.createElement("div");
     empty.className = "chat-empty";
     const h = document.createElement("h2");
-    h.textContent = state.finding?"Review this finding":state.opening;
-    const id=state.activeConversationMissionId;
-    const p=node("p",!state.connected?"Waiting for a local session.":
-      state.hal?.mode==="provider"?"Messages go to the configured provider. Review the selected context first.":
-      "Offline simulation · HAL will return synthetic responses.");
-    const label=node("div","HAL  /  "+(id?"Mission workspace":"General workspace"),"optics-caption");
-    empty.append(optics(els.halLens),label,h,p);
-    if(state.connected && !state.finding){
-      const links=node("div",null,"launch-links");
-      const items=id?[["inbox","Case inbox","Check assignments"],["artifacts","Artifacts","Review drafts"],["trial","Usability trial","Compare workflows"]]:
-        [["missions","Missions","Open or create"],["inbox","Case inbox","Review handoffs"],["artifacts","Artifacts","Revisit drafts"]];
-      for(const [key,name,detail] of items){
-        const link=action("",()=>key==="missions"?void navigate(key):openTool(key));
-        link.className="launch-link";
-        link.append(createIcon(key,21),node("strong",name),node("span",detail),createIcon("arrow",14));
-        links.append(link);
-      }
-      empty.append(links);
+    h.textContent = state.finding ? "Review this finding" : state.opening;
+    const id = state.activeConversationMissionId;
+    const isMockMode = state.connected && state.hal?.mode !== "provider";
+    const p = node("p", !state.connected ? "Waiting for a local session." :
+      state.hal?.mode === "provider" ? "Ready — describe a target, paste evidence, or ask HAL to probe inside Docker." :
+      "Running in offline demo mode. Connect Ollama or an API key to run live investigations.");
+    const label = node("div", "HAL  /  " + (id ? missionLabel(id) : "General workspace"), "optics-caption");
+    empty.append(optics(els.halLens), label, h, p);
+
+    if (isMockMode && !state.onboardingDismissed && !state.finding) {
+      const card = document.createElement("div");
+      card.className = "onboarding-card";
+      const copy = document.createElement("div");
+      copy.className = "onboarding-copy";
+      const strong = document.createElement("strong");
+      strong.textContent = "Connect an AI model";
+      const hint = document.createElement("span");
+      hint.textContent = "Use a local Ollama model or add an OpenAI, Anthropic, Z.AI, or Gemini key in Settings.";
+      copy.append(strong, hint);
+      const btns = document.createElement("div");
+      btns.className = "view-actions";
+      btns.append(
+        action("Connect model", () => {
+          preferences.section = "connections";
+          void navigate("configuration");
+        }, true),
+        action("Continue offline", () => {
+          state.onboardingDismissed = true;
+          renderConversationView();
+        }),
+      );
+      card.append(copy, btns);
+      empty.append(card);
     }
+
     stream.appendChild(empty);
   } else {
     const renderedAttemptIds = new Set();
@@ -1048,7 +1153,7 @@ function renderConversationView(keepPosition=false) {
   for (const m of state.missions) {
     const opt = document.createElement("option");
     opt.value = m.missionId;
-    opt.textContent = `Mission: ${m.missionId}`;
+    opt.textContent = m.title || m.missionId;
     if (m.missionId === state.activeConversationMissionId) opt.selected = true;
     missionSelect.appendChild(opt);
   }
@@ -1061,9 +1166,6 @@ function renderConversationView(keepPosition=false) {
     renderConversationView();
   });
 
-  const hint = document.createElement("span");
-  hint.className = "composer-hint";
-  hint.textContent = state.enterToSend ? "Enter to send · Shift+Enter newline" : "Ctrl/Cmd+Enter to send";
   const commands=action("",jump);
   commands.className="icon-btn";
   commands.setAttribute("aria-label","Browse tools");
@@ -1086,7 +1188,7 @@ function renderConversationView(keepPosition=false) {
   logButton.setAttribute("aria-label","Command output");
   logButton.append(createIcon("terminal",17));
   logButton.disabled=state.streaming;
-  controls.append(commands,logButton,missionSelect,hint);
+  controls.append(commands,logButton,missionSelect);
   if(state.output){
     const attachment=node("div",null,"log-attachment");
     attachment.append(node("span",outputSummary(state.output.review)),
@@ -1140,14 +1242,7 @@ function renderConversationView(keepPosition=false) {
     composerInputEl?.focus();
   }));
   composerWrap.appendChild(box);
-  const id = state.activeConversationMissionId;
-  const first = state.messages[0];
-  const subject = activeConv && first
-    ? (first.sequence === 1 && first.role === "operator" ? first.content : activeConv.title)
-    : "";
-  const strip=resourceBar(id,apiFetch,openTool,subject);
-  topbar.append(strip);
-  main.append(topbar,contextWindow(),stream,composerWrap);
+  main.append(topbar, stream, composerWrap);
   root.append(main);
   showPreview(state.previewId);
 
@@ -1169,7 +1264,12 @@ function renderActiveView() {
       missions: state.missions,
       activeMissionId: state.activeMissionId,
       missionDetail: state.missionDetail,
+      conversations: state.conversations,
       onSelectMission: (id) => void loadMissionDetail(id),
+      onOpenConversation: (conv) => {
+        void selectConversation(conv);
+        void navigate("conversation");
+      },
       onCreateMission: (input) => createMission(input),
       onStartField: (input) => startFieldSurvey(input),
       onOpenRunDialog: (missionId) => openRunDialog(missionId),
@@ -1180,7 +1280,7 @@ function renderActiveView() {
           state.activeMissionId = missionId;
           if (viewId === "conversation") {
             resetConversation();
-            state.activeConversationMissionId = missionId;
+            state.activeConversationMissionId = missionId === "general" ? null : missionId;
           }
           if (viewId === "evidence") {
             state.selectedEvidence = null;
@@ -1197,8 +1297,27 @@ function renderActiveView() {
     });
     engagementPanel.selectMission(state.activeMissionId);
     const detailColumn = els.views.missions.querySelector(".split-detail-col") ?? els.views.missions;
+    const fieldSlot = els.views.missions.querySelector(".mission-field-slot");
+    const labSlot = els.views.missions.querySelector(".advanced-lab-slot");
+    const isFieldSurveyMission = Boolean(
+      state.missionDetail?.runs?.some((r) => r.domainId === "field-web") ||
+      (state.activeMissionId && state.activeMissionId.startsWith("field-")),
+    );
     qualificationPanel ??= createQualificationPanel(apiFetch);
-    detailColumn.append(engagementPanel.element, qualificationPanel.element);
+    if (isFieldSurveyMission && fieldSlot) {
+      fieldSlot.append(engagementPanel.element);
+      if (labSlot) labSlot.append(qualificationPanel.element);
+    } else if (labSlot) {
+      labSlot.append(engagementPanel.element, qualificationPanel.element);
+    } else {
+      const labDetails = document.createElement("details");
+      labDetails.className = "panel-box advanced-lab-box";
+      const sum = document.createElement("summary");
+      sum.className = "panel-summary";
+      sum.textContent = "Advanced & Lab tools";
+      labDetails.append(sum, engagementPanel.element, qualificationPanel.element);
+      detailColumn.append(labDetails);
+    }
   } else if (state.activeView === "investigation") {
     renderInvestigationView(els.views.investigation, {
       missions: state.missions,
@@ -1362,7 +1481,7 @@ function renderActiveView() {
       },
     });
   }
-  if (["missions", "investigation", "cognition"].includes(state.activeView)) {
+  if (state.activeView === "cognition") {
     const id = viewMission(state);
     const actions = els.views[state.activeView].querySelector(".view-actions");
     if (id && actions) {
@@ -1397,11 +1516,19 @@ async function navigate(viewId) {
 
   if (viewId === "missions") {
     await loadMissions();
+    if (!state.activeMissionId || state.activeMissionId === "general") {
+      const preferred = state.missions.find((m) => m.missionId !== "general") ?? state.missions[0];
+      if (preferred) state.activeMissionId = preferred.missionId;
+    }
     if (state.activeMissionId) await loadMissionDetail(state.activeMissionId);
   } else if (viewId === "investigation") {
     await loadMissions();
-    const target = state.activeMissionId ?? state.missions[0]?.missionId ?? null;
-    if (target) await loadInvestigation(target);
+    const preferred =
+      (state.activeMissionId && state.activeMissionId !== "general" ? state.activeMissionId : null) ??
+      state.missions.find((m) => m.missionId !== "general")?.missionId ??
+      state.missions[0]?.missionId ??
+      null;
+    if (preferred) await loadInvestigation(preferred);
   } else if (viewId === "evidence") {
     await loadEvidenceCatalog();
   } else if (viewId === "systems" || viewId === "telemetry") {
@@ -1637,7 +1764,7 @@ async function sendChatMessage() {
         conversationId: state.activeConversationId ?? undefined,
         ...(workflowKickoff?.ticket ? { workflowKickoffTicket: workflowKickoff.ticket } : {}),
         ...(output?{commandPreview:output.ticket,approveOutput:true}:{}),
-        message: text, focus, handoff, sources, afterSequence, reuse:state.reuse??"local", independent:state.independent, taskUpdate:state.nextTask??undefined,
+        message: text, focus, handoff, sources, afterSequence, reuse:state.reuse??"prefix", independent:state.independent, taskUpdate:state.nextTask??undefined,
       }),
       signal: controller.signal,
     });
@@ -1809,7 +1936,7 @@ async function sendChatMessage() {
           turnOmissions.set(reply,{
             component: "AE-35",
             title: `Earlier messages omitted from this reply (${payload.omittedMessages})`,
-            detail: "Review Working context for the retained scope and history. The transcript remains available.",
+            detail: "Open System Inspector → AE-35 to review retained scope and history. The transcript remains available.",
             error: false,
           });
         }

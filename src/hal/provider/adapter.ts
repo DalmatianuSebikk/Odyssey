@@ -421,7 +421,22 @@ export class ProviderHalAdapter implements HalModelAdapter {
         }
       }else if(endpoint.origin==="https://api.anthropic.com" && typeof payload.system==="string" &&
           payload.system && payload.cache_control===undefined){
-        body=JSON.stringify({...payload,system:[{type:"text",text:payload.system,cache_control:{type:"ephemeral"}}]});
+        const nextPayload:Record<string,unknown>={
+          ...payload,
+          system:[{type:"text",text:payload.system,cache_control:{type:"ephemeral"}}],
+        };
+        if(Array.isArray(payload.messages) && payload.messages.length>=3){
+          const msgs=[...(payload.messages as Array<Record<string,unknown>>)];
+          for(let i=msgs.length-2;i>=0;i--){
+            const msg=msgs[i];
+            if(msg && msg.role==="assistant" && typeof msg.content==="string" && msg.content.length>0){
+              msgs[i]={...msg,content:[{type:"text",text:msg.content,cache_control:{type:"ephemeral"}}]};
+              break;
+            }
+          }
+          nextPayload.messages=msgs;
+        }
+        body=JSON.stringify(nextPayload);
         prefixHint="anthropic";
       }
     }

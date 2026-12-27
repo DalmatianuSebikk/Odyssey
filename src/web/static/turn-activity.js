@@ -1,8 +1,34 @@
 import {node} from "./cases.js";
+import {createCopyButton} from "/markdown.js";
 
 const kinds={skill:"Skill",pack:"Knowledge pack",mcp:"MCP read",tool:"Tool"};
 const stages={included:"In context",reading:"Reading",approval:"Awaiting approval",running:"Running",
-  completed:"Completed",blocked:"Blocked",failed:"Failed"};
+  completed:"Done",blocked:"Blocked",failed:"Failed"};
+
+const TOOL_META={
+  odyssey_python:{badge:"PYTHON",label:"Python Script",lang:"py"},
+  odyssey_worker_python:{badge:"PYTHON",label:"Python Script",lang:"py"},
+  odyssey_command:{badge:"SHELL",label:"Shell Command",lang:"sh"},
+  odyssey_worker_command:{badge:"SHELL",label:"Shell Command",lang:"sh"},
+  odyssey_mcp_call:{badge:"MCP",label:"MCP Tool",lang:"mcp"},
+  odyssey_mcp_list:{badge:"MCP",label:"MCP Catalog",lang:"mcp"},
+  odyssey_cve_lookup:{badge:"CVE",label:"CVE Lookup",lang:""},
+  odyssey_advisory_search:{badge:"ADVISORY",label:"Advisory Search",lang:""},
+  odyssey_harness_status:{badge:"STATUS",label:"Workspace Status",lang:""},
+  odyssey_verify_detection:{badge:"VERIFY",label:"Detection Check",lang:""},
+  odyssey_propose_workflow:{badge:"PLAN",label:"Workflow Proposal",lang:""},
+};
+
+function toolPresentation(kind,name){
+  const mapped=TOOL_META[name];
+  if(mapped)return mapped;
+  return {badge:(kinds[kind]||"Tool").toUpperCase(),label:name,lang:""};
+}
+
+function formatLineCount(text){
+  const lines=text.split("\n").length;
+  return lines===1?"1 line":`${lines} lines`;
+}
 
 // Keep the live nodes through rerenders. Nothing here enters history, model context or browser storage.
 export function startTurnActivity(){
@@ -11,7 +37,7 @@ export function startTurnActivity(){
   status.dataset.phase="waiting";
   const dot=node("span",null,"turn-dot");
   dot.setAttribute("aria-hidden","true");
-  const phase=node("span","Waiting for provider…");
+  const phase=node("span","Waiting for model…");
   phase.setAttribute("role","status");
   const clock=node("span","0s","mono");
   clock.setAttribute("aria-hidden","true");
@@ -40,26 +66,29 @@ export function startTurnActivity(){
     const idleSecs=lastTokenAt>0?Math.floor((now-lastTokenAt)/1000):null;
     if(livePhase==="waiting"){
       status.dataset.phase="waiting";
-      phase.textContent="Waiting for provider…";
+      phase.textContent="Waiting for model…";
       return;
     }
     if(idleSecs!==null&&idleSecs>=10){
       status.dataset.phase="stalled";
-      if(livePhase==="thinking")phase.textContent=`Thinking · waiting for next token (${idleSecs}s idle)`;
-      else if(livePhase==="tool-call")phase.textContent=`Preparing ${liveToolName||"tool"} · waiting (${idleSecs}s idle)`;
-      else phase.textContent=`Responding · waiting for next token (${idleSecs}s idle)`;
+      if(livePhase==="thinking")phase.textContent=`Reasoning · waiting (${idleSecs}s idle)`;
+      else if(livePhase==="tool-call"){
+        const meta=liveToolName?toolPresentation("tool",liveToolName):null;
+        phase.textContent=`Preparing ${meta?meta.label:"tool"} · waiting (${idleSecs}s idle)`;
+      }else phase.textContent=`Writing reply · waiting (${idleSecs}s idle)`;
       return;
     }
     if(livePhase==="thinking"){
       status.dataset.phase="thinking";
-      phase.textContent=liveThinkingChars>0?`Thinking · live (${formatChars(liveThinkingChars)})`:"Thinking · live";
+      phase.textContent=liveThinkingChars>0?`Reasoning · ${formatChars(liveThinkingChars)} chars`:"Reasoning…";
     }else if(livePhase==="tool-call"){
       status.dataset.phase="tool-call";
-      const target=liveToolName||"tool call";
-      phase.textContent=liveToolChars>0?`Preparing ${target} · live (${formatChars(liveToolChars)})`:`Preparing ${target} · live`;
+      const meta=liveToolName?toolPresentation("tool",liveToolName):null;
+      const target=meta?meta.label:"tool call";
+      phase.textContent=liveToolChars>0?`Preparing ${target} · ${formatChars(liveToolChars)} chars`:`Preparing ${target}…`;
     }else{
       status.dataset.phase="responding";
-      phase.textContent=liveTextChars>0?`Responding · live (${formatChars(liveTextChars)})`:"Responding · live";
+      phase.textContent=liveTextChars>0?`Writing reply · ${formatChars(liveTextChars)} chars`:"Writing reply…";
     }
   }
 
@@ -71,10 +100,15 @@ export function startTurnActivity(){
   const panel=node("details",null,"turn-activity");
   const summary=node("summary","Activity");
 
-  // Live collapsible Thinking block (populated by SSE `thinking` frames or inline <think> tags).
+  // Polished live collapsible Thinking block with pulsing orb & shimmer label.
   const thinkingBox=node("details",null,"turn-thinking");
-  const thinkingSummary=node("summary","Thinking…");
-  const thinkingPre=node("pre",null,"mono");
+  thinkingBox.dataset.active="false";
+  const thinkingSummary=node("summary",null,"turn-thinking-summary");
+  const thinkOrb=node("span",null,"turn-think-orb");
+  thinkOrb.setAttribute("aria-hidden","true");
+  const thinkLabel=node("span","Thinking…","turn-think-label");
+  thinkingSummary.append(thinkOrb,thinkLabel);
+  const thinkingPre=node("pre",null,"turn-thinking-body");
   thinkingBox.append(thinkingSummary,thinkingPre);
   thinkingBox.open=true;
   thinkingBox.hidden=true;
@@ -84,7 +118,7 @@ export function startTurnActivity(){
   let thinkingAccumulatedMs=0;
   let thinkingCharsRendered=0;
 
-  const list=node("ul");
+  const list=node("ul",null,"turn-tool-list");
   list.setAttribute("aria-live","polite");
   list.setAttribute("aria-label","Activity for this reply");
   panel.append(summary,thinkingBox,list);
@@ -98,6 +132,7 @@ export function startTurnActivity(){
       thinkingOpen=true;
       thinkingPhaseStart=performance.now();
       thinkingBox.open=true;
+      thinkingBox.dataset.active="true";
     }
     thinkingText+=chunk;
     if(thinkingText.length>65536){
@@ -112,7 +147,7 @@ export function startTurnActivity(){
     thinkingBox.hidden=false;
     panel.hidden=false;
     const totalMs=thinkingAccumulatedMs+(thinkingPhaseStart!==null?performance.now()-thinkingPhaseStart:0);
-    thinkingSummary.textContent=`Thinking… (${(totalMs/1000).toFixed(1)}s)`;
+    thinkLabel.textContent=`Thinking… ${(totalMs/1000).toFixed(1)}s`;
     livePhase="thinking";
     liveThinkingChars=Math.max(liveThinkingChars,thinkingCharsRendered);
     lastTokenAt=performance.now();
@@ -157,7 +192,8 @@ export function startTurnActivity(){
       if(thinkingPhaseStart!==null)thinkingAccumulatedMs+=performance.now()-thinkingPhaseStart;
       thinkingPhaseStart=null;
       thinkingOpen=false;
-      thinkingSummary.textContent=`Thought for ${(thinkingAccumulatedMs/1000).toFixed(1)}s`;
+      thinkingBox.dataset.active="false";
+      thinkLabel.textContent=`Thought for ${(thinkingAccumulatedMs/1000).toFixed(1)}s`;
       thinkingBox.open=false;
     }
   }
@@ -166,53 +202,76 @@ export function startTurnActivity(){
     if(!Object.hasOwn(kinds,kind)||!Object.hasOwn(stages,state)||typeof name!=="string"||
        !/^[a-zA-Z0-9._-]{1,128}$/.test(name))return;
     const key=typeof callId==="string"&&callId?callId:kind+":"+name;
+    const meta=toolPresentation(kind,name);
     let entry=rows.get(key);
     if(!entry){
-      const row=node("li");
+      const row=node("li",null,"turn-tool-card");
       const head=node("div",null,"turn-tool-head");
-      const label=node("span");
-      head.append(node("span",kinds[kind],"turn-tool-kind"),node("code",name),label);
+      const badge=node("span",meta.badge,"turn-tool-badge mono");
+      if(meta.lang)badge.dataset.lang=meta.lang;
+      const title=node("span",meta.label,"turn-tool-title");
+      title.title=name;
+      const statusWrap=node("span",null,"turn-tool-state");
+      const stateDot=node("span",null,"turn-tool-dot");
+      stateDot.setAttribute("aria-hidden","true");
+      const stateText=node("span");
+      statusWrap.append(stateDot,stateText);
+      head.append(badge,title,statusWrap);
       row.append(head);
-      entry={row,label,detailEl:null,outputEl:null};
+      entry={row,label:statusWrap,stateText,detailPre:null,detailWrap:null,outputEl:null,outputSummary:null};
       rows.set(key,entry);
       list.append(row);
     }
     if(typeof detail==="string"&&detail){
-      if(!entry.detailEl){
-        entry.detailEl=node("code",detail,"turn-tool-detail");
-        entry.row.append(entry.detailEl);
+      if(!entry.detailWrap){
+        const wrap=node("div",null,"turn-tool-code-wrap");
+        const bar=node("div",null,"turn-tool-code-bar");
+        const caption=node("span",meta.lang==="py"?"Python":meta.lang==="sh"?"Command":"Input","mono");
+        const pre=node("pre",detail,"turn-tool-code mono");
+        bar.append(caption,createCopyButton(()=>pre.textContent||"","Copy"));
+        wrap.append(bar,pre);
+        entry.detailWrap=wrap;
+        entry.detailPre=pre;
+        entry.row.append(wrap);
       }else{
-        entry.detailEl.textContent=detail;
+        entry.detailPre.textContent=detail;
       }
     }
     if(typeof output==="string"&&output){
       if(!entry.outputEl){
         const outDetails=node("details",null,"turn-tool-output");
-        outDetails.append(node("summary","Output"),node("pre",output,"mono"));
+        const outSum=node("summary",`Output · ${formatLineCount(output)}`);
+        const outBar=node("div",null,"turn-tool-out-bar");
+        const outPre=node("pre",output,"mono");
+        outBar.append(createCopyButton(()=>outPre.textContent||"","Copy output"));
+        outDetails.append(outSum,outBar,outPre);
         entry.outputEl=outDetails;
+        entry.outputSummary=outSum;
         entry.row.append(outDetails);
       }else{
         const pre=entry.outputEl.querySelector("pre");
         if(pre)pre.textContent=output;
+        if(entry.outputSummary)entry.outputSummary.textContent=`Output · ${formatLineCount(output)}`;
       }
     }
     const durSuffix=typeof durationMs==="number"&&Number.isFinite(durationMs)
       ? ` · ${durationMs<1000?`${Math.round(durationMs)}ms`:`${(durationMs/1000).toFixed(1)}s`}` : "";
-    entry.label.textContent=stages[state]+durSuffix;
+    entry.stateText.textContent=stages[state]+durSuffix;
     entry.label.dataset.state=state;
+    entry.row.dataset.state=state;
     panel.hidden=false;
-    summary.textContent="Activity · "+rows.size;
+    summary.textContent=`Activity · ${rows.size} step${rows.size===1?"":"s"}`;
     if(state==="approval"){
       livePhase="approval";
       liveLabel="Awaiting approval";
       renderLiveStatus();
     }else if(state==="running"){
       livePhase="tool";
-      liveLabel=`Running ${name}`;
+      liveLabel=`Running ${meta.label}…`;
       renderLiveStatus();
     }else if(state==="reading"){
       livePhase="tool";
-      liveLabel=`Reading ${name}`;
+      liveLabel=`Reading ${meta.label}…`;
       renderLiveStatus();
     }else{
       livePhase="waiting";
@@ -228,18 +287,19 @@ export function startTurnActivity(){
     for(const entry of rows.values()){
       if(["approval","reading","running"].includes(entry.label.dataset.state)){
         entry.label.dataset.state="interrupted";
-        entry.label.textContent="Unconfirmed";
+        entry.row.dataset.state="interrupted";
+        entry.stateText.textContent="Unconfirmed";
       }
     }
     if(metrics){
-      panel.append(node("pre",metrics,"mono"));
+      panel.append(node("pre",metrics,"mono turn-metrics"));
       panel.hidden=false;
     }
     panel.open=false;
     const seconds=(performance.now()-started)/1000;
     const parts=[];
     if(thinkingText)parts.push("Thought");
-    if(rows.size)parts.push(`${rows.size} tool${rows.size===1?"":"s"}`);
+    if(rows.size)parts.push(`${rows.size} step${rows.size===1?"":"s"}`);
     const heading=parts.length?parts.join(" · "):"Response metrics";
     summary.textContent=`${heading} · ${seconds<.1?"<0.1":seconds.toFixed(1)}s`;
     return panel.hidden?null:panel;
