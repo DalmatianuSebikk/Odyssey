@@ -2,7 +2,7 @@
 
 The [v0.1 MVP capability guide](MVP.md) identifies the supported informational, embedded report, and qualified local assessment routes. The P0–P2 knowledge packs are independently reviewed and enabled.
 
-[Supported integrations](../README.md#supported-mcp-integrations) · [Try the bundled fixture](../README.md#try-the-bundled-mcp) · [Create a skill](#add-a-markdown-skill) · [Build a reference service](#build-a-read-only-mcp-service) · [Troubleshooting](#troubleshooting)
+[Supported integrations](TECHNICAL.md#supported-mcp-integrations) · [Try the bundled fixture](TECHNICAL.md#try-the-bundled-mcp) · [Create a skill](#add-a-markdown-skill) · [Build a reference service](#build-a-read-only-mcp-service) · [Troubleshooting](#troubleshooting)
 
 Open **Settings → Integrations** in a normal local workstation. Search settings for MCP or registry. The isolated review pilot keeps discovery and changes locked. The inventory reads local catalog records only.
 
@@ -164,7 +164,7 @@ To check the example skill in a new mock run, use
   --fixture-dir fixtures/m0-cve/case-01-affected --knowledge --json
 ```
 
-Look for `skill.local-evidence-review` under `contextProvenance.knowledgeSelection.included`. For the example MCP, start the [fixture](../README.md#try-the-bundled-mcp) and use the imported ID in place of the bundled ID. A standalone `mcp read` tests the connection. A run with `--mcp "$ID"` tests context selection.
+Look for `skill.local-evidence-review` under `contextProvenance.knowledgeSelection.included`. For the example MCP, start the [fixture](TECHNICAL.md#try-the-bundled-mcp) and use the imported ID in place of the bundled ID. A standalone `mcp read` tests the connection. A run with `--mcp "$ID"` tests context selection.
 
 With the example MCP enabled, set `ID` to the server ID returned by import and run
 

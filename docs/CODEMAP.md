@@ -1,11 +1,13 @@
 # Code map
 
-[First run](../README.md#quick-start) · [Component walkthrough](../README.md#how-odyssey-works) · [Math and benchmarks](../README.md#math-and-benchmarks) · [Contributor checks](../CONTRIBUTING.md) · [P0–P2 integration trace and open issues](reviews/publication-readiness.md) · [Publication checks](BENCHMARKS.md#publication-review)
+[Quick install](../README.md#quick-install) · [Command cookbook](COMMANDS.md) · [Component walkthrough](TECHNICAL.md#how-odyssey-works) · [Math and benchmarks](TECHNICAL.md#math-and-benchmarks) · [Contributor checks](../CONTRIBUTING.md) · [P0–P2 integration trace and open issues](reviews/publication-readiness.md) · [Publication checks](BENCHMARKS.md#publication-review)
 
 ## v0.1 release baseline
 
 - [MVP capabilities](MVP.md), [milestone status](milestones/README.md), [changelog](../CHANGELOG.md) and [next release order](ROADMAP.md#after-v01) describe the product milestone and qualified workflows. `package.json` and the runtime constant in `src/extensions/verify.ts` carry the matching product version; the latter also reports it for compatibility and `src/cli/main.ts` exposes `--version` with JSON support.
-- `install.sh` owns the user-space quick installer and lifecycle manager (`curl`/`wget | bash`, local checkout install, atomic in-place `odyssey update` preserving `.odyssey/`, `odyssey worker setup|status` with `TARGETARCH` and Dockerfile hash caching, and safe `odyssey uninstall [--purge]`; tests: `test/cli/install-script.test.ts`).
+- `install.sh` owns the user-space quick installer and lifecycle manager (`curl`/`wget | bash`, local checkout install, atomic in-place `odyssey update` preserving `.odyssey/`, `odyssey worker setup|status` with `TARGETARCH`, Dockerfile hash caching and Docker auto-start, and safe `odyssey uninstall [--purge]`; tests: `test/cli/install-script.test.ts`).
+- `src/execution/docker-autostart.ts` owns host Docker daemon auto-start (OrbStack, Colima, Docker Desktop, Rancher Desktop on macOS; rootless systemd on Linux) used by `odyssey serve` (unless `--no-docker`) and lazy MCP worker execution (tests: `test/execution/docker-autostart.test.ts`).
+- `src/cli/connect.ts` owns `odyssey connect` / `odyssey disconnect` across Claude Code CLI, Claude Desktop GUI, OpenAI Codex CLI/App (`config.toml`), Gemini CLI, Cursor, Antigravity, and OpenCode, pointing them at `odyssey mcp-server` (`src/mcp/odyssey-server.ts`, 12 MCP tools covering 0-day scan, AE-35 smart pipe, web surface, SAL critique, version parser, cognition status, CVSS v3.1 + Bayesian triage, MONOLITH missions/evidence/exclusions, NVD/OSV advisories, and `--enable-worker` Docker command/Python execution; tests: `test/cli/connect.test.ts`, `test/mcp/odyssey-server-extended.test.ts`).
 - `scripts/verify-release.py` verifies source identity, two clean builds, compiled and standalone version parity, and records the product version in the release manifest. `scripts/distribute-odyssey.py` owns separate signature, serial, installation and recovery qualification.
 
 ## Operational chat and public advisory cache
@@ -187,7 +189,7 @@ Qualified Python, owned web, terminal, cognition and MCP profiles use synthetic 
 
 ## MCP integration management
 
-- [README setup](../README.md#skills-and-mcp) uses [the example skill](examples/evidence-review.md) and [fixture configuration](examples/odyssey-guide.json). The [service contract](MCP-INTEGRATIONS.md#build-a-read-only-mcp-service) follows `src/mcp/fixture.ts` and `src/mcp/client.ts`.
+- [MCP setup](TECHNICAL.md#skills-and-mcp) uses [the example skill](examples/evidence-review.md) and [fixture configuration](examples/odyssey-guide.json). The [service contract](MCP-INTEGRATIONS.md#build-a-read-only-mcp-service) follows `src/mcp/fixture.ts` and `src/mcp/client.ts`.
 
 - [Local reference imports](MCP-INTEGRATIONS.md#import-a-local-reference) share `src/mcp/local-reference.ts` between `src/cli/local-reference.ts` and the Settings API in `src/mcp/desk.ts`. Settings uses `src/web/static/local-reference.js` for selection and preview, and `mcp-desk.js` for review and activation. See `test/cli/local-reference.test.ts`, `test/web/extensions-routes.test.ts` and `scripts/verify-workstation.js` for inactive imports, version checks, HAL and SAL participation, and browser privacy checks.
 - `src/knowledge/mission-state.ts` owns the shared verification and recall exclusion. Cases retain the exact approved predecessor on rejected retests. Team inspection returns only the assigned, current finding source.

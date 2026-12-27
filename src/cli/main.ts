@@ -71,6 +71,14 @@ import { createCatalogueKnowledgeSource, type CatalogueKnowledgeSource } from ".
 import { createMcpInformationalSource, type InformationalResponseSource } from "../knowledge/informational-source.ts";
 import { resolveExtensionSourceRoots } from "../extensions/catalogue.ts";
 import { serveOdysseyMcpStdio } from "../mcp/odyssey-server.ts";
+import { ensureDockerRunning } from "../execution/docker-autostart.ts";
+import {
+  connectClients,
+  disconnectClients,
+  discoverConnectClients,
+  formatConnectStatus,
+  resolveOdysseyMcpLaunch,
+} from "./connect.ts";
 import { ODYSSEY_VERSION } from "../extensions/verify.ts";
 import { createInformationalMcpClient, resolveInformationalMcp } from "./informational.ts";
 import { runAddonsCommand } from "./addons.ts";
@@ -218,8 +226,10 @@ Usage:
   odyssey resume --db <path> --mission <id> --run <runId> [options] [--verbose] [--json]
   odyssey inspect --db <path> --mission <id> --run <runId> [--verbose] [--json]
   odyssey graph --db <path> --mission <id> [--json]
-  odyssey serve --db <path> [--port <n>] [--allow-root <dir>] [provider flags] [--sal] [--chat-tools] [--chat-worker-image <sha256>] [--online-advisories] [--chat-tool-steps <1-8>]
-  odyssey mcp-server [--db <path>]
+  odyssey serve --db <path> [--port <n>] [--allow-root <dir>] [provider flags] [--sal] [--chat-tools] [--chat-worker-image <sha256>] [--online-advisories] [--no-docker] [--chat-tool-steps <1-8>]
+  odyssey mcp-server [--db <path>] [--enable-worker] [--online-advisories] [--no-docker]
+  odyssey connect [claude|claude-desktop|codex|gemini|cursor|antigravity|opencode|all|status] [--offline] [--no-worker] [--no-advisories] [--db <path>] [--json]
+  odyssey disconnect [clients...|all] [--json]
   odyssey cancel --db <path> --mission <id> --run <runId> [--reason <text>] [--json]
   odyssey missions --db <path> [--json]
   odyssey engagement preflight --scope-file <path> [--json]
@@ -392,6 +402,8 @@ export interface ParsedArgs {
   readonly subcommand: string | null;
   /** Single optional positional operand after a subcommand (e.g. the extension id in `addons install <id>`). */
   readonly operand: string | null;
+  /** Positional arguments for commands that accept a list of targets (e.g. `connect claude codex`). */
+  readonly positionals?: readonly string[];
   readonly flags: ReadonlyMap<string, readonly string[]>;
   readonly booleans: ReadonlySet<string>;
 }
@@ -414,6 +426,12 @@ const BOOLEAN_FLAGS = new Set([
   "version",
   "chat-tools",
   "online-advisories",
+  "enable-worker",
+  "no-docker",
+  "offline",
+  "no-worker",
+  "no-advisories",
+  "status",
   "json",
   "probe-host",
   "verbose",
@@ -473,6 +491,8 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
 
   const flags = new Map<string, string[]>();
   const booleans = new Set<string>();
+  const positionals: string[] = [];
+  const allowPositionals = command === "connect" || command === "disconnect";
 
   for (let i = start; i < argv.length; i += 1) {
     const token = argv[i]!;
@@ -496,10 +516,21 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
       i += 1;
       continue;
     }
+    if (allowPositionals) {
+      positionals.push(token);
+      continue;
+    }
     throw new Error(`Unexpected positional argument "${token}".`);
   }
 
-  return { command, subcommand, operand, flags, booleans };
+  return {
+    command,
+    subcommand,
+    operand,
+    ...(positionals.length > 0 ? { positionals } : {}),
+    flags,
+    booleans,
+  };
 }
 
 function getOne(parsed: ParsedArgs, name: string): string | undefined {
@@ -1201,8 +1232,73 @@ export async function runCli(
 
   if (parsed.command === "mcp-server") {
     const dbPath = parsed.flags.get("db")?.[0];
-    await serveOdysseyMcpStdio(dbPath ? { dbPath } : {});
+    const enableWorker = parsed.booleans.has("enable-worker");
+    const onlineAdvisories = parsed.booleans.has("online-advisories");
+    const autoStartDocker = !parsed.booleans.has("no-docker");
+    await serveOdysseyMcpStdio({
+      ...(dbPath ? { dbPath } : {}),
+      enableWorker,
+      onlineAdvisories,
+      autoStartDocker,
+    });
     return { exitCode: 0 };
+  }
+
+  if (parsed.command === "connect" || parsed.command === "disconnect") {
+    const jsonOut = parsed.booleans.has("json");
+    const targets = parsed.positionals ?? [];
+    const envOpts = deps?.env ? { env: deps.env } : {};
+
+    if (parsed.command === "connect" && (parsed.booleans.has("status") || (targets.length === 1 && targets[0] === "status"))) {
+      const clients = discoverConnectClients(envOpts);
+      io.stdout(jsonOut ? JSON.stringify({ clients }, null, 2) : formatConnectStatus(clients));
+      return { exitCode: 0 };
+    }
+
+    if (parsed.command === "connect") {
+      const offline = parsed.booleans.has("offline");
+      const enableWorker = !offline && !parsed.booleans.has("no-worker");
+      const onlineAdvisories = !offline && !parsed.booleans.has("no-advisories");
+      const targetDb = getOne(parsed, "db") ?? defaultDatabasePath();
+      const launch = resolveOdysseyMcpLaunch({
+        dbPath: targetDb,
+        enableWorker,
+        onlineAdvisories,
+        env: envOpts,
+      });
+      const result = connectClients({ requested: targets, launch, env: envOpts });
+      if (!result.ok) {
+        io.stderr(result.error);
+        return { exitCode: 1 };
+      }
+      if (jsonOut) {
+        io.stdout(JSON.stringify({ launch, outcomes: result.outcomes }, null, 2));
+      } else if (result.outcomes.length === 0) {
+        io.stdout("No supported AI clients were auto-detected. Pass an explicit client name, e.g.:\n  odyssey connect claude codex gemini\n");
+      } else {
+        const lines = result.outcomes.map((o) => `  [${o.status}] ${o.label} — ${o.detail}`);
+        lines.push("");
+        lines.push("Restart your AI client(s) to load Odyssey's 12 MCP tools.");
+        io.stdout(lines.join("\n"));
+      }
+      const hadError = result.outcomes.some((o) => o.status === "error");
+      return { exitCode: hadError ? 1 : 0 };
+    }
+
+    const result = disconnectClients({ requested: targets, env: envOpts });
+    if (!result.ok) {
+      io.stderr(result.error);
+      return { exitCode: 1 };
+    }
+    if (jsonOut) {
+      io.stdout(JSON.stringify({ outcomes: result.outcomes }, null, 2));
+    } else if (result.outcomes.length === 0) {
+      io.stdout("No connected Odyssey MCP entries were found.");
+    } else {
+      io.stdout(result.outcomes.map((o) => `  [${o.status}] ${o.label} — ${o.detail}`).join("\n"));
+    }
+    const hadError = result.outcomes.some((o) => o.status === "error");
+    return { exitCode: hadError ? 1 : 0 };
   }
 
   const jsonOutput = parsed.booleans.has("json");
@@ -1966,6 +2062,15 @@ export async function runCli(
     const operationalMcp = !deps && getOne(parsed,"hal-profile")!=="mock"
       ? new OperationalMcpRegistry({runtimeDir:dirname(resolve(dbPath)),desktop:{home:homedir(),platform:process.platform,env:process.env},store})
       : undefined;
+    if(!deps && getOne(parsed,"hal-profile")!=="mock" && !parsed.booleans.has("no-docker")){
+      const dockerState=await ensureDockerRunning({
+        autoStart:true,
+        onProgress:line=>io.stderr(`${line}\n`),
+      });
+      if(!dockerState.running){
+        io.stderr(`${dockerState.message}\n`);
+      }
+    }
     if(getOne(parsed,"hal-profile")!=="mock")io.stderr("Checking local Docker worker qualification…\n");
     const configured=await configuredOperations(parsed,store,deps,operationalMcp);
     if(configured)io.stderr(configured.options.worker?`Docker analysis worker ready (${configured.options.worker.qualification.imageId}).\n`:"Docker analysis worker unavailable; see /capabilities.\n");

@@ -397,6 +397,51 @@ run_worker_status() {
   fi
 }
 
+try_autostart_docker() {
+  if [ "${ODYSSEY_NO_DOCKER_AUTOSTART:-0}" = "1" ]; then
+    return 1
+  fi
+  local os_name
+  os_name="$(detect_os)"
+  local label=""
+  if [ "$os_name" = "macos" ]; then
+    if [ -d "/Applications/OrbStack.app" ] || [ -d "$HOME/Applications/OrbStack.app" ]; then
+      label="OrbStack"
+      open -g -a OrbStack >/dev/null 2>&1 || return 1
+    elif [ -d "/Applications/Docker.app" ] || [ -d "$HOME/Applications/Docker.app" ]; then
+      label="Docker Desktop"
+      open -g -a Docker >/dev/null 2>&1 || return 1
+    elif [ -d "/Applications/Rancher Desktop.app" ] || [ -d "$HOME/Applications/Rancher Desktop.app" ]; then
+      label="Rancher Desktop"
+      open -g -a "Rancher Desktop" >/dev/null 2>&1 || return 1
+    else
+      return 1
+    fi
+  elif [ "$os_name" = "linux" ]; then
+    if command -v systemctl >/dev/null 2>&1 \
+      && systemctl --user list-unit-files docker.service 2>/dev/null | grep -q "docker.service"; then
+      label="Docker (rootless systemd)"
+      systemctl --user start docker >/dev/null 2>&1 || return 1
+    else
+      return 1
+    fi
+  else
+    return 1
+  fi
+
+  info "Docker is stopped — starting ${label}..."
+  local waited=0
+  while [ "$waited" -lt 30 ]; do
+    if docker info >/dev/null 2>&1; then
+      ok "${label} is ready."
+      return 0
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  return 1
+}
+
 run_worker_setup() {
   local required="$1"   # "1" when user explicitly ran `odyssey worker setup`, "0" during install/update
   local src_hint="${2:-}"
@@ -413,12 +458,14 @@ run_worker_setup() {
   fi
 
   if ! docker info >/dev/null 2>&1; then
-    if [ "$required" = "1" ]; then
-      die "Docker daemon is not running. Start Docker and run: odyssey worker setup"
+    if ! try_autostart_docker; then
+      if [ "$required" = "1" ]; then
+        die "Docker daemon is not running. Start Docker and run: odyssey worker setup"
+      fi
+      info "Docker is not running — skipping isolated security worker build."
+      info "Start Docker later and run: odyssey worker setup"
+      return 0
     fi
-    info "Docker is not running — skipping isolated security worker build."
-    info "Start Docker later and run: odyssey worker setup"
-    return 0
   fi
 
   dockerfile_dir="$(find_worker_dockerfile_dir "$src_hint" || true)"

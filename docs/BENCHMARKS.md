@@ -2559,7 +2559,7 @@ git diff --check
 
 ## Mathematics and dependency recheck
 
-22 December 2026 · [README overview](../README.md#math-and-benchmarks). This check combined a fresh local timing run with a review of historical experiment records. No model or provider was invoked.
+22 December 2026 · [Technical overview](TECHNICAL.md#math-and-benchmarks). This check combined a fresh local timing run with a review of historical experiment records. No model or provider was invoked.
 
 ```sh
 bun --no-env-file run audit:capabilities
